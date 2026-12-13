@@ -55,7 +55,7 @@ const things = (() => {
   let side = 1;
   for (let d = 40, n = 0; d < end - 25; n++) {
     const r = hash(n, 11), u = side * (.3 + hash(n, 12) * .7) * lane;
-    if (n % 3 === 0 || r < .3) out.push({ kind: 'boost', d, u, ...BOOST });
+    if (n % 4 === 0 || r < .15) out.push({ kind: 'boost', d, u, ...BOOST });
     else if (r < .6) { // a short row of cones across part of the road, with a way round
       for (let i = -1; i <= 1; i++) out.push({ kind: 'cone', d: d + i * .4, u: clamp(u + i * 1.5, -EDGE + .3, EDGE - .3), ...CONE });
     } else out.push({ kind: 'puddle', d, u, ...PUDDLE });
@@ -288,7 +288,7 @@ function step() {
     const t = things[i];
     if (t.hit || Math.abs(t.d - S.d) > t.hl + 1.8 || Math.abs(t.u - S.u) > t.hw + .85) continue;
     t.hit = S.runT;
-    if (t.kind === 'boost') { S.v = Math.min(st.top + 8, S.v + 7); pop('Boost!', 'gold'); }
+    if (t.kind === 'boost') { S.v = Math.min(st.top + 3, S.v + 4); pop('Boost!', 'gold'); }
     else if (t.kind === 'cone') { t.hitV = S.v; S.v *= .72; pop('Bonk!', ''); }
     else { S.v *= .8; pop('Splash!', ''); }
   }
@@ -315,7 +315,7 @@ function finish() {
   const st = stats(), dist = Math.max(0, Math.round(S.d));
   const earned = Math.round(dist * PAY_PER_M * st.income) + S.coins;
   const best = dist > save.best;
-  save.coins += earned; save.best = Math.max(save.best, dist); save.runs++; store();
+  save.coins += earned; save.best = Math.max(save.best, dist); save.runs++; store(); showBest();
   $('endDist').textContent = dist + ' m';
   $('endCoins').textContent = '+' + earned;
   $('endBest').textContent = best && save.runs > 1 ? 'New best!' : 'Best: ' + save.best + ' m';
@@ -559,7 +559,8 @@ $('roadName').textContent = ROAD.name;
 const flagMarks = $('flags');
 ROAD.flags.forEach((f, i) => { const e = document.createElement('i'); e.style.left = (f / ROAD.flags[ROAD.flags.length - 1] * 100) + '%'; e.textContent = i === ROAD.flags.length - 1 ? '🏁' : '⚑'; flagMarks.append(e); });
 $('coinCount').textContent = save.coins;
-$('titleBest').textContent = save.best ? 'Best ' + save.best + ' m · ' + save.coins + ' coins' : '';
+function showBest() { $('titleBest').textContent = save.best ? 'Best ' + save.best + ' m · ' + save.coins + ' coins' : ''; }
+showBest();
 $('speedUnit').textContent = settings.units;
 setMode('title');
 keepPieces(0, true);

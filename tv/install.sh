@@ -27,6 +27,7 @@ done
 [ -n "$tv" ] || { echo "TV not found. Is it on, with wireless debugging enabled?" >&2; exit 1; }
 echo "$tv" > build/tv-serial
 
+adb -s "$tv" shell input keyevent KEYCODE_HOME   # so no other game (House Horde) comes to the front and plays music behind ours
 adb -s "$tv" install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb -s "$tv" shell am force-stop app.rusttorocket.tv
 adb -s "$tv" logcat -c || true
