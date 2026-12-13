@@ -39,8 +39,10 @@ const BOTS = {
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
 const g = loadGame();
-const { dbg } = g, S = dbg.S, save = dbg.save, things = dbg.things;
-if (NO_GLIDER) for (const th of things) if (th.kind === 'part') th.h = 99; // out of reach: the game as it was before extras
+const { dbg } = g, S = dbg.S, save = dbg.save;
+let things = dbg.things; // the loaded road's: read again every run, as roads change
+const ROADS = dbg.roads || [{ name: 'Road', flags: [1000] }];
+const roadLen = i => { const f = ROADS[i]?.flags; return f ? f[f.length - 1] : 1000; };
 const ECON = g.win.RREcon || null;
 const priceOf = (kind, lvl) => dbg.price ? dbg.price(kind, lvl) : ECON?.price ? ECON.price(kind, lvl) : placeholderPrice(kind, lvl);
 // Until the game has real prices: the plan's "about x1.2 a level", from a guessed first price.
@@ -67,6 +69,9 @@ function playRun(bot, rand) {
   if (S.mode === 'end') { waitFrames(60); press('Enter'); }
   if (S.mode !== 'ready') dbg.setMode('ready');
   if (S.d > 0 || S.flag || S.coins) throw new Error('a new run did not start from the launcher (d ' + S.d + ', flag ' + S.flag + ')');
+  things = dbg.things;
+  if (NO_GLIDER) for (const th of things) if (th.kind === 'part') th.h = 99; // out of reach: the game as it was before extras
+  const road = dbg.road | 0;
   waitFrames(20); // the game ignores OK for 300 ms after a screen appears
   g.key('Enter', true); // hold OK to pull back; letting go launches
   if (S.mode !== 'pull') throw new Error('OK on the ready screen did not start the pull (mode ' + S.mode + ')');
@@ -83,7 +88,7 @@ function playRun(bot, rand) {
   const power = S.power;
   // drive
   const decisions = [], lagN = Math.round(bot.lag / FRAME);
-  let held = 0, holdT = 0, frames = 0, scrapeFrames = 0, grassFrames = 0, noticed = new Map();
+  let glideM = 0, held = 0, holdT = 0, frames = 0, scrapeFrames = 0, grassFrames = 0, noticed = new Map();
   const setSteer = (s) => {
     if (s === held) return;
     if (held === 1) g.key('ArrowRight', false); if (held === -1) g.key('ArrowLeft', false);
@@ -100,6 +105,7 @@ function playRun(bot, rand) {
     setSteer(want);
     g.frame(); frames++;
     if (S.scrape > .2) scrapeFrames++;
+    if (S.gliding) glideM += S.v * FRAME;
     if (Math.abs(S.u) > RW - .3) grassFrames++;
     if (!Number.isFinite(S.d) || !Number.isFinite(S.v) || !Number.isFinite(S.u)) throw new Error('NaN in the car state: ' + JSON.stringify({ d: S.d, v: S.v, u: S.u }));
     if (frames > 60 * 240) throw new Error('a run went on for 4 minutes without ending (d ' + Math.round(S.d) + ', v ' + S.v.toFixed(2) + ', mode ' + S.mode + ')');
@@ -107,7 +113,7 @@ function playRun(bot, rand) {
   setSteer(0);
   const hits = { boost: 0, cone: 0, puddle: 0, ramp: 0, part: 0 }, seen = { boost: 0, cone: 0, puddle: 0, ramp: 0, part: 0 };
   for (const th of things) { if (th.d <= S.d + 3) seen[th.kind]++; if (th.hit > 0) hits[th.kind]++; }
-  return { dist: Math.round(S.d), airS: +S.airT.toFixed(1), jumps: S.jumps | 0, power: +power.toFixed(3), perfect: S.perfect, flags: S.flag, finished: S.finished, runT: +S.runT.toFixed(1), top: +S.topSpeed.toFixed(1), hits, seen, scrapeS: +(scrapeFrames * FRAME).toFixed(1), grassS: +(grassFrames * FRAME).toFixed(1), crashes: S.damage | 0 };
+  return { road, glideM: Math.round(glideM), dist: Math.round(S.d), airS: +S.airT.toFixed(1), jumps: S.jumps | 0, power: +power.toFixed(3), perfect: S.perfect, flags: S.flag, finished: S.finished, runT: +S.runT.toFixed(1), top: +S.topSpeed.toFixed(1), hits, seen, scrapeS: +(scrapeFrames * FRAME).toFixed(1), grassS: +(grassFrames * FRAME).toFixed(1), crashes: S.damage | 0 };
 }
 
 /** Which way the bot wants to steer this frame: aim for boost strips, go round cones and puddles, stay off the edges. */
@@ -155,13 +161,13 @@ function shop() {
   }
   return bought;
 }
-function resetSave() { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {} }); }
+function resetSave(road = 0) { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {}, roads: [], open: road, road }); if (dbg.setRoad) dbg.setRoad(road); }
 
 // ---------- 1. Careers: start from nothing, play and shop ----------
 function career(profile, seed) {
   const bot = BOTS[profile], rand = rng(seed * 7919 + profile.length);
   resetSave();
-  const runs = [], tierAt = {}; let playT = 0, dry = 0, maxDry = 0, partsAt = [], gliderAt = null;
+  const runs = [], tierAt = {}, opened = []; let openSeen = 0, playT = 0, dry = 0, maxDry = 0, partsAt = [], gliderAt = null;
   for (let r = 1; r <= RUNS; r++) {
     const before = save.coins;
     const res = playRun(bot, rand);
@@ -176,9 +182,12 @@ function career(profile, seed) {
     const tier = tierOf(save.car);
     if (!(tier in tierAt)) tierAt[tier] = { run: r, minutes: res.minutes };
     runs.push(res);
+    // a road is opened: note the save as it stands, to see how a car just good enough for it does there
+    if ((save.open | 0) > openSeen) { openSeen = save.open | 0; opened.push({ road: openSeen, run: r, minutes: res.minutes, levels: { ...res.levels }, coins: save.coins }); }
     if (KINDS.every(k => !Number.isFinite(priceOf(k, save[k])))) break;
+    if (ROADS.length > 1 && (save.roads?.[ROADS.length - 1]?.done)) break; // the last road is beaten
   }
-  return { profile, seed, runs, tierAt, maxDry, partsAt, gliderAt };
+  return { profile, seed, runs, tierAt, maxDry, partsAt, gliderAt, opened };
 }
 
 // ---------- 2. Level sweeps: one upgrade at a time, then all together ----------
@@ -195,6 +204,20 @@ function sweep(profile, levelsFor, n = 4) {
   }
   return out;
 }
+
+// ---------- 3. A road just opened: how far does the car that opened it go there, with and without a full glider? ----------
+function probe(profile, road, levels, glider, n = 4) {
+  const bot = BOTS[profile], rand = rng(500 + road * 31 + profile.length);
+  let dist = 0, fin = 0, glide = 0, maxGlide = 0;
+  for (let i = 0; i < n; i++) {
+    resetSave(road); Object.assign(save, levels, { glider }); save.open = road;
+    const r = playRun(bot, rand); dist += r.dist; fin += r.finished ? 1 : 0; glide += r.glideM; maxGlide = Math.max(maxGlide, r.glideM);
+  }
+  return { dist: Math.round(dist / n), finished: fin / n, glideM: Math.round(glide / n), maxGlide };
+}
+// What a player has when road i opens, if no career got there: Car at the unlock level, the others near it.
+const guessLevels = i => ({ launcher: Math.min(30, 10 * i), car: Math.min(MAX_CAR, 10 * i), income: Math.min(20, 8 * i) });
+const MAX_CAR = ECON?.MAX?.car ?? 25, MAX_GLIDER = ECON?.MAX?.glider ?? 5;
 
 // ---------- Report ----------
 const t0 = Date.now();
@@ -232,6 +255,19 @@ try {
     const partTxt = [0, 1, 2].map(i => { const got = cs.filter(c => c.partsAt[i]); return got.length ? `part ${i + 1} run ${median(got.map(c => c.partsAt[i].run))} (${got.length}/${cs.length})` : `part ${i + 1} never`; }).join(', ');
     const gl = cs.filter(c => c.gliderAt);
     P(`- Glider hunt (median run it was found, careers that found it): ${partTxt}. Glider earned: ${gl.length ? 'run ' + median(gl.map(c => c.gliderAt.run)) + ', ' + median(gl.map(c => c.gliderAt.minutes)) + ' min' : 'never'} (${gl.length}/${cs.length}). In the air: ${mean(runsAll.map(r => r.airS)).toFixed(1)} s a run, ${mean(runsAll.map(r => r.jumps)).toFixed(1)} jumps.`);
+    if (ROADS.length > 1) {
+      P();
+      P(`| Road | Length m | Opened at run (min) | Runs there | Minutes there | Runs with a buy | Longest dry | Finishing run s | First 3 runs there m | Longest glide m |`);
+      P(`| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`);
+      for (let i = 0; i < ROADS.length; i++) {
+        const per = cs.map(c => c.runs.filter(r => r.road === i)).filter(rs => rs.length);
+        if (!per.length) { P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | not reached | | | | | | | |`); continue; }
+        const op = cs.map(c => c.opened.find(o => o.road === i)).filter(Boolean);
+        const all = per.flat(), dryOf = rs => { let d = 0, m = 0; for (const r of rs) { if (r.bought.length) d = 0; else m = Math.max(m, ++d); } return m; };
+        const fin = all.filter(r => r.finished);
+        P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${i === 0 ? 'start' : op.length ? median(op.map(o => o.run)) + ' (' + median(op.map(o => o.minutes)) + ')' : '-'} | ${median(per.map(rs => rs.length))} | ${median(per.map(rs => +(mean(rs.map(r => r.runT + OVERHEAD_S)) * rs.length / 60).toFixed(1)))} | ${Math.round(all.filter(r => r.bought.length).length / all.length * 100)}% | ${Math.max(...per.map(dryOf))} | ${fin.length ? median(fin.map(r => r.runT)) : '-'} | ${[0, 1, 2].map(k => median(per.map(rs => rs[k]?.dist).filter(x => x != null))).join(', ')} | ${Math.max(...all.map(r => r.glideM))} |`);
+      }
+    }
     P();
     P(`| Run | Distance m | Coins earned | Run length s | Launcher / Car / Coins / Glider after shopping |`);
     P(`| --- | --- | --- | --- | --- |`);
@@ -258,6 +294,24 @@ try {
     for (const k of KINDS.filter(k => k !== 'income')) P(`| ${k} only | ${rows[k].map(x => `${x.dist} (${x.secs})`).join(' | ')} |`);
     P(`| all three | ${all.map(x => `${x.dist} (${x.secs})`).join(' | ')} |`);
     P(`| coins a run, all three | ${all.map(x => x.coins).join(' | ')} |`);
+    P();
+  }
+  // Each road as it opens: the car that just opened it, with no glider and with a full one
+  if (ROADS.length > 1 && dbg.setRoad) {
+    P(`## Each road when it opens (the car that opened it; glider off vs maxed)`);
+    P(`Levels come from the average bot's careers when they opened the road, or Car at 10 a road otherwise. Meters, and the share of runs that finish.`);
+    P();
+    P(`| Road | Length m | Levels L/C/I | Pro, no glider | Pro, full glider | Kid, no glider | Kid, full glider | Longest glide m |`);
+    P(`| --- | --- | --- | --- | --- | --- | --- | --- |`);
+    report.roads = [];
+    for (let i = 0; i < ROADS.length; i++) {
+      const op = (report.careers.average || []).map(c => c.opened.find(o => o.road === i)).filter(Boolean);
+      const lv = op.length ? { launcher: median(op.map(o => o.levels.launcher)), car: median(op.map(o => o.levels.car)), income: median(op.map(o => o.levels.income)) } : guessLevels(i);
+      const n = QUICK ? 2 : 4, row = { road: i, lv, pro0: probe('pro', i, lv, 0, n), proG: probe('pro', i, lv, MAX_GLIDER, n), kid0: probe('kid', i, lv, 0, n), kidG: probe('kid', i, lv, MAX_GLIDER, n) };
+      report.roads.push(row);
+      const f = x => `${x.dist} (${Math.round(x.finished * 100)}%)`;
+      P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${lv.launcher}/${lv.car}/${lv.income}${op.length ? '' : ' (guess)'} | ${f(row.pro0)} | ${f(row.proG)} | ${f(row.kid0)} | ${f(row.kidG)} | ${Math.max(row.proG.maxGlide, row.kidG.maxGlide)} |`);
+    }
     P();
   }
   // Steering: does it pay?

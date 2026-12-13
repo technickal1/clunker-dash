@@ -4,7 +4,9 @@ Nothing here ships with the game (the Pages publish skips `tools/`).
 
 - `node tools/sim.mjs` runs the real `game.js` in Node with a fake page and clock, no drawing. Bots (pro, average, kid)
   play hundreds of runs, buy upgrades between runs, and it reports runs and minutes to each car rebuild, coins and
-  distance per run, what each upgrade is worth on its own, and what steering is worth. `--quick` is the short CI
+  distance per run, what each upgrade is worth on its own, and what steering is worth. With more than one road it
+  plays on as roads open (the game moves to a new road on the next OK) and adds a table per road, plus how far the car
+  that opened each road goes there with no glider and with a full one. Use `--runs 400` for a whole six-road career. `--quick` is the short CI
   version; `--json out.json` keeps every number; `--no-glider` keeps the glider's parts out of reach, to compare with the game
   before it. It also reports when each glider part is found and how long cars spend in the air. It fails if the game throws, a run never ends, or a number goes NaN.
 - `node tools/smoke.mjs` opens the game in headless Chromium, plays a run with keys (desktop) and with the TV remote
