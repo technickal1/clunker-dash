@@ -41,15 +41,19 @@ const LIGHT = (() => { const l = [-.45, .82, -.36], n = Math.hypot(...l); return
 
 /** Collects triangles. col is [r, g, b] 0..255. */
 class Mesh {
-  constructor() { this.f = []; this.c = []; }
+  // two: every triangle is seen from both sides (thin things like a spring); otherwise back faces are skipped.
+  constructor(two = false) { this.f = []; this.c = []; this.two = two; }
   // up: the face's normal is turned to point up (ground). from: turned to point away from this point (solids).
   tri(a, b, c, col, from) {
+    // (a, b, c may be swapped below)
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-    if (from === 'up' ? ny < 0 : from ? (nx * (a[0] - from[0]) + ny * (a[1] - from[1]) + nz * (a[2] - from[2])) < 0 : false) { nx = -nx; ny = -ny; nz = -nz; }
+    // the face is turned to point up (ground) or away from the point 'from' (solids), and wound to match, so the GPU can skip its back
+    if (from === 'up' ? ny < 0 : from && from !== 'flat' ? (nx * (a[0] - from[0]) + ny * (a[1] - from[1]) + nz * (a[2] - from[2])) < 0 : false) { nx = -nx; ny = -ny; nz = -nz; const t = b; b = c; c = t; }
     const k = from === 'flat' ? 1 : .6 + .52 * Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
     const r = Math.min(255, col[0] * k), g = Math.min(255, col[1] * k), bl = Math.min(255, col[2] * k);
     this.f.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); this.c.push(r, g, bl, r, g, bl, r, g, bl);
+    if (this.two || from === 'flat' || !from) { this.f.push(a[0], a[1], a[2], c[0], c[1], c[2], b[0], b[1], b[2]); this.c.push(r, g, bl, r, g, bl, r, g, bl); }
   }
   quad(a, b, c, d, col, from) { this.tri(a, b, c, col, from); this.tri(a, c, d, col, from); }
   /** A box from (x0,y0,z0) to (x1,y1,z1); the top can be narrower by tx (sides) and tz (front and back). */
@@ -118,9 +122,9 @@ void main(){vec4 w=m*vec4(p,1.);gl_Position=vp*w;vc=c.rgb;f=clamp((distance(w.xy
     /** Starts a frame seen from eye towards at. */
     begin(w, h, ex, ey, ez, ax, ay, az, fov = 1.0) {
       gl.viewport(0, 0, w, h);
-      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE); gl.disable(gl.CULL_FACE);
+      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
       gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
-      M4.mul(vp, M4.persp(proj, fov, w / h, .4, 900), M4.look(view, ex, ey, ez, ax, ay, az));
+      M4.mul(vp, M4.persp(proj, fov, w / h, 1, 900), M4.look(view, ex, ey, ez, ax, ay, az));
       gl.useProgram(P); gl.enableVertexAttribArray(aP); gl.enableVertexAttribArray(aC);
       gl.uniformMatrix4fv(u.vp, false, vp); gl.uniform3f(u.eye, ex, ey, ez); gl.uniform2f(u.fog, fogNear, fogFar); gl.uniform3fv(u.fc, fogColor); gl.uniform1f(u.lit, 1);
       current = null;

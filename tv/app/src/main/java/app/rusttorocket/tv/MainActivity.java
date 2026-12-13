@@ -65,6 +65,8 @@ public class MainActivity extends Activity {
     private long lastBack;
     /** The page says it is on its first screen, where Back twice leaves the app. Elsewhere Back is only the page's. */
     private volatile boolean atTop = true;
+    private static int restarts;
+    private static long firstRestart;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -106,7 +108,17 @@ public class MainActivity extends Activity {
             @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 Log.w(TAG, "Renderer gone, crashed=" + detail.didCrash());
-                main.post(MainActivity.this::recreate);
+                // The dead WebView may not be used again, not even to release keys.
+                if (web == view) {
+                    ((android.view.ViewGroup) view.getParent()).removeView(view);
+                    view.destroy();
+                    web = null;
+                }
+                long now = SystemClock.uptimeMillis();
+                restarts = now - firstRestart > 60_000 ? 1 : restarts + 1;
+                if (restarts == 1) firstRestart = now;
+                // A page that dies as it loads would loop; three times in a minute and the app closes instead.
+                main.post(restarts > 3 ? MainActivity.this::finish : MainActivity.this::recreate);
                 return true;
             }
         });
@@ -135,7 +147,7 @@ public class MainActivity extends Activity {
     private void open(Intent intent) {
         String page = intent == null ? null : intent.getStringExtra("page");
         if (page == null || !page.matches("[a-z0-9-]+\\.html(\\?[A-Za-z0-9=&.]*)?")) page = "index.html";
-        web.loadUrl(ORIGIN + page);
+        if (web != null) web.loadUrl(ORIGIN + page);
     }
 
     @Override
@@ -150,7 +162,7 @@ public class MainActivity extends Activity {
         float ratio = getResources().getDisplayMetrics().widthPixels / (float) PAGE_WIDTH;
         return asset(name)
                 .replace("<head>", "<head><script>Object.defineProperty(window,'devicePixelRatio',{value:" + ratio + "});window.rrTV=true</script>")
-                .replace("width=device-width", "width=" + PAGE_WIDTH);
+                .replaceFirst("content=\"width=device-width[^\"]*\"", "content=\"width=" + PAGE_WIDTH + "\"");
     }
 
     private String asset(String name) {
@@ -298,6 +310,7 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER: return "Enter";
             case KeyEvent.KEYCODE_BUTTON_START:
+            case KeyEvent.KEYCODE_BUTTON_B:
             case KeyEvent.KEYCODE_MENU: return "Back";
             case KeyEvent.KEYCODE_BUTTON_SELECT:
             case KeyEvent.KEYCODE_BUTTON_MODE:
@@ -308,6 +321,7 @@ public class MainActivity extends Activity {
     }
 
     private void send(int player, String key, boolean down) {
+        if (web == null) return;
         web.evaluateJavascript("window.onRemoteKey&&onRemoteKey(" + player + ",'" + key + "'," + down + ")", null);
     }
 
@@ -336,19 +350,20 @@ public class MainActivity extends Activity {
             send(player, "Enter", false);
         }
         sticks.clear();
-        web.onPause();
+        if (web != null) web.onPause();
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        web.onResume();
+        if (web != null) web.onResume();
     }
 
     @Override
     protected void onDestroy() {
-        web.destroy();
+        main.removeCallbacksAndMessages(null);
+        if (web != null) web.destroy();
         super.onDestroy();
     }
 }

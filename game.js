@@ -12,6 +12,7 @@ const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.h
 
 // ---------- Save ----------
 const SAVE_KEY = 'rr-save';
+const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
 const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
 
@@ -29,6 +30,7 @@ const ROAD = {
 };
 const curveX = d => { const r = smooth((d - 40) / 160); return r * (20 * Math.sin(d * .0043 - .3) + 8 * Math.sin(d * .0121 + 1)); };
 const curveDX = d => (curveX(d + .5) - curveX(d - .5));
+const curveDDX = d => (curveX(d + 2) - 2 * curveX(d) + curveX(d - 2)) / 4;
 const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (5.5 * Math.sin(d * .0105 - 1.3) + 2.2 * Math.sin(d * .027 + .5)); };
 const slopeAt = d => roadY(d + .5) - roadY(d - .5);
 const groundY = (u, d) => {
@@ -36,6 +38,28 @@ const groundY = (u, d) => {
   const e = a - RW - 1.5;
   return roadY(d) + Math.pow(e, 1.3) * .1 + Math.max(0, e - 22) * (.7 + .6 * Math.sin(d * .013 + u * .05)) * .55 + (hash(u * 3 | 0, d * 3 | 0) - .5) * Math.min(e, 6) * .22;
 };
+
+// ---------- Coins on the road: lines that weave, so steering is worth it ----------
+const COIN_VALUE = 2;
+const roadCoins = (() => {
+  const out = [], end = ROAD.flags[ROAD.flags.length - 1];
+  for (let d = 70, n = 0; d < end; n++) {
+    const len = 6 + (hash(n, 5) * 4 | 0), amp = 1 + hash(n, 6) * 3, mid = (hash(n, 7) - .5) * 4, ph = hash(n, 8) * 6;
+    for (let i = 0; i < len; i++) out.push({ d: d + i * 3.4, u: clamp(mid + amp * Math.sin(ph + i * .45), -EDGE + .4, EDGE - .4), got: false });
+    d += len * 3.4 + 22 + hash(n, 9) * 30;
+  }
+  return out;
+})();
+function coinMesh() {
+  const m = new Mesh(), N = 10, r = .55, t = .09, gold = [255, 200, 40], edge = [220, 150, 20];
+  for (let i = 0; i < N; i++) {
+    const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, p = (q, z) => [Math.cos(q) * r, Math.sin(q) * r, z];
+    m.tri([0, 0, t], p(a, t), p(b, t), gold, [0, 0, 0]); m.tri([0, 0, -t], p(b, -t), p(a, -t), gold, [0, 0, 0]);
+    m.quad(p(a, -t), p(b, -t), p(b, t), p(a, t), edge, [0, 0, 0]);
+  }
+  m.box(-.08, -.3, t, .08, .3, t + .03, [255, 236, 150]); m.box(-.08, -.3, -t - .03, .08, .3, -t, [255, 236, 150]); // a stripe, so a coin reads without its color
+  return m;
+}
 
 // ---------- Cars ----------
 // Each car is built from boxes in its own colors. Only the first is in this version; the others come with upgrades.
@@ -73,7 +97,7 @@ function piece(k) {
     // the road: white edges, grey middle, a dashed yellow line
     const y0 = roadY(da) + .02, y1 = roadY(db) + .02, E = .32;
     for (const [a, b, col] of [[-RW, -RW + E, [250, 250, 250]], [RW - E, RW, [250, 250, 250]], [-RW + E, RW - E, [118, 122, 134]]]) m.quad([ca + a, y0, da], [cb + a, y1, db], [cb + b, y1, db], [ca + b, y0, da], col, 'up');
-    if (((da / STEP) | 0) % 2 === 0) m.quad([ca - .14, y0 + .012, da], [cb - .14, y1 + .012, db - 2], [cb + .14, y1 + .012, db - 2], [ca + .14, y0 + .012, da], [255, 210, 70], 'up');
+    if (((da / STEP) | 0) % 2 === 0) { const de = da + 3, ce = curveX(de), ye = roadY(de) + .05; m.quad([ca - .14, y0 + .03, da], [ce - .14, ye, de], [ce + .14, ye, de], [ca + .14, y0 + .03, da], [255, 210, 70], 'up'); }
     // red and white posts along both edges: the soft rails
     if (((da / STEP) | 0) % 2 === 0) for (const s of [-1, 1]) { const x = ca + s * (RW + .7), y = roadY(da); m.box(x - .14, y, da - .14, x + .14, y + .5, da + .14, [240, 240, 240]); m.box(x - .15, y + .5, da - .15, x + .15, y + .85, da + .15, [222, 60, 50]); }
   }
@@ -118,7 +142,7 @@ function launchPad(m, k) {
 }
 // The spring: a coil one unit long along +z, stretched to fit.
 function springMesh() {
-  const m = new Mesh(), N = 7 * 12, R = .62, t = .11;
+  const m = new Mesh(true), N = 7 * 12, R = .62, t = .11;
   for (let i = 0; i < N; i++) {
     const a0 = i / 12 * 6.2832, a1 = (i + 1) / 12 * 6.2832, z0 = i / N, z1 = (i + 1) / N;
     const p = (a, z, r) => [Math.cos(a) * r, .95 + Math.sin(a) * r, z];
@@ -143,32 +167,35 @@ function mountainsMesh() {
 const canvas = $('view');
 let gfx = null;
 try { gfx = Gfx(canvas); } catch (e) { console.log('WebGL failed: ' + e.message); }
-if (!gfx) { $('nogl').hidden = false; return; }
+if (!gfx) { $('nogl').hidden = false; $('title').hidden = true; return; }
 const pieces = new Map(), meshes = {};
 let carModel, wheelMesh;
 function buildModels() {
   const car = CARS[0].make();
   carModel = { body: gfx.upload(car.body), wheel: car.wheel };
   const w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 10, [40, 40, 48], [190, 190, 200]); wheelMesh = gfx.upload(w);
-  meshes.spring = gfx.upload(springMesh()); meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
+  meshes.coin = gfx.upload(coinMesh()); meshes.spring = gfx.upload(springMesh()); meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 buildModels();
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
 canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); try { gfx = Gfx(canvas); buildModels(); lost = false; } catch {} });
 let lost = false;
-// Pieces from just behind the camera to the edge of the fog. Building one costs a few ms, so at most one a frame.
+// The road is short enough to keep every piece once built (about 2 MB). Building one costs a few ms on the TV, so one
+// a frame: the nearest missing one in view first, then the rest of the road while nobody is driving.
+const LAST_PIECE = Math.ceil((ROAD.flags[ROAD.flags.length - 1] + 220) / CH);
 function keepPieces(d, all) {
   const first = Math.floor((d - 30) / CH), last = Math.floor((d + 360) / CH);
-  for (const [k, p] of pieces) if (k < first || k > last) { p.free(); pieces.delete(k); }
-  for (let k = first; k <= last; k++) if (!pieces.has(k)) { pieces.set(k, gfx.upload(piece(k))); if (!all) break; }
+  let built = false;
+  for (let k = first; k <= last; k++) if (!pieces.has(k)) { pieces.set(k, gfx.upload(piece(k))); built = true; if (!all) break; }
+  if (!built && S.mode !== 'run' && S.mode !== 'stop') for (let k = -1; k <= LAST_PIECE; k++) if (!pieces.has(k)) { pieces.set(k, gfx.upload(piece(k))); break; }
   return [first, last];
 }
 
 // Drawing resolution: full on the TV unless frames come slowly, then a step down (kept for next time).
-let scale = +localStorage.getItem('rr-scale') || 1;
+let scale = 1, fastFrames = 0;
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(innerWidth * dpr * scale), h = Math.round(innerHeight * dpr * scale);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round((canvas.clientWidth || innerWidth) * dpr * scale), h = Math.round((canvas.clientHeight || innerHeight) * dpr * scale);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }
 addEventListener('resize', resize); resize();
@@ -176,7 +203,7 @@ addEventListener('resize', resize); resize();
 // ---------- The car's state ----------
 const S = {
   mode: 'title',  // title, ready, pull, run, stop, end, pause
-  d: 0, u: 0, v: 0, vu: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
+  d: 0, u: 0, v: 0, vu: 0, drift: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
   flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false,
   springD: -1.9, // where the plate is
 };
@@ -194,6 +221,7 @@ const steerInput = () => {
 };
 
 // ---------- Game steps, 60 a second whatever the frame rate, so every device pays the same ----------
+let coinAt = 0; // the first coin not yet behind the car
 const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 3.2;
 function step() {
   const st = stats();
@@ -214,21 +242,25 @@ function step() {
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
   const want = steerInput() * (3.4 + .07 * S.v);
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
-  S.u += S.vu * DT;
-  if (Math.abs(S.u) > EDGE) { S.u = Math.sign(S.u) * EDGE; S.vu = 0; S.v *= 1 - .5 * DT; S.scrape = .25; }
+  // on a bend the car runs wide a little, so steering matters
+  S.drift = clamp(S.drift + curveDDX(S.d) * S.v * S.v * .35 * DT, -4, 4) * (1 - DT * .8);
+  S.u += (S.vu + S.drift) * DT;
+  if (Math.abs(S.u) > EDGE) { S.u = Math.sign(S.u) * EDGE; S.vu = 0; S.drift = 0; S.v *= 1 - .5 * DT; S.scrape = .25; }
   S.scrape = Math.max(0, S.scrape - DT);
   S.d += S.v * DT;
   S.spin += S.v * DT / carModel.wheel.r;
+  while (coinAt < roadCoins.length && roadCoins[coinAt].d < S.d - 2) coinAt++;
+  for (let i = coinAt; i < roadCoins.length && roadCoins[i].d < S.d + 2; i++) { const c = roadCoins[i]; if (!c.got && Math.abs(c.d - S.d) < 1.8 && Math.abs(c.u - S.u) < 1.35) { c.got = true; S.coins += Math.round(COIN_VALUE * st.income); } }
   if (S.springD < S.d - 1.95 && S.springD < -1.95) S.springD = Math.min(-1.95, S.d - 1.95);
   S.topSpeed = Math.max(S.topSpeed, S.v);
   const R = ROAD;
   while (S.flag < R.flags.length && S.d >= R.flags[S.flag]) {
     const b = Math.round(R.bonus[S.flag] * st.income); S.coins += b;
     S.flag++;
-    if (S.flag === R.flags.length) { S.finished = true; S.mode = 'stop'; pop('Finish! +' + b + ' 🪙', 'gold'); }
+    if (S.flag === R.flags.length) { S.finished = true; S.mode = 'stop'; document.body.dataset.mode = 'stop'; pop('Finish! +' + b + ' 🪙', 'gold'); }
     else pop('Flag ' + S.flag + '! +' + b + ' 🪙', 'gold');
   }
-  if (S.mode === 'run' && S.v < 1.6 && S.runT > 1) S.mode = 'stop';
+  if (S.mode === 'run' && S.v < 1.6 && S.runT > 1) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
   if (S.mode === 'stop' && S.v <= 0) finish();
 }
 function letGo() {
@@ -253,22 +285,27 @@ function finish() {
   setMode('end');
 }
 function reset() {
-  Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false });
+  touches.clear(); input.touch = 0; snap = true; coinAt = 0;
+  for (const c of roadCoins) c.got = false;
+  Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false });
 }
 
 // ---------- Screens ----------
-let before = 'ready', menuAt = 0;
+let before = 'ready', menuAt = 0, modeAt = 0, snap = false;
+// What to call the action button here
+const OK = TV ? 'Press OK' : matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Press Space';
 function setMode(m) {
   if (m === 'pause') before = S.mode;
-  S.mode = m;
+  S.mode = m; modeAt = performance.now();
   document.body.dataset.mode = m;
+  if (m === 'title') $('go').textContent = OK + ' to play'; $('again').textContent = OK + ' to go again';
   $('title').hidden = m !== 'title';
   $('end').hidden = m !== 'end';
   $('pause').hidden = m !== 'pause';
   $('power').hidden = m !== 'pull';
   $('hud').hidden = m === 'title';
   if (m === 'pause') { menuAt = 0; focusMenu(); }
-  prompt(m === 'ready' ? 'Press OK to pull back' : m === 'pull' ? 'Press OK to let go!' : '');
+  prompt(m === 'ready' ? OK + ' to pull back' : m === 'pull' ? OK + ' to let go!' : '');
   if (window.rrApp?.top) rrApp.top(m === 'title');
   tellPhones();
 }
@@ -288,6 +325,9 @@ $('quitBtn').hidden = !window.rrApp?.quit;
 
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
 function action() {
+  // a child mashing OK while the car rolls shouldn't skip the result, or launch with no power
+  const since = performance.now() - modeAt;
+  if (S.mode === 'end' && since < 900 || (S.mode === 'ready' || S.mode === 'pull') && since < 300) return;
   switch (S.mode) {
     case 'title': setMode('ready'); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
@@ -311,13 +351,16 @@ function press(key, down) {
 // The TV app: every remote and game controller.
 window.onRemoteKey = (player, key, down) => press(key, down);
 const KEYS = { ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown', Enter: 'Enter', ' ': 'Enter', Escape: 'Back', Backspace: 'Back', p: 'Back' };
-addEventListener('keydown', e => { const k = KEYS[e.key]; if (!k) return; e.preventDefault(); if (!e.repeat) press(k, true); });
-addEventListener('keyup', e => { const k = KEYS[e.key]; if (k) press(k, false); });
-addEventListener('blur', () => input.keys.clear());
+addEventListener('keydown', e => { const k = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k) return; e.preventDefault(); if (!e.repeat) press(k, true); });
+addEventListener('keyup', e => { const k = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (k) press(k, false); });
+const letGoOfAll = () => { input.keys.clear(); touches.clear(); input.touch = 0; input.phone = 0; };
+addEventListener('blur', letGoOfAll);
+// the TV's Home button, a call, another tab: pause rather than drive on unseen
+document.addEventListener('visibilitychange', () => { if (document.hidden) { letGoOfAll(); if (S.mode === 'pull' || S.mode === 'run' || S.mode === 'stop') setMode('pause'); } });
 // Touch on this device: during a run, hold left or right of the middle to steer; otherwise a tap is OK.
 const touches = new Map();
 const touchSteer = () => { let s = 0; for (const x of touches.values()) s += clamp((x / innerWidth - .5) * 3.2, -1, 1); input.touch = clamp(s, -1, 1); };
-canvas.addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { touches.set(e.pointerId, e.clientX); touchSteer(); } else action(); });
+canvas.addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, e.clientX); touchSteer(); } else if (S.mode === 'pause') choose('resume'); else action(); });
 canvas.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) { touches.set(e.pointerId, e.clientX); touchSteer(); } });
 const lift = e => { touches.delete(e.pointerId); touchSteer(); };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
@@ -330,7 +373,7 @@ for (const id of ['title', 'end']) $(id).addEventListener('click', e => { if (!e
 const phones = new Map();
 let host = null;
 const roomCode = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
-const secret = (() => { let s = localStorage.getItem('rr-secret'); if (!s) { s = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('rr-secret', s); } return s; })();
+const secret = (() => { let s = ls('rr-secret'); if (!s) { s = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); ls('rr-secret', s); } return s; })();
 function tellPhones() {
   if (!host || !phones.size) return;
   const label = { title: 'Start', ready: 'Pull back', pull: 'Let go!', run: '', stop: '', end: 'Go again', pause: 'OK' }[S.mode];
@@ -362,8 +405,8 @@ showJoin();
 // ---------- Camera and frame ----------
 const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
 const mCar = M4.make(), mTmp = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
-let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0;
-const hud = { dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
+let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0, fpsN = 0, fpsT = 0;
+const hud = { track: $('track'), dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
 let shown = { dist: -1, speed: -1, coins: -1, flagW: -1, power: -1 };
 function frame(now) {
   requestAnimationFrame(frame);
@@ -373,7 +416,10 @@ function frame(now) {
   // slow frames during a run: draw fewer pixels
   frameCount++;
   if (S.mode === 'run' && dt > .024) slowFrames++; else if (dt < .02) slowFrames = Math.max(0, slowFrames - 1);
-  if (slowFrames > 90 && scale > .6) { scale = Math.round((scale - .1) * 10) / 10; slowFrames = 0; localStorage.setItem('rr-scale', scale); resize(); console.log('Drawing at ' + scale); }
+  if (slowFrames > 90 && scale > .6) { scale = Math.round((scale - .1) * 10) / 10; slowFrames = fastFrames = 0; resize(); console.log('Drawing at ' + scale); }
+  if (scale < 1 && dt < .018) { if (++fastFrames > 600) { scale = Math.min(1, Math.round((scale + .1) * 10) / 10); fastFrames = 0; resize(); console.log('Drawing at ' + scale); } } else fastFrames = 0;
+  // the frame rate goes to the TV's log every 10 seconds of driving, for tuning
+  if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, d: Math.round(S.d) })); fpsN = fpsT = 0; } }
 
   const d = S.d, cx = curveX(d), cy = roadY(d), yaw = Math.atan2(curveDX(d), 1) + clamp(-S.vu * .05, -.3, .3), pitch = Math.atan(slopeAt(d) * 2) * .5;
   const carX = cx - S.u, carY = cy;
@@ -389,7 +435,7 @@ function frame(now) {
     const ah = d + 14; lx = curveX(ah) - S.u * .5; ly = roadY(ah) + 1.1; lz = ah;
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
-  const k = 1 - Math.exp(-dt * (S.mode === 'title' ? 2 : 5));
+  const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' ? 2 : 5)); snap = false;
   cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k;
   { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }
 
@@ -402,6 +448,9 @@ function frame(now) {
     gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, -8.4, 0, 0, 0, 1, 1, len));
     gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, S.springD + .05));
   }
+  // coins ahead
+  const turn = now / 300;
+  for (let i = coinAt; i < roadCoins.length; i++) { const c = roadCoins[i]; if (c.d > d + 160) break; if (c.got) continue; gfx.draw(meshes.coin, M4.place(mTmp, curveX(c.d) - c.u, roadY(c.d) + .85, c.d, turn + c.d * .1)); }
   // the car, its shadow and wheels
   gfx.draw(meshes.shadow, M4.place(mTmp, carX, carY + .05, d, yaw, pitch));
   const bounce = S.mode === 'run' ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = clamp(-S.vu * .02, -.08, .08);
@@ -413,7 +462,7 @@ function frame(now) {
 
   // the numbers, changed only when they change
   const dist = Math.max(0, Math.round(d)), kmh = Math.round(S.v * 3.6), R = ROAD, total = R.flags[R.flags.length - 1];
-  if (dist !== shown.dist) { hud.dist.textContent = dist + ' m'; shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.left = w + '%'; shown.flagW = w; } }
+  if (dist !== shown.dist) { hud.dist.textContent = dist + ' m'; shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' ? save.coins : save.coins + S.coins; if (coins !== shown.coins) { hud.coins.textContent = coins; shown.coins = coins; }
   if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleX(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
