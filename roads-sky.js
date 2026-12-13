@@ -35,7 +35,7 @@
     { name: 'Tangerine', road: [222, 204, 190], line: [255, 255, 255], rail: [255, 130, 40], top: [250, 186, 90], rock: [160, 100, 70], deco: 'flower' },
     { name: 'Cherry', road: [214, 196, 196], line: [255, 230, 120], rail: [230, 50, 60], top: [130, 210, 110], rock: [120, 90, 86], deco: 'lolly' },
   ];
-  const END = 3000, TAIL = 320; // the finish, and how far the last island runs on past it
+  const END = 2400, TAIL = 320; // the finish, and how far the last island runs on past it
   const SLOPE = .008;           // each island runs gently downhill
   const FLOOR = 1.2;            // over a gap the 'road' is this far under the lower edge: a car that sinks to it falls
   const ISLES = [], GAPS = [];
@@ -45,8 +45,8 @@
       const isle = { a, b, y, n, th: THEMES[n % THEMES.length] };
       ISLES.push(isle);
       if (b >= END + TAIL) break;
-      // gaps on the 5 m rows: 10 m early on, then 10 or 15, then 15 or 20 near the end
-      const G = b < 800 ? 10 : b < 1900 ? (hash(n, 1) < .5 ? 10 : 15) : (hash(n, 1) < .45 ? 15 : 20);
+      // gaps on the 5 m rows: 10 m for the first half, then 10 or 15 (no 20s: a finished car should reliably make it)
+      const G = b < 1200 ? 10 : hash(n, 1) < .5 ? 10 : 15;
       const ye = y - SLOPE * (b - a), step = [-1.6, -2.4, -1, .8, -2, -1.2][Math.floor(hash(n, 3) * 6)];
       const na = b + G; let nb = na + 95 + 5 * Math.floor(hash(n, 2) * 14);
       if (nb > END - 60) nb = END + TAIL; // the finish stands on the last island, well clear of its gap
@@ -97,14 +97,14 @@
   for (const s of ISLES) {
     if (s.n < 1 || s.b > END) continue;
     const r = hash(s.n, 9), mid = Math.round((s.a + s.b) / 2);
-    if (s.n >= 2 && r < .5) FANS.push({ kind: 'fan', d: mid, u: 0, hw: RW, hl: .6, ph: s.n * 1.7 });
-    else if (r < .85) SLIDERS.push({ kind: 'slider', d: mid, u: 0, hw: RW, hl: .8, ph: s.n * 2.3 });
-    if (s.b - s.a > 140 && s.n >= 6) SLIDERS.push({ kind: 'slider', d: mid + 40, u: 0, hw: RW, hl: .8, ph: s.n * 1.1 + 1 }); // long islands later on get a second
+    if (s.n >= 2 && r < .4) FANS.push({ kind: 'fan', d: mid, u: 0, hw: RW, hl: .6, ph: s.n * 1.7 });
+    else if (r < .75) SLIDERS.push({ kind: 'slider', d: mid, u: 0, hw: RW, hl: .8, ph: s.n * 2.3 });
+    if (s.b - s.a > 150 && s.n >= 9) SLIDERS.push({ kind: 'slider', d: mid + 40, u: 0, hw: RW, hl: .8, ph: s.n * 1.1 + 1 }); // long islands later on get a second
   }
   GAPS.forEach((g, i) => { if (i >= 1 && hash(i, 21) < .55 && g.g < END) RINGS.push({ kind: 'ring', d: g.g + g.G / 2, u: (hash(i, 22) - .5) * 5, hw: 1.4, hl: .6, h: RING_H }); });
 
   const sky = {
-    id: 'sky', name: 'Sky Hop', bonus: [80, 220, 440, 1150], flags: [400, 1200, 2000, END],
+    id: 'sky', name: 'Sky Hop', bonus: [80, 220, 440, 1150], flags: [350, 1000, 1700, END],
     curve: d => { const r = smooth((d - 60) / 200); return r * (14 * Math.sin(d * .0034 + .2) + 5 * Math.sin(d * .0105 - 1)); },
     height,
     ground: (u, d, base) => base - 300, // nothing beside the islands: a long way down
@@ -114,6 +114,7 @@
     // the next island: a fast car makes the hop with room to spare instead of sailing over that island into the next
     // gap. A slow car gets the usual throw, which may fall short: that's what the upgrades are for.
     kick(v, d, vy) {
+      vy = clamp(vy * 1.12, 4.2, 9); // a little more lob than other roads' ramps, so a slow car still clears a 10 m gap
       const g = GAPS.find(g => g.g > d - 2); if (!g) return vy;
       const land = g.g + g.G + 22, t = (land - d) / Math.max(v, 1), h = height(d) + 1.1 - height(land);
       return clamp(Math.min(vy, (4.9 * t * t - h) / t), 0, vy);
@@ -214,13 +215,13 @@
           for (const k of [0, Math.PI]) { const a = roll + k, cs = Math.cos(a); if (cs > .79 && Math.abs(S.u - (t.u - 5.6 * Math.sin(a))) < 1.4) return false; }
           return true;
         },
-        hit(S, t, st, api) { S.v *= .8; S.shake = .35; S.vu = (S.u > 0 ? 1 : -1) * 5; api.pop('Whack! A fan!', ''); } },
+        hit(S, t, st, api) { S.v *= .85; S.shake = .35; S.vu = (S.u > 0 ? 1 : -1) * 5; api.pop('Whack! A fan!', ''); } },
       // a padded bumper that slides from side to side across the road
       slider: { size: { hw: RW, hl: .8 },
         mesh() { const m = newMesh(); m.box(-1.3, 0, -.5, 1.3, 1.3, .5, [240, 70, 120], .12, .08); for (const z of [-.51, .51]) m.box(-1.3, .5, z - .01, 1.3, .8, z + .01, [255, 255, 255]); m.box(-.9, 1.3, -.3, .9, 1.45, .3, [255, 206, 40]); return m; },
         move: (t, c) => ({ du: 3.8 * Math.sin(c * 1.4 + t.ph), roll: 0 }),
         miss: (S, t, c) => Math.abs(S.d - t.d) > 1.3 || Math.abs(S.u - (t.u + 3.8 * Math.sin(c * 1.4 + t.ph))) > 2.2,
-        hit(S, t, st, api) { S.v *= .85; S.shake = .25; S.vu = (S.u > t.u + 3.8 * Math.sin(api.clock() * 1.4 + t.ph) ? 1 : -1) * 4; api.pop('Boing!', ''); } },
+        hit(S, t, st, api) { S.v *= .9; S.shake = .25; S.vu = (S.u > t.u + 3.8 * Math.sin(api.clock() * 1.4 + t.ph) ? 1 : -1) * 4; api.pop('Boing!', ''); } },
       // a gold ring over a gap: fly through it for a boost
       ring: { size: { hw: 1.4, hl: .6 }, air: true,
         mesh() { const m = newMesh(), N = 14, R = 1.7, r = .2, gold = [255, 206, 40];

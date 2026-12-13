@@ -16,7 +16,7 @@ Nothing here ships with the game (the Pages publish skips `tools/`).
   things on each road, the most triangles in view (keep it near 22k for the Chromecast), and checks that ice slides,
   a rooftop gap's net ends the run and a kicker clears a gap. `shots` saves screenshots along each road to `tools/out/`.
 - `node tools/sky.mjs [shots]` drives the bonus road, Sky Hop: triangles in view, a short jump falls into the clouds and
-  ends the run at the edge, a fast kicker clears a 20 m gap, the fans and bumpers are in each lane some of the time, a
+  ends the run at the edge, a fast kicker clears a 15 m gap, the fans and bumpers are in each lane some of the time, a
   ring boosts, Sky Hop opens when Volcano is finished, and its garage has no extra card. `shots` saves `tools/out/sky-*.png`.
 - `node tools/econ-real.mjs [careers] [profiles]` plays whole six-road careers on the real game (pro, average, kid bots)
   and reports minutes per road, dry spells, how far the bare car gets on a new road, and when it first finishes.

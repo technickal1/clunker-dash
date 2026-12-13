@@ -12,7 +12,7 @@ const RREcon = (() => {
   const KINDS = ['launcher', 'car', 'income'];
   const ROADS = 7, PER_ROAD = 10;                   // Meadow Hills (Clunker) ... Volcano (Rocket), then the bonus road Sky Hop; 10 Car levels each
   const CAR_EVERY = PER_ROAD, TIERS = ROADS;        // older names, still used by the tools
-  const LENGTH = [1000, 1500, 2000, 2600, 3300, 4000, 3000]; // meters; roads.js has the real flags, these are for the tools
+  const LENGTH = [1000, 1500, 2000, 2600, 3300, 4000, 2400]; // meters; roads.js has the real flags, these are for the tools
   // Extras are earned by playing, never bought outright and never used up: once earned they stay for good, and coins
   // make them better. Level 0 means not earned yet (it can't be bought); earning one sets level 1.
   // parts: how many pieces of it are hidden on the road; finding them all earns it (game.js places them).
@@ -46,11 +46,11 @@ const RREcon = (() => {
   // 1/K, so the same levels reach the same share of every road, and a run on Volcano lasts only about a third longer
   // than on Meadow Hills (not four times).
   const K = LENGTH.map(l => l / LENGTH[0]);
-  const SPEED = [1.1, 1.38, 1.12, 1.52, 1.2, 1.52, .86]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
+  const SPEED = [1.1, 1.38, 1.12, 1.52, 1.2, 1.52, 1.05]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
   const ROLL = K.map(k => 1.15 * Math.sqrt(k));
   // Sky Hop plays slower and rolls farther: its kickers throw the car just over the next gap at the speeds a run has
-  // (about 30 m/s bare to 120 m/s built), so a run is a string of hops, and a jump never skips a whole island.
-  ROLL[6] = 1.0;
+  // (about 30 m/s bare to 110 m/s built), so a run is a string of hops, and a jump never skips a whole island.
+  ROLL[6] = 1.3; // (2400 m, ROLL 1.3, SPEED 1.05: every bot finishes, the longest run about 66 s)
   const DRAG = K.map(k => .0002 / k);
   // A road's levels: the flat fields for the road being played, save.roads[r].lv for the others.
   const lvOf = (save, r) => r === (save.road | 0) ? save : save.roads?.[r]?.lv || {};
@@ -74,7 +74,7 @@ const RREcon = (() => {
   // its end, and each road dearer than the last as it pays more.
   const BASE = { launcher: 80, car: 100, income: 150, glider: 400 };
   const GROW = { launcher: 1.15, car: 1.15, income: 1.2, glider: 1.6 };
-  const SCALE = [5, 14, 24, 37, 60, 80, 45]; // each road's prices, from what it pays (tools/econ-real.mjs)
+  const SCALE = [5, 14, 24, 37, 60, 80, 55]; // each road's prices, from what it pays (tools/econ-real.mjs)
   // Extras: 5 levels each, priced like the road they're found on (the glider's 400 on Meadow Hills, scaled up).
   for (const [k, x] of Object.entries(EXTRAS)) { BASE[k] = Math.round(400 / SCALE[0] * SCALE[x.road]); GROW[k] = 1.6; }
   const friendly = v => v < 100 ? Math.round(v / 5) * 5 : v < 1000 ? Math.round(v / 10) * 10 : v < 10000 ? Math.round(v / 50) * 50 : v < 100000 ? Math.round(v / 500) * 500 : Math.round(v / 5000) * 5000;

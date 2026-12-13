@@ -28,7 +28,7 @@ const info = await pg.evaluate(() => { rrDebug.setRoad(6); const T = rrDebug.thi
 console.log(`${info.name}: ${info.all} things (${info.gaps} gaps, ${info.ramps} kickers; ${info.kinds})`);
 check(info.gaps === info.ramps && info.gaps > 10, 'a kicker before every gap');
 let most = 0;
-for (const d of [-5, 150, 650, 1440, 2300, 2950]) {
+for (const d of [-5, 150, 650, 1440, 2000, 2350]) {
   await pg.evaluate(d => { const S = rrDebug.S; rrDebug.setMode('run'); S.mode = 'run'; S.d = d; S.v = d < 0 ? 0 : 20; S.u = 0; S.damage = 0; S.runT = 2; S.air = false; S.fall = null; }, d);
   await wait(700);
   const t = await pg.evaluate(() => rrDebug.visTris()); most = Math.max(most, t);
@@ -48,21 +48,21 @@ check(slow.fell && slow.mode === 'end' && slow.d <= slow.g, 'a car that rolls of
 const shotFall = async name => { if (shots) await pg.screenshot({ path: path.join(ROOT, `tools/out/sky-${name}.png`) }); };
 // take a kicker fast: clears the gap
 const fast = await pg.evaluate(async () => {
-  rrDebug.setRoad(6); const S = rrDebug.S, g = rrDebug.things.find(t => t.kind === 'gap' && t.g > 1900 && t.g < 2300);
+  rrDebug.setRoad(6); const S = rrDebug.S, g = rrDebug.things.find(t => t.kind === 'gap' && t.G === 15);
   rrDebug.setMode('run'); Object.assign(S, { mode: 'run', runT: 2, d: g.g - 25, u: 0, v: 26, air: false, fall: null, jumps: 0 });
   await new Promise(r => setTimeout(r, 2400)); return { fell: !!S.fall, mode: S.mode, d: +S.d.toFixed(1), jumps: S.jumps, past: g.g + g.G };
 });
 console.log('fast:', JSON.stringify(fast));
-check(!fast.fell && fast.jumps === 1 && fast.d > fast.past, 'a fast kicker clears a 20 m gap');
+check(!fast.fell && fast.jumps === 1 && fast.d > fast.past, 'a fast kicker clears a 15 m gap');
 // a jump that's too slow for a long gap falls short
 const short = await pg.evaluate(async () => {
-  rrDebug.setRoad(6); const S = rrDebug.S, g = rrDebug.things.find(t => t.kind === 'gap' && t.g > 2600);
-  rrDebug.setMode('run'); Object.assign(S, { mode: 'run', runT: 2, d: g.g - 12, u: 0, v: 9, air: false, fall: null, jumps: 0 });
+  rrDebug.setRoad(6); const S = rrDebug.S, g = rrDebug.things.filter(t => t.kind === 'gap' && t.G === 15).pop();
+  rrDebug.setMode('run'); Object.assign(S, { mode: 'run', runT: 2, d: g.g - 12, u: 0, v: 7, air: false, fall: null, jumps: 0 });
   let fell = false; for (let i = 0; i < 60 && !fell; i++) { await new Promise(r => setTimeout(r, 100)); fell = fell || !!S.fall; }
   return { fell, jumps: S.jumps };
 });
 console.log('short:', JSON.stringify(short));
-check(short.fell && short.jumps === 1, 'a slow jump over a 20 m gap falls short');
+check(short.fell && short.jumps === 1, 'a slow jump over a 15 m gap falls short');
 await pg.evaluate(() => { rrDebug.setRoad(6); const S = rrDebug.S, g = rrDebug.things.find(t => t.kind === 'gap' && t.g > 600); rrDebug.setMode('run'); Object.assign(S, { mode: 'run', runT: 2, d: g.g + 3, u: 0, v: 3, air: true, y: rrDebug.roads[6].height(g.g) - .5, vy: -2, fall: null }); });
 await wait(500); await shotFall('falling');
 // the fans and bumpers: in every lane they're sometimes in the way and sometimes not (over 10 s of their turning)
