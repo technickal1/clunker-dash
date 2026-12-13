@@ -575,7 +575,9 @@ function step() {
   if (S.launchV) { S.pushT += DT; const k = Math.min(1, S.pushT / PUSH_T); S.v = S.launchV * (1 - (1 - k) * (1 - k)); if (k >= 1) S.launchV = 0; } // the plate's shove, easing out
   else S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
-  const want = steerInput() * (S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1); // a jump barely steers; a glide does; on ice or oil the wheels barely grip
+  // a jump barely steers; a glide does; on ice or oil the wheels barely grip. The side speed tops out at 8 m/s, so at
+  // rocket speeds a short wobble moves the car a lane, not off the road (the kid bot flew off Volcano at 250 m/s).
+  const want = steerInput() * Math.min(8, S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1);
   if (S.slide > 0) S.slide -= DT;
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
   if (!S.air) { const lim = S.v * .6 + .5; S.vu = clamp(S.vu, -lim, lim); } // a slow car can't slide sideways faster than it rolls
@@ -978,6 +980,7 @@ function back() {
   else setMode('pause');
 }
 function press(key, down) {
+  if (!$('update').hidden && $('update').classList.contains('done')) { if (down) $('update').hidden = true; return; } // any key closes "Updated!"
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
@@ -993,6 +996,21 @@ function press(key, down) {
   if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
   if (items.length && S.mode === 'settings' && (key === 'ArrowLeft' || key === 'ArrowRight')) { const b = items[menuAt]; if (b && b.dataset.do !== 'done') choose(b.dataset.do); }
 }
+// The TV's update screen. install.sh asks the running app to show it (with the update's top three changes) just
+// before it installs the new version, so the game doesn't just vanish, and opens the new one with ?updated, which shows
+// "Updated!" and the same list (update.txt, from tv/update-notes.txt) until a key is pressed or 10 s pass.
+function showUpdate(done, notes) {
+  $('updHead').textContent = done ? 'Updated!' : 'Updating…';
+  $('updSub').textContent = done ? 'What\'s new:' : 'Back in a moment! What\'s new:';
+  $('updList').innerHTML = notes.slice(0, 3).map(n => `<li>${n.replace(/[<>&]/g, '')}</li>`).join('');
+  $('update').hidden = false; $('update').classList.toggle('done', done);
+  if (done) { // the 10 s only count while it's on screen (the TV may be asleep when the update lands)
+    const hideLater = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', hideLater); setTimeout(() => { $('update').hidden = true; }, 10000); };
+    if (document.hidden) document.addEventListener('visibilitychange', hideLater); else hideLater();
+  }
+}
+window.rrUpdating = notes => showUpdate(false, String(notes || '').split('|').map(s => s.trim()).filter(Boolean));
+if (/[?&]updated\b/.test(location.search)) fetch('update.txt').then(r => r.ok ? r.text() : '').then(t => { const n = t.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#')); if (n.length) showUpdate(true, n); }).catch(() => {});
 // The TV app: every remote and game controller.
 window.onRemoteKey = (player, key, down) => press(key, down);
 const KEYS = { ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown', Enter: 'Enter', ' ': 'Enter', Escape: 'Back', Backspace: 'Back', p: 'Back' };
