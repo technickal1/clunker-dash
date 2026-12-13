@@ -490,7 +490,7 @@ function keepPieces(d, all) {
 }
 
 // Drawing resolution: full on the TV unless frames come slowly, then a step down (kept for next time).
-let scale = 1, fastFrames = 0;
+let scale = window.rrFixedScale || 1, fastFrames = 0; // (the split-screen test fixes it: split-bench.js)
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round((canvas.clientWidth || innerWidth) * dpr * scale), h = Math.round((canvas.clientHeight || innerHeight) * dpr * scale);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -1158,8 +1158,8 @@ function frame(now) {
   // slow frames during a run: draw fewer pixels
   frameCount++;
   if (S.mode === 'run' && dt > .024) slowFrames++; else if (dt < .02) slowFrames = Math.max(0, slowFrames - 1);
-  if (slowFrames > 90 && scale > .6) { scale = Math.round((scale - .1) * 10) / 10; slowFrames = fastFrames = 0; resize(); console.log('Drawing at ' + scale); }
-  if (scale < 1 && dt < .018) { if (++fastFrames > 600) { scale = Math.min(1, Math.round((scale + .1) * 10) / 10); fastFrames = 0; resize(); console.log('Drawing at ' + scale); } } else fastFrames = 0;
+  if (slowFrames > 90 && scale > .6 && !window.rrFixedScale) { scale = Math.round((scale - .1) * 10) / 10; slowFrames = fastFrames = 0; resize(); console.log('Drawing at ' + scale); }
+  if (scale < 1 && dt < .018 && !window.rrFixedScale) { if (++fastFrames > 600) { scale = Math.min(1, Math.round((scale + .1) * 10) / 10); fastFrames = 0; resize(); console.log('Drawing at ' + scale); } } else fastFrames = 0;
   // the frame rate goes to the TV's log every 10 seconds of driving, for tuning
   if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, tris: visTris(), d: Math.round(S.d) })); fpsN = fpsT = 0; } }
 
