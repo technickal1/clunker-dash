@@ -1,0 +1,14 @@
+{
+  "name": "rust-to-rocket-tools",
+  "private": true,
+  "description": "Playtest bots, balance sim and browser smoke test for Rust to Rocket. The game itself needs none of this.",
+  "type": "module",
+  "scripts": {
+    "sim": "node sim.mjs",
+    "smoke": "node smoke.mjs",
+    "test": "node sim.mjs --quick && node smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
