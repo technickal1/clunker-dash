@@ -66,6 +66,7 @@ body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;trans
 #titleRoad{display:flex;align-items:center;gap:calc(14*var(--u));font-size:calc(38*var(--u));font-weight:800;min-height:calc(56*var(--u))}
 #titleRoad button{font:inherit;color:#ffc83d;background:none;border:0;padding:0 calc(6*var(--u));cursor:pointer}#titleRoad button[hidden]{display:inline;visibility:hidden}
 #titleRoad.nope{animation:nope .3s}
+#titleNote{position:absolute;left:calc(420*var(--u));bottom:calc(24*var(--u));width:calc(390*var(--u));padding:calc(10*var(--u)) calc(16*var(--u));font-size:calc(22*var(--u));line-height:1.2;font-weight:700}#titleNote b{display:block;color:#ffd75e;font-size:calc(26*var(--u))}
 #logo h1 span,#logo h1 b{display:block;font:calc(118*var(--u))/.9 Title,B,sans-serif;text-transform:uppercase;letter-spacing:-.01em;--c:#fff;
 background:linear-gradient(180deg,var(--c) 0 30%,transparent 30% 34%,var(--c) 34% 56%,transparent 56% 60%,var(--c) 60%);-webkit-background-clip:text;background-clip:text;color:transparent;
 filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0 0 #1d2b4a) drop-shadow(0 calc(3*var(--u)) 0 #1d2b4a) drop-shadow(0 calc(-3*var(--u)) 0 #1d2b4a) drop-shadow(calc(5*var(--u)) calc(5*var(--u)) 0 #1d2b4a);text-shadow:none;padding-right:.1em}
@@ -155,7 +156,7 @@ body[data-mode=garage] #pop{top:14%}
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
   <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel">Settings</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div></div>
-  <div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
+  <div id="titleNote" class="panel" hidden></div><div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
 </div>
 <div id="end" class="card panel" hidden>
   <h2 id="endTitle">Nice run!</h2><div id="endDist">0 m</div>

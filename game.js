@@ -22,9 +22,9 @@ const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save))
 if (!Array.isArray(save.roads) && RREcon.refund) { // (waits for the economy that knows the roads)
   const oldCar = save.car | 0, done = save.best >= 1000;
   save.roads = [{ best: save.best || 0, time: 0, done }];
-  if (oldCar > 10) { save.coins += RREcon.refund ? RREcon.refund(oldCar) : 0; save.car = 10; }
+  if (oldCar > 10) { save.refunded = RREcon.refund(oldCar); save.coins += save.refunded; save.car = 10; }
   save.open = RREcon.unlocked(save); save.road = save.open; // a finished Meadow Hills opens Desert Canyon straight away
-  save.moved = Date.now(); // when the save moved to roads (the title says so once)
+  save.moved = Date.now(); // when the save moved to roads: the title explains it until the next Play
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
 }
 if (!Array.isArray(save.roads)) save.roads = [{ best: save.best || 0, time: 0, done: save.best >= 1000 }], save.unsaved = true;
@@ -595,7 +595,8 @@ function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i 
 let settingsFrom = 'title';
 function choose(what, step = 1) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
-  else if (what === 'play') setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready');
+  else if (what === 'play') { if (save.moved && !save.movedSeen) { save.movedSeen = true; store(); } }
+  if (what === 'play') setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready');
   else if (what === 'restart') { reset(); setMode('ready'); }
   else if (what === 'title') { reset(); setMode('title'); }
   else if (what === 'quit') window.rrApp?.quit?.();
@@ -855,6 +856,9 @@ function pickRoad(step) {
 function showBest() {
   const rs = roadSave(roadNow), open = Math.min(ROADS.length - 1, save.open | 0);
   $('titleRoad').innerHTML = `<button class="l"${roadNow > 0 ? '' : ' hidden'}>◀</button><span>${ROAD.name}</span><button class="r"${roadNow < open ? '' : ' hidden'}>▶</button>`;
+  const note = $('titleNote'); note.hidden = !(save.moved && !save.movedSeen);
+  if (!note.hidden) note.innerHTML = `<b>A road for every car!</b>Build the ${carName(carTier())} on ${ROAD.name} to open the next road.`
+    + (save.refunded ? ` Car upgrades paid back: ${COIN} ${fmt(save.refunded)}` : '');
   $('titleBest').innerHTML = (rs.time ? '⏱ ' + rs.time.toFixed(1) + ' s &nbsp; ' : save.best ? PIN + ' Best ' + fmt(distOf(save.best)) + ' ' + distUnit() + ' &nbsp; ' : '') + (save.coins || save.best ? COIN + ' ' + fmt(save.coins) : '');
   const pin = $('bestPin'), total = ROAD.flags[ROAD.flags.length - 1], at = clamp(save.best / total, 0, 1);
   pin.hidden = !save.best; pin.style.left = at * 100 + '%';
