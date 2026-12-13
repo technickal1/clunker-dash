@@ -192,7 +192,7 @@ function rustBucket() {
 }
 // cars.js adds the rest as window.RR_CARS, in rebuild order; the built-in Clunker stands in for anything missing.
 const CARS = window.RR_CARS && RR_CARS.length ? RR_CARS : [{ name: 'Clunker', make: rustBucket }];
-const carTier = () => Math.min(RREcon.tier(save.car), CARS.length - 1);
+const carTier = () => Math.min(RREcon.carOf(save).tier, CARS.length - 1); // the car of the newest open road
 const CAR_NAMES = ['Clunker', 'Family Wagon', 'Trail Truck', 'Hot Hatch', 'Thunder GT', 'Rocket'];
 const carName = t => CARS[t]?.name || CAR_NAMES[t] || 'Rocket';
 
@@ -310,7 +310,7 @@ if (!gfx) { $('nogl').hidden = false; $('title').hidden = true; return; }
 const pieces = new Map(), meshes = {};
 let springAt = -1; // the Launcher level the spring mesh was built for
 let carModel, wheelMesh, flameMesh = null, shownTier = -1;
-// The car for the Car level: rebuilt every RREcon.CAR_EVERY levels (garage.js), so this runs again then.
+// The car for the Car level: rebuilt as each part is bought (garage.js) and when a new road opens.
 function setCar(t = carTier()) {
   let car; try { car = CARS[t].make(); } catch (e) { console.log('car ' + t + ': ' + e.message); car = rustBucket(); }
   if (carModel) { carModel.body.free(); wheelMesh.free(); flameMesh?.free(); }
@@ -805,7 +805,7 @@ showBest();
 const garage = RRGarage({
   save, store, pop, carName, springLook,
   speed: v => speedOf(v) + ' ' + settings.units,
-  onBuy: r => { showBest(); shown.coins = -1; if (r.rebuilt >= 0) setCar(); },
+  onBuy: r => { showBest(); shown.coins = -1; if (r.kind === 'car') setCar(); }, // every Car level adds a part
   onGo: () => setMode('ready'),
   onBack: () => { reset(); setMode('title'); },
 });
@@ -816,6 +816,6 @@ requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 window.rrDebug = { S, save, stats, canGlide, setMode, action, press, things, visTris, hasPart: i => RREcon.hasPart(save, 'glider', i),
   price: (kind, level) => RREcon.price(kind, level), // coins from level to level + 1; Infinity when maxed
-  buy: kind => { const r = RREcon.buy(save, kind); if (!r) return false; store(); showBest(); if (r.rebuilt >= 0) setCar(); return r; },
+  buy: kind => { const r = RREcon.buy(save, kind); if (!r) return false; store(); showBest(); if (r.kind === 'car') setCar(); return r; },
 };
 })();

@@ -4,7 +4,7 @@
 // Remote: Left and Right pick a card, OK buys, Down goes to Go, Up comes back. Touch: tap a card to buy, tap Go.
 'use strict';
 function RRGarage(o) {
-  // o: save, store(), pop(text, kind), speed(m/s) -> '41 mph', carName(tier), springLook(L), onBuy(result), onGo(), onBack()
+  // o: save, store(), pop(text, kind), speed(m/s) -> '41 mph', carName(tier), roadName(road)?, springLook(L), onBuy(result), onGo(), onBack()
   const E = RREcon, $ = id => document.getElementById(id);
   const root = $('garage'), cardsEl = $('cards'), goBtn = $('garageGo');
   const CARDS = [
@@ -42,11 +42,18 @@ function RRGarage(o) {
       return { was: secs(now.glide), will: max ? null : secs(next.glide), unit: 's', sub: max ? 'As floaty as it gets!' : 'glide time', art: RRArt.glider(nx[kind], have.map(() => true)) };
     }
     if (kind === 'income') return { was: '×' + fmt(now.income), will: max ? null : '×' + fmt(next.income), unit: '', sub: max ? 'As rich as it gets!' : 'coins for every meter', art: RRArt.income(nx.income) };
-    const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top));
-    if (max) return { was: a, will: null, unit: u, sub: 'Fully built!', art: RRArt.car(now.tier, 5, true) };
-    const done = lv % E.CAR_EVERY + 1, last = done === E.CAR_EVERY;
-    return { was: a, will: b, unit: u, sub: last ? 'Next: rebuild into the ' + o.carName(now.tier + 1) + '!' : 'top speed · ' + (E.CAR_EVERY - done + 1) + ' more to the ' + o.carName(now.tier + 1),
-      gold: last, art: RRArt.car(now.tier + 1, done) };
+    // the Car: 10 parts a road. The car on screen fills in part by part; when it's built, the road's finish opens the
+    // next road and its bare new car.
+    const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top)), car = E.carOf(s), name = o.carName(car.tier);
+    const cost = E.price('car', lv, s), road = o.roadName || (r => 'the next road');
+    if (cost === Infinity) {
+      const need = E.toUnlock(s);
+      return { was: a, will: null, unit: u, gold: !!need, art: RRArt.car(car.tier, 5, true),
+        sub: !need ? 'Fully built!' : need.finished ? 'Built! ' + road(need.road) + ' opens next' : 'Built! Reach the finish to open ' + road(need.road) };
+    }
+    const left = E.PER_ROAD - car.stage;
+    return { was: a, will: b, unit: u, gold: left === 1, art: RRArt.car(car.tier, (car.stage + 1) / 2),
+      sub: left === 1 ? 'Last part: the ' + name + ' is done!' : 'top speed · ' + left + ' parts to build the ' + name };
   }
   const fmt = v => (Math.round(v * 100) / 100).toString();
   const coinsText = n => n >= 100000 ? Math.round(n / 1000) + 'k' : n.toLocaleString('en-US');
@@ -56,10 +63,10 @@ function RRGarage(o) {
     const s = o.save;
     $('garageCoins').innerHTML = COIN + coinsText(s.coins | 0);
     for (const c of CARDS) {
-      const lv = s[c.kind] | 0, cost = E.price(c.kind, lv), d = describe(c.kind, s), can = s.coins >= cost;
-      c.q('.upLv').textContent = c.extra && !lv ? '🔒' : 'Lv ' + lv;
-      // every card's bar is five steps, like the Car's: it fills every 5 levels, then starts again
-      const fill = lv >= E.MAX[c.kind] ? 1 : (lv % 5) / 5;
+      const lv = s[c.kind] | 0, cost = E.price(c.kind, lv, s), d = describe(c.kind, s), can = s.coins >= cost;
+      c.q('.upLv').textContent = c.extra && !lv ? '🔒' : c.kind === 'car' ? E.carOf(s).stage + '/' + E.PER_ROAD : 'Lv ' + lv;
+      // every card's bar is five steps: it fills every 5 levels, then starts again; the Car's fills over its road's 10 parts
+      const fill = c.kind === 'car' ? E.carOf(s).stage / E.PER_ROAD : lv >= E.MAX[c.kind] ? 1 : (lv % 5) / 5;
       c.q('.upBar i').style.transform = `scaleX(${fill})`;
       c.q('.upBar').classList.add('pips');
       if (c.art !== d.art) c.q('.upArt').innerHTML = c.art = d.art;
@@ -94,7 +101,7 @@ function RRGarage(o) {
     if (!r) { c.el.classList.remove('nope'); void c.el.offsetWidth; c.el.classList.add('nope'); return; }
     o.store();
     c.el.classList.remove('bought'); void c.el.offsetWidth; c.el.classList.add('bought');
-    if (r.rebuilt >= 0) o.pop('Rebuilt: ' + o.carName(r.rebuilt) + '!', 'gold');
+    if (r.built) o.pop('The ' + o.carName(E.carOf(o.save).tier) + ' is built!', 'gold');
     else o.pop(c.name + ' Lv ' + r.level + '!', 'gold');
     o.onBuy(r);
     // can't buy this one again: move on to one that can be bought, or to Go
