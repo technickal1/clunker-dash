@@ -13,14 +13,17 @@ body{--u:clamp(1px,.27vmin,1.9px);height:100dvh;background:#1d2b4a;color:#fff;fo
 padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 h1{margin:0;text-align:center;font:calc(56*var(--u))/1 Title,B,sans-serif;text-transform:uppercase}h1 b{font-weight:inherit;color:#ffc83d}
 nav{display:grid;gap:calc(18*var(--u));width:min(100%,calc(380*var(--u)))}
-a{color:inherit;text-decoration:none;border-radius:calc(32*var(--u));padding:calc(16*var(--u)) calc(12*var(--u));display:grid;justify-items:center;gap:calc(6*var(--u));text-align:center;border:calc(4*var(--u)) solid #ffffff33}
-a:active{filter:brightness(1.2)}a:focus-visible{outline:5px solid #ffc83d}a i{font-style:normal;font-size:calc(66*var(--u));line-height:1.1}a b{font-size:calc(36*var(--u));font-weight:800}
-.play{background:#e8683a}.pad{background:#34466e}
+a,.cast{color:inherit;text-decoration:none;border-radius:calc(32*var(--u));padding:calc(16*var(--u)) calc(12*var(--u));display:grid;justify-items:center;gap:calc(6*var(--u));text-align:center;border:calc(4*var(--u)) solid #ffffff33}
+a:active,.cast:active{filter:brightness(1.2)}a:focus-visible,.cast:focus-visible{outline:5px solid #ffc83d}a i,.cast i{font-style:normal;font-size:calc(66*var(--u));line-height:1.1}a b,.cast b{font-size:calc(36*var(--u));font-weight:800}
+.play{background:#e8683a}.pad{background:#34466e}.cast{background:#1f7a8c;color:inherit;font:inherit;cursor:pointer}.cast[hidden]{display:none}
 @media(orientation:landscape){nav{grid-template-columns:1fr 1fr;width:min(100%,calc(760*var(--u)))}}
+@media(orientation:landscape){nav:has(.cast:not([hidden])){grid-template-columns:1fr 1fr 1fr;width:min(100%,calc(1100*var(--u)))}}
 </style></head><body>
 <h1>Clunker <b>Dash</b></h1>
 <nav><a class="play" href="index.html?play"><i>🚗</i><b id="here">Play on this phone</b><span>No TV needed</span></a>
-<a class="pad" href="controller.html"><i>🎮</i><b>Be a controller</b><span id="tv">Play together on the TV</span></a></nav>
+<a class="pad" href="controller.html"><i>🎮</i><b>Be a controller</b><span id="tv">Play together on the TV</span></a>
+<button class="cast" id="cast" hidden><i>📺</i><b>Cast to a TV</b><span>Any Google TV or Chromecast</span></button></nav>
+<script src="cast.js"></script>
 <script>
 // the page fits the device it is on: what doesn't fit is drawn smaller, and nothing scrolls
 const B = document.body, fit = () => { B.style.removeProperty('--u'); const b = parseFloat(getComputedStyle(B).fontSize) / 24; for (let u = b; u > b * .4 && (B.scrollHeight > B.clientHeight + 1 || B.scrollWidth > B.clientWidth + 1);) B.style.setProperty('--u', (u *= .96) + 'px'); };
@@ -28,5 +31,9 @@ addEventListener('resize', fit); if (document.fonts) document.fonts.ready.then(f
 const ua = navigator.userAgent, ipad = /iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1, tablet = ipad || /Android/.test(ua) && !/Mobile/.test(ua);
 document.getElementById('here').textContent = 'Play on this ' + (ipad ? 'iPad' : tablet ? 'tablet' : /iPhone|Android/.test(ua) ? 'phone' : 'device');
 try { const tv = JSON.parse(localStorage.getItem('rr-c-tv')); if (tv && tv.name) document.getElementById('tv').textContent = 'Connects to ' + tv.name; } catch (e) {}
+// Casting (cast.js): the TV answers with how to find it, kept the way controller.html keeps a TV, then this phone becomes its controller.
+const castBtn = document.getElementById('cast');
+hhCastSender('66690299', castBtn, tv => { try { localStorage.setItem('rr-c-tv', JSON.stringify({ secret: tv.secret, name: String(tv.name || 'TV').slice(0, 30) })); } catch (e) {} location.href = 'controller.html'; });
+new MutationObserver(fit).observe(castBtn, { attributes: true, attributeFilter: ['hidden'] });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script></body></html>

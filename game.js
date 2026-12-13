@@ -1261,6 +1261,8 @@ if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
     address: () => window.rrApp?.address?.() || '',
     ...phoneLink,
   }).then(h => { host = h; }).catch(e => console.log('phones off: ' + e.message));
+  // On a Cast TV (cast/index.html): what the phone that cast it needs to join, once the room is open.
+  window.rrCastInfo = () => host ? { secret, name: 'Clunker Dash TV' } : null;
 } else $('join').hidden = true;
 function heardFrom(t) {
       if (t.startsWith('A ')) { const x = parseFloat(t.slice(2)); if (Number.isFinite(x)) { input.phone = clamp(x, -1, 1); input.phoneAt = performance.now(); } return; }

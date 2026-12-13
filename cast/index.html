@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Clunker Dash</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#1d2b4a}iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}</style>
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<script src="../cast.js"></script>
+</head><body>
+<iframe id="game" allow="autoplay; fullscreen"></iframe>
+<script>
+// Clunker Dash on a TV, cast from a phone (Google Cast receiver, app 66690299). Plays the game the way the TV app does:
+// laid out 1280 wide and told it is on the TV, so phones join with the code on screen (link.js, inside game.js).
+// The Cast console points at this folder, so keep its path.
+'use strict';
+const SITE = new URL('../', location.href).href, PAGE_WIDTH = 1280, frame = document.getElementById('game');
+fetch(SITE + 'index.html', { cache: 'no-cache' }).then(r => r.text()).then(html => {
+  const ratio = Math.min(1.5, innerWidth * (devicePixelRatio || 1) / PAGE_WIDTH);
+  frame.srcdoc = html
+    .replace('<head>', `<head><base href="${SITE}"><script>Object.defineProperty(window,'devicePixelRatio',{value:${ratio}});window.rrTV=true;window.rrCastTV=true<\/script>`)
+    .replace(/content="width=device-width[^"]*"/, `content="width=${PAGE_WIDTH}"`);
+});
+// The phone that cast this TV learns how to find it, and connects as the first controller.
+hhCastReceiver(() => { try { return frame.contentWindow.rrCastInfo?.() || null; } catch { return null; } });
+</script>
+</body></html>

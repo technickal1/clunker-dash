@@ -18,3 +18,10 @@ coins, upgrade, and rebuild it all the way into a rocket. Our own name, cars and
   Copy `gradlew` and `gradle/wrapper/` from the House Horde TV app the first time.
 
 Every push to `main` publishes the website to GitHub Pages (`tv/`, `art/` and this file are left out).
+
+## Casting to any TV (Google Cast)
+
+- `cast/index.html` is the Cast receiver (Cast console app `66690299`, Custom Receiver, URL `https://technickal1.github.io/clunker-dash/cast/`). Keep this path: the console points at it.
+- It plays `index.html` laid out 1280 wide with `rrTV` set, as the TV app does; phones join through link.js with the code on screen. `game.js` offers `rrCastInfo()` for it.
+- `cast.js` (shared with House Horde) has both sides. The "Cast to a TV" buttons on `start.html` and `controller.html` start the game on a TV, and that phone becomes its first controller.
+- Casting works from Chrome on Android or a computer. iPhones and iPads join with the code on the TV.
