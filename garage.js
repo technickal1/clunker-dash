@@ -4,7 +4,7 @@
 // Remote: Left and Right pick a card, OK buys, Down goes to Go, Up comes back. Touch: tap a card to buy, tap Go.
 'use strict';
 function RRGarage(o) {
-  // o: save, store(), pop(text, kind), speed(m/s) -> '41 mph', carName(tier), onBuy(result), onGo(), onBack()
+  // o: save, store(), pop(text, kind), speed(m/s) -> '41 mph', carName(tier), springLook(L), onBuy(result), onGo(), onBack()
   const E = RREcon, $ = id => document.getElementById(id);
   const root = $('garage'), cardsEl = $('cards'), goBtn = $('garageGo');
   const CARDS = [
@@ -17,7 +17,7 @@ function RRGarage(o) {
     const el = document.createElement('div');
     el.className = 'up panel'; el.dataset.kind = c.kind;
     el.innerHTML = `<div class="upBand"></div><div class="upHead"><b>${c.name}</b><span class="upLv"></span></div>
-      <div class="upBar"><i></i></div><div class="upNow"></div><div class="upNext"></div><div class="upBuy"></div>`;
+      <div class="upArt"></div><div class="upBar"><i></i></div><div class="upStat"></div><div class="upSub"></div><div class="upBuy"></div>`;
     c.el = el; c.q = s => el.querySelector(s);
     el.addEventListener('click', e => { e.stopPropagation(); at = CARDS.indexOf(c); focus(); ok(); });
     cardsEl.append(el);
@@ -26,21 +26,27 @@ function RRGarage(o) {
   root.addEventListener('click', e => e.stopPropagation());
   let at = 0, lastCard = 0, openedAt = 0;
 
-  // What a card says about the level it is at and the next one.
+  // What a card says: the stat now and after the next buy (shown as "now ▸ next", the next one big and green), a short
+  // line under it, and its picture drawn for the next level.
+  const num = t => { const i = t.lastIndexOf(' '); return [t.slice(0, i), t.slice(i + 1)]; }; // '41 mph' -> ['41', 'mph']
   function describe(kind, s) {
-    const lv = s[kind] | 0, now = E.stats(s), next = E.stats({ ...s, [kind]: lv + 1 }), max = lv >= E.MAX[kind];
-    if (kind === 'launcher') return { now: 'Launch ' + o.speed(now.launch), next: max ? 'As strong as it gets' : 'Next ' + o.speed(next.launch) };
-    if (kind in E.EXTRAS) {
-      const of = E.EXTRAS[kind].parts, f = E.found(s, kind);
-      if (!lv) return { now: 'Find its ' + of + ' parts on the road', next: f + ' of ' + of + ' found so far', gold: f > 0 };
-      const secs = g => g.time.toFixed(1).replace(/\.0$/, '') + ' s';
-      return { now: 'Glides ' + secs(now.glide), next: max ? 'As floaty as it gets' : 'Next ' + secs(next.glide) };
+    const lv = s[kind] | 0, now = E.stats(s), nx = { ...s, [kind]: Math.min(lv + 1, E.MAX[kind]) }, next = E.stats(nx), max = lv >= E.MAX[kind];
+    if (kind === 'launcher') {
+      const [a, u] = num(o.speed(now.launch)), [b] = num(o.speed(next.launch));
+      return { was: a, will: max ? null : b, unit: u, sub: max ? 'As strong as it gets!' : 'launch speed', art: RRArt.launcher(nx.launcher, o.springLook(nx.launcher)) };
     }
-    if (kind === 'income') return { now: '×' + fmt(now.income) + ' coins', next: max ? 'As rich as it gets' : 'Next ×' + fmt(next.income) };
-    const left = E.CAR_EVERY - lv % E.CAR_EVERY;
-    if (max) return { now: o.carName(now.tier), next: 'The last rebuild!' };
-    if (left === 1) return { now: 'Top ' + o.speed(now.top), next: 'Next: rebuild into the ' + o.carName(now.tier + 1) + '!', gold: true };
-    return { now: 'Top ' + o.speed(now.top), next: left + ' more to the ' + o.carName(now.tier + 1) };
+    if (kind in E.EXTRAS) {
+      const of = E.EXTRAS[kind].parts, f = E.found(s, kind), have = [...Array(of)].map((_, i) => E.hasPart(s, kind, i));
+      if (!lv) return { was: f, will: null, unit: 'of ' + of + ' parts', sub: f ? 'Keep an eye on the road!' : 'Find them on the road', gold: f > 0, art: RRArt.glider(1, have) };
+      const secs = g => g.time.toFixed(1).replace(/\.0$/, '');
+      return { was: secs(now.glide), will: max ? null : secs(next.glide), unit: 's', sub: max ? 'As floaty as it gets!' : 'glide time', art: RRArt.glider(nx[kind], have.map(() => true)) };
+    }
+    if (kind === 'income') return { was: '×' + fmt(now.income), will: max ? null : '×' + fmt(next.income), unit: '', sub: max ? 'As rich as it gets!' : 'coins for every meter', art: RRArt.income(nx.income) };
+    const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top));
+    if (max) return { was: a, will: null, unit: u, sub: 'Fully built!', art: RRArt.car(now.tier, 5, true) };
+    const done = lv % E.CAR_EVERY + 1, last = done === E.CAR_EVERY;
+    return { was: a, will: b, unit: u, sub: last ? 'Next: rebuild into the ' + o.carName(now.tier + 1) + '!' : 'top speed · ' + (E.CAR_EVERY - done + 1) + ' more to the ' + o.carName(now.tier + 1),
+      gold: last, art: RRArt.car(now.tier + 1, done) };
   }
   const fmt = v => (Math.round(v * 100) / 100).toString();
   const coinsText = n => n >= 100000 ? Math.round(n / 1000) + 'k' : n.toLocaleString('en-US');
@@ -56,8 +62,10 @@ function RRGarage(o) {
       const fill = lv >= E.MAX[c.kind] ? 1 : (lv % 5) / 5;
       c.q('.upBar i').style.transform = `scaleX(${fill})`;
       c.q('.upBar').classList.add('pips');
-      c.q('.upNow').textContent = d.now;
-      const n = c.q('.upNext'); n.textContent = d.next; n.classList.toggle('gold', !!d.gold);
+      if (c.art !== d.art) c.q('.upArt').innerHTML = c.art = d.art;
+      c.q('.upStat').innerHTML = d.will == null ? `<b class="will">${d.was}</b><small>${d.unit}</small>`
+        : `<span class="was">${d.was}</span><i class="arrow"></i><b class="will">${d.will}</b><small>${d.unit}</small>`;
+      const n = c.q('.upSub'); n.textContent = d.sub; n.classList.toggle('gold', !!d.gold);
       const b = c.q('.upBuy');
       const locked = !!c.extra && !lv;
       c.el.classList.toggle('locked', locked);

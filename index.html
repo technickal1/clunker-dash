@@ -99,9 +99,18 @@ body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;trans
 .upBar i{position:absolute;inset:0;transform-origin:left;background:#7ae86a}
 /* the Car's bar is five pips: one a level, full means the car rebuilds */
 .upBar.pips::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 4*var(--u)),#1d2b4a calc(20% - 4*var(--u)) 20%)}
-.upNow{font-size:calc(30*var(--u));line-height:1.1;min-height:calc(66*var(--u))}
-.upNext{font-size:calc(28*var(--u));color:#cfe0ff;min-height:calc(66*var(--u))}
-.upNext.gold{color:#ffd75e}
+/* the picture: what the next buy gives (the next spring, the next car filling in, taller coin stacks, the glider) */
+.upArt{height:calc(118*var(--u));margin:0 calc(-6*var(--u));border-radius:calc(12*var(--u));background:linear-gradient(#ffffff14,#ffffff05)}
+.upArt svg{display:block;width:100%;height:100%}
+/* the stat: "now ▸ next", the next value big and green so it doesn't read as body text */
+.upStat{display:flex;align-items:baseline;gap:calc(8*var(--u));line-height:1;white-space:nowrap}
+.upStat .was{font-size:calc(30*var(--u));color:#cfe0ff}
+.upStat .arrow{align-self:center;width:calc(14*var(--u));height:calc(18*var(--u));background:#7ae86a;clip-path:polygon(0 0,100% 50%,0 100%)}
+.upStat .will{font-size:calc(48*var(--u));font-weight:800;color:#7ae86a;text-shadow:0 calc(2*var(--u)) 0 #1d2b4a}
+.upStat small{font-size:calc(24*var(--u));color:#cfe0ff}
+.up.max .upStat .will{color:#ffd75e}
+.upSub{font-size:calc(24*var(--u));line-height:1.1;color:#cfe0ff;min-height:calc(54*var(--u))}
+.upSub.gold{color:#ffd75e}
 .upBuy{margin-top:calc(4*var(--u));padding:calc(8*var(--u)) 0;display:flex;justify-content:center;align-items:center;gap:calc(6*var(--u));border-radius:calc(18*var(--u));background:#34466e;color:#cfe0ff;font-size:calc(30*var(--u));font-weight:800;white-space:pre}
 .up.can .upBuy{background:#e8683a;color:#fff}
 .up.max .upBuy{background:none;color:#ffd75e}
@@ -156,5 +165,5 @@ body[data-mode=garage] #pop{top:14%}
 </div>
 <div id="nogl" hidden>This device can't draw the game (WebGL is off).</div>
 <script>if(window.rrTV)document.body.classList.add('tv')</script>
-<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="cars.js"></script><script src="garage.js"></script><script src="game.js"></script>
+<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="game.js"></script>
 </body></html>

@@ -798,7 +798,7 @@ function showBest() {
 }
 showBest();
 const garage = RRGarage({
-  save, store, pop, carName,
+  save, store, pop, carName, springLook,
   speed: v => speedOf(v) + ' ' + settings.units,
   onBuy: r => { showBest(); shown.coins = -1; if (r.rebuilt >= 0) setCar(); },
   onGo: () => setMode('ready'),
