@@ -15,7 +15,7 @@ const SAVE_KEY = 'rr-save';
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
 const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
-const settings = Object.assign({ units: 'mph', music: true, launch: 'tap' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+const settings = Object.assign({ units: 'mph', music: true }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -363,7 +363,7 @@ function step() {
     const b = Math.round(R.bonus[S.flag] * st.income); S.coins += b;
     S.flag++;
     if (S.flag === R.flags.length) { S.finished = true; S.mode = 'stop'; document.body.dataset.mode = 'stop'; pop('Finish! +' + b + ' coins', 'gold'); }
-    else pop('Flag ' + S.flag + '! +' + b + ' coins', 'gold');
+    else pop('Bonus! +' + b + ' coins', 'gold');
   }
   if (S.mode === 'run' && S.v < 1.6 && S.runT > 1) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
   if (S.mode === 'stop' && S.v <= 0) finish();
@@ -447,23 +447,16 @@ function choose(what, step = 1) {
   else if (what === 'settings') { settingsFrom = S.mode; setMode('settings'); }
   else if (what === 'done') setMode(settingsFrom === 'pause' ? 'pause' : 'title');
   else if (what === 'units') { settings.units = settings.units === 'mph' ? 'km/h' : 'mph'; keepSettings(); showSettings(); shown.speed = shown.dist = -1; showBest(); }
-  else if (what === 'launch') { const k = Object.keys(LAUNCHES); settings.launch = k[(k.indexOf(settings.launch) + 1) % k.length]; keepSettings(); showSettings(); }
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
 }
-function showSettings() { $('setLaunch').textContent = LAUNCHES[settings.launch] || LAUNCHES.tap; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; }
+function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; }
 for (const id of ['pause', 'settings', 'titleMenu']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do); } });
 $('quitBtn').hidden = !window.rrApp?.quit;
 
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
-// Three ways to launch, picked in Settings: press OK twice, hold OK and let go, or hold Down and let go.
-const LAUNCHES = { tap: 'Press OK twice', hold: 'Hold OK, let go', down: 'Hold Down, let go' };
+// Launching: hold OK to pull back, let go to launch. (Down is kept free for the glider.)
 const HOLD = TV ? 'Hold OK' : matchMedia('(pointer: coarse)').matches ? 'Hold' : 'Hold Space';
-function launchPrompt(m) {
-  if (m !== 'ready' && m !== 'pull') return '';
-  if (settings.launch === 'hold') return m === 'ready' ? HOLD + ' to pull back' : 'Let go to launch!';
-  if (settings.launch === 'down') return m === 'ready' ? 'Hold ▼ to pull back' : 'Let go of ▼ to launch!';
-  return m === 'ready' ? OK + ' to pull back' : OK + ' to let go!';
-}
+function launchPrompt(m) { return m === 'ready' ? HOLD + ' to pull back' : m === 'pull' ? 'Let go to launch!' : ''; }
 function action() {
   // a child mashing OK while the car rolls shouldn't skip the result, or launch with no power
   const since = performance.now() - modeAt;
@@ -472,7 +465,7 @@ function action() {
     case 'title': menuItems()[menuAt]?.click(); break;
     case 'settings': menuItems()[menuAt]?.click(); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
-    case 'pull': if (settings.launch !== 'hold') letGo(); break; // holding: letting go launches
+    case 'pull': break; // letting go launches, in press()
     case 'end': reset(); setMode(RREcon.next(save)?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
     case 'garage': garage.key('Enter'); break;
     case 'pause': menuItems()[menuAt]?.click(); break;
@@ -488,11 +481,7 @@ function back() {
 }
 function press(key, down) {
   if (down) startMusic(); // the first press anywhere lets the browser play sound
-  if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull' && settings.launch === 'hold') letGo(); return; }
-  if (key === 'ArrowDown' && settings.launch === 'down' && (S.mode === 'ready' || S.mode === 'pull')) {
-    if (down && S.mode === 'ready' && performance.now() - modeAt > 300) { S.pullT = 0; setMode('pull'); } else if (!down && S.mode === 'pull') letGo();
-    return;
-  }
+  if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
   if (down) input.keys.add(key); else input.keys.delete(key);
   if (S.mode === 'garage') { if (down) garage.key(key); return; }
@@ -518,7 +507,7 @@ const lift = e => { touches.delete(e.pointerId); touchSteer(); };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 $('touchMenu').addEventListener('click', () => back());
 $('end').addEventListener('click', () => action());
-canvas.addEventListener('pointerup', () => { if (S.mode === 'pull' && settings.launch === 'hold') letGo(); });
+canvas.addEventListener('pointerup', () => { if (S.mode === 'pull') letGo(); });
 $('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button')) choose('play'); });
 
 // ---------- Music: one loop, gapless through Web Audio ----------
@@ -549,9 +538,15 @@ const phones = new Map();
 let host = null;
 const roomCode = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
 const secret = (() => { let s = ls('rr-secret'); if (!s) { s = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); ls('rr-secret', s); } return s; })();
+let phonePowerAt = 0;
+function tellPower() { // the phone's meter follows the pull, about 15 times a second
+  if (!host || !phones.size || S.mode !== 'pull' || performance.now() - phonePowerAt < 66) return;
+  phonePowerAt = performance.now(); const t = JSON.stringify({ p: Math.round(S.power * 100) / 100 });
+  for (const n of phones.keys()) host.send(n, t);
+}
 function tellPhones() {
   if (!host || !phones.size) return;
-  const label = { title: 'OK', ready: 'Pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
+  const label = { title: 'OK', ready: 'Hold to pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
   const t = JSON.stringify({ mode: S.mode, label });
   for (const n of phones.keys()) host.send(n, t);
 }
@@ -589,6 +584,7 @@ function frame(now) {
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
   if (lost || document.hidden) return;
   if (S.mode !== 'pause') { acc += dt; let n = 0; while (acc >= DT && n++ < 6) { step(); acc -= DT; } if (acc > DT) acc = 0; }
+  tellPower();
   // slow frames during a run: draw fewer pixels
   frameCount++;
   if (S.mode === 'run' && dt > .024) slowFrames++; else if (dt < .02) slowFrames = Math.max(0, slowFrames - 1);

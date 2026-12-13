@@ -100,12 +100,12 @@ async function pass(browser, base, name, { tv = false, slow = 0 } = {}) {
     await page.screenshot({ path: path.join(OUT, `${name}-1-title.png`) });
     await step('play from the title', async () => { await tap('Enter'); await waitMode('ready'); });
     await page.waitForTimeout(400);
-    await step('pull back', async () => { await tap('Enter'); await waitMode('pull'); });
-    // let go in the gold window, judged on the press like a player would
+    // hold OK to pull back, let go in the gold window to launch
+    await step('pull back', async () => { await key('Enter', true); await waitMode('pull'); });
     await step('perfect launch', async () => {
       await page.waitForFunction(() => window.rrDebug.S.power > .9, null, { timeout: 5000, polling: 'raf' });
-      await key('Enter', true);
-      await waitMode('run', 3000); await key('Enter', false);
+      await key('Enter', false);
+      await waitMode('run', 3000);
     });
     await page.evaluate(() => { window.__frames.on = true; });
     // steer a little each way while it rolls; pause and resume once

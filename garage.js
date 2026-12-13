@@ -44,10 +44,10 @@ function RRGarage(o) {
     for (const c of CARDS) {
       const lv = s[c.kind] | 0, cost = E.price(c.kind, lv), d = describe(c.kind, s), can = s.coins >= cost;
       c.q('.upLv').textContent = 'Lv ' + lv;
-      // the Car's bar fills towards its next rebuild; the others towards their last level
-      const fill = c.kind === 'car' ? (lv >= E.MAX.car ? 1 : (lv % E.CAR_EVERY) / E.CAR_EVERY) : lv / E.MAX[c.kind];
+      // every card's bar is five steps, like the Car's: it fills every 5 levels, then starts again
+      const fill = lv >= E.MAX[c.kind] ? 1 : (lv % 5) / 5;
       c.q('.upBar i').style.transform = `scaleX(${fill})`;
-      c.q('.upBar').classList.toggle('pips', c.kind === 'car');
+      c.q('.upBar').classList.add('pips');
       c.q('.upNow').textContent = d.now;
       const n = c.q('.upNext'); n.textContent = d.next; n.classList.toggle('gold', !!d.gold);
       const b = c.q('.upBuy');

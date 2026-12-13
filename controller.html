@@ -27,8 +27,12 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 @media (orientation:landscape){#connect{flex-direction:row;gap:calc(30*var(--u))}}
 /* Pad */
 #pad{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,.7fr) minmax(0,1.3fr);width:100%;min-width:0;gap:calc(10*var(--u))}
-#act{grid-row:2}#steer{grid-row:3} /* the thumb's half of the screen steers; the launch button, used least, sits on top */
-@media (orientation:landscape){#pad{grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:auto minmax(0,1fr)}#top{grid-column:1/3}#act{grid-row:2;grid-column:2}#steer{grid-row:2;grid-column:1}}
+#actRow{grid-row:2;display:flex;gap:calc(10*var(--u));min-height:0}#act{flex:1;min-width:0}#steer{grid-row:3}
+#meter{position:relative;width:calc(46*var(--u));border-radius:calc(23*var(--u));overflow:hidden;background:#0e1830;border:calc(4*var(--u)) solid #fff} /* the launch power, as tall as the button */
+#meter i{position:absolute;inset:0;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(0deg,#4ec3ff,#7ae86a 55%,#ffe066)}
+#meterGold{position:absolute;left:0;right:0;top:0;height:14%;background:repeating-linear-gradient(135deg,#ffc83d 0 6px,#ff9d2e 6px 12px);opacity:.6}
+#meter.gold{border-color:#ffc83d;box-shadow:0 0 12px #ffc83d} /* the thumb's half of the screen steers; the launch button, used least, sits on top */
+@media (orientation:landscape){#pad{grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:auto minmax(0,1fr)}#top{grid-column:1/3}#actRow{grid-row:2;grid-column:2}#steer{grid-row:2;grid-column:1}}
 #top{display:flex;align-items:center;gap:calc(10*var(--u))}
 #status{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(20*var(--u));color:#cfe0ff}
 #back{padding:calc(8*var(--u)) calc(18*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(22*var(--u));font-weight:800}
@@ -56,7 +60,7 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
   <div id="top"><span id="status">Connecting…</span><button id="back">Pause</button></div>
   <div id="steer"><p>Slide to steer</p><span class="arrow" style="left:4%">◀</span><span class="arrow" style="right:4%">▶</span><div id="rail"></div><div id="knob">🚗</div>
     <div id="menuKeys" hidden><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button><button data-k="ArrowLeft" class="lr">◀</button><button data-k="ArrowRight" class="lr">▶</button></div></div>
-  <button id="act" class="idle">Waiting…</button>
+  <div id="actRow"><button id="act" class="idle">Waiting…</button><div id="meter" hidden><i></i><div id="meterGold"></div></div></div>
 </div>
 <script src="link.js"></script>
 <script>
@@ -101,7 +105,9 @@ const send = t => ws && ws.readyState === 1 && ws.send(t);
 
 // ---- what the TV says is on screen ----
 function show(o) {
+  if ('p' in o) { const m = $('meter'); m.hidden = false; m.querySelector('i').style.transform = `scaleY(${o.p})`; m.classList.toggle('gold', o.p >= .86); return; } // the pull's power, live
   mode = o.mode || '';
+  $('meter').hidden = !(mode === 'ready' || mode === 'pull'); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
   const act = $('act'), label = o.label || '';
   act.textContent = label || (mode === 'run' || mode === 'stop' ? 'Steer!' : 'Waiting…');
   act.classList.toggle('idle', !label);
