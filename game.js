@@ -32,7 +32,9 @@ if ((!Array.isArray(save.roads) || save.unsaved && !save.moved) && RREcon.refund
 }
 if (!Array.isArray(save.roads)) save.roads = [{ best: save.best || 0, time: 0, done: save.best >= 1000 }], save.unsaved = true;
 const roadSave = i => save.roads[i] || (save.roads[i] = { best: 0, time: 0, done: false });
-const settings = Object.assign({ units: 'mph', music: true }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+// pad: the phone's controls ('swipe' touchpad, or 'button': a steering strip and an action button). boosters: 'auto', or
+// 'button' (the turbo and parachute wait for Down / the phone's button). pitch: the glider steers up and down too (a trial).
+const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -375,7 +377,15 @@ const S = {
 // Where the car's wheels rest at (u, d): the road, or the grass and hills beside it.
 const baseY = (u, d) => Math.abs(u) > RW ? groundAt(-u, d) + .02 : surf(roadY, d) + .02;
 const stats = () => RREcon.stats(save); // launch, top, roll, climb, income: see economy.js
-const input = { keys: new Set(), phone: 0, phoneAt: 0, touch: 0 };
+const input = { keys: new Set(), phone: 0, phoneAt: 0, touch: 0, lift: 0, liftAt: 0 };
+RRPlay.setManual(settings.boosters === 'button');
+// The glider's nose, with the "Glider: up and down" setting: +1 up (holds height, costs speed), -1 down (dives, gains
+// speed). Up and Down on a remote, or the phone's finger moving up and down while gliding.
+const pitchInput = () => {
+  let p = (input.keys.has('ArrowUp') ? 1 : 0) - (input.keys.has('ArrowDown') ? 1 : 0);
+  if (performance.now() - input.liftAt < 600) p += input.lift;
+  return clamp(p, -1, 1);
+};
 const steerInput = () => {
   let s = (input.keys.has('ArrowRight') ? 1 : 0) - (input.keys.has('ArrowLeft') ? 1 : 0);
   if (performance.now() - input.phoneAt < 600) s += input.phone;
@@ -412,6 +422,8 @@ function step() {
   const grass = !S.air && Math.abs(S.u) > RW - .3; // a wheel or more off the road: the grass drags
   let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - (st.drag ?? .0002) * S.v * S.v - (grass ? 2.4 * RRPlay.drag(st) : 0); // better cars lose less going up; the snowplow shrugs off grass
   if (S.air) a = -(st.drag ?? .0002) * S.v * S.v - (S.gliding ? st.glide.drag : 0); // in the air only the wind slows it: no road, no hills
+  S.nose = S.gliding && settings.pitch ? pitchInput() : 0;
+  if (S.air) a += S.nose > 0 ? -3.5 * S.nose : -4 * S.nose; // nose up trades speed for height, nose down the other way
   else if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
   else a += RRPlay.push(S, st, slope, DT, pop); // the turbo, when a climb has slowed the car
   const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
@@ -442,7 +454,9 @@ function step() {
     S.vy -= 9.8 * DT;
     if (canGlide() && S.vy < 1.5) glide(); // the wings open by themselves near the top of every jump
     if (S.gliding && ((S.glideT += DT) > st.glide.time || S.finished)) S.gliding = false; // they hold it up for so long, and not past the finish
-    if (S.gliding && S.vy < -st.glide.sink) S.vy += (-st.glide.sink - S.vy) * Math.min(1, DT * 5);
+    // the wings hold the fall to the glider's sink rate; nose up holds it up a bit more (even climbs slowly), nose down
+    // lets it dive (gravity does the rest). The glide still ends after st.glide.time, so it never skips the road.
+    if (S.gliding) { const want = -st.glide.sink + (S.nose > 0 ? 2.2 : 6) * S.nose; if (S.vy < want) S.vy += (want - S.vy) * Math.min(1, DT * 5); }
     S.y += S.vy * DT;
     const g = baseY(S.u, S.d);
     if (S.gliding) S.chute = false; else S.v = Math.max(0, S.v - RRPlay.air(S, st, DT, pop, S.y - baseY(S.u, S.d)) * DT); // the parachute opens by itself near the ground
@@ -647,6 +661,15 @@ function setMode(m) {
   if (window.rrApp?.top) rrApp.top(m === 'title');
   tellPhones();
 }
+// Down on a remote, the phone's action button, or a tap on the prompt: fold the glider's wings (to drop onto
+// something), or, with boosters on the button, fire the turbo or open the parachute.
+function useButton() { if (S.gliding) { if (!settings.pitch) glide(); return; } RRPlay.fire(S, stats(), pop); }
+// What that button does right now, for the prompt and the phones ('' for nothing).
+function buttonNow() {
+  if (S.mode !== 'run' && S.mode !== 'stop') return '';
+  if (S.gliding) return settings.pitch ? '' : 'Drop';
+  return RRPlay.ready(S, stats());
+}
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
 function pop(text, kind) { const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
@@ -666,8 +689,12 @@ function choose(what, step = 1) {
   else if (what === 'done') setMode(settingsFrom === 'pause' ? 'pause' : 'title');
   else if (what === 'units') { settings.units = settings.units === 'mph' ? 'km/h' : 'mph'; keepSettings(); showSettings(); shown.speed = shown.dist = -1; showBest(); }
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
+  else if (what === 'pad') setPad(settings.pad === 'button' ? 'swipe' : 'button');
+  else if (what === 'boosters') { settings.boosters = settings.boosters === 'button' ? 'auto' : 'button'; RRPlay.setManual(settings.boosters === 'button'); keepSettings(); showSettings(); tellPhones(); }
+  else if (what === 'pitch') { settings.pitch = !settings.pitch; keepSettings(); showSettings(); tellPhones(); }
 }
-function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; }
+function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
+function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; }
 for (const id of ['pause', 'settings', 'titleMenu']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do); } });
 $('quitBtn').hidden = !window.rrApp?.quit;
 $('titleRoad').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); pickRoad(b.classList.contains('r') ? 1 : -1); } });
@@ -675,6 +702,7 @@ $('titleRoad').addEventListener('click', e => { const b = e.target.closest('butt
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
 // Launching: hold OK to pull back, let go to launch. (Down is kept free for the glider.)
 const DROP_PROMPT = matchMedia('(pointer: coarse)').matches && !TV ? 'Tap here to drop' : 'Press ▼ to drop';
+const PRESS = matchMedia('(pointer: coarse)').matches && !TV ? 'Tap here' : 'Press ▼', PITCH_PROMPT = TV || !matchMedia('(pointer: coarse)').matches ? '▲ ▼ to fly up or dive' : '';
 const HOLD = TV ? 'Hold OK' : matchMedia('(pointer: coarse)').matches ? 'Hold' : 'Hold Space';
 function launchPrompt(m) { return m === 'ready' ? HOLD + ' to pull back' : m === 'pull' ? 'Let go to launch!' : ''; }
 function action() {
@@ -704,7 +732,11 @@ function press(key, down) {
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
   if (S.mode === 'title' && (key === 'ArrowLeft' || key === 'ArrowRight')) { if (down) pickRoad(key === 'ArrowRight' ? 1 : -1); return; }
-  if (key === 'ArrowDown' && (S.mode === 'run' || S.mode === 'stop')) { if (down && S.gliding) glide(); return; } // fold the wings
+  if ((key === 'ArrowDown' || key === 'ArrowUp') && (S.mode === 'run' || S.mode === 'stop')) {
+    if (down) input.keys.add(key); else input.keys.delete(key); // held: the glider's nose, with that setting
+    if (down && key === 'ArrowDown' && !(S.gliding && settings.pitch)) useButton();
+    return;
+  }
   if (down) input.keys.add(key); else input.keys.delete(key);
   if (S.mode === 'garage') { if (down) garage.key(key); return; }
   const items = down && MENUS[S.mode] ? menuItems() : [];
@@ -729,7 +761,7 @@ const lift = e => { touches.delete(e.pointerId); touchSteer(); };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 $('touchMenu').addEventListener('click', () => back());
 $('end').addEventListener('click', () => action());
-$('prompt').addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { e.stopPropagation(); if (S.gliding) glide(); } }); // touch: the prompt is the drop button
+$('prompt').addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { e.stopPropagation(); useButton(); } }); // touch: the prompt is the drop (or booster) button
 canvas.addEventListener('pointerup', () => { if (S.mode === 'pull') letGo(); });
 $('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button')) choose('play'); });
 
@@ -770,9 +802,20 @@ function tellPower() { // the phone's meter follows the pull, about 15 times a s
 function tellPhones() {
   if (!host || !phones.size) return;
   const label = { title: 'OK', ready: 'Hold to pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
-  const g = !!stats().glide, t = JSON.stringify({ mode: S.mode, label, glide: g, down: g && (S.mode === 'run' || S.mode === 'stop') ? 'Swipe down to drop' : '' }); // the glider opens by itself; Down drops
+  const g = !!stats().glide, run = S.mode === 'run' || S.mode === 'stop';
+  sentButton = buttonNow(); sentFly = run && S.gliding && settings.pitch;
+  // pad: which controls the phone shows. act: what its action button does now. fly: the glider's nose is steerable.
+  const t = JSON.stringify({ mode: S.mode, label, glide: g && !settings.pitch, down: g && run && !settings.pitch ? 'Swipe down to drop' : '', pad: settings.pad, act: sentButton, fly: sentFly, auto: autoExtra() });
   for (const n of phones.keys()) host.send(n, t);
 }
+// The road's extra when it's built and works by itself (the phone says so on its idle button), else ''.
+function autoExtra() {
+  const x = ROAD.extra; if (!hasExtra() || !(save[x] | 0)) return '';
+  return (x === 'turbo' || x === 'chute') && settings.boosters === 'button' ? '' : RREcon.EXTRAS[x].name;
+}
+// During a run the action button's job changes (a turbo charge ready, a glide starting): tell the phones when it does.
+let sentButton = '', sentFly = false;
+function tellButton() { if (host && phones.size && (buttonNow() !== sentButton || (S.gliding && settings.pitch) !== sentFly)) tellPhones(); }
 function showJoin() {
   const url = SITE + 'controller.html#' + roomCode;
   $('joinCode').innerHTML = [...roomCode].map(c => `<b>${c}</b>`).join('');
@@ -788,6 +831,8 @@ if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
     open: n => { phones.set(n, true); showJoin(); tellPhones(); pop('Phone connected', ''); },
     heard: (n, t) => {
       if (t.startsWith('A ')) { const x = parseFloat(t.slice(2)); if (Number.isFinite(x)) { input.phone = clamp(x, -1, 1); input.phoneAt = performance.now(); } return; }
+      if (t.startsWith('Y ')) { const y = parseFloat(t.slice(2)); if (Number.isFinite(y)) { input.lift = clamp(y, -1, 1); input.liftAt = performance.now(); } return; }
+      if (t === 'S pad button' || t === 'S pad swipe') { setPad(t.slice(6)); return; } // the phone's own style switch
       const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
       if (m) press(m[1], m[2] === '1');
     },
@@ -900,7 +945,8 @@ function frame(now) {
   if (dist !== shown.dist) { hud.dist.textContent = fmt(dist); shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * payOf(roadNow) * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
-  if (S.mode === 'run' || S.mode === 'stop') prompt(S.gliding ? DROP_PROMPT : '');
+  if (S.mode === 'run' || S.mode === 'stop') { const b = buttonNow(); prompt(!b ? (S.gliding && settings.pitch ? PITCH_PROMPT : '') : b === 'Drop' ? DROP_PROMPT : PRESS + ' for ' + b); }
+  tellButton();
   // the parts of this road's extra, while it is still to be built: one icon per part in the extra's shape, filled when found, and "1/3"
   { const n = !hasExtra() || save[ROAD.extra] ? -2 : RREcon.found(save, ROAD.extra), k = ROAD.extra + n; if (k !== shown.parts) { shown.parts = k; const el = $('parts'); el.hidden = n < 0; el.dataset.x = ROAD.extra || ''; if (n >= 0) { const of = RREcon.EXTRAS[ROAD.extra].parts; el.innerHTML = Array.from({ length: of }, (_, i) => `<i class="part${i < n ? ' got' : ''}"></i>`).join('') + `<span>${n}/${of}</span>`; } } }
   if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleY(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
@@ -949,7 +995,7 @@ const garage = RRGarage({
   extra: extraOf, roadName: r => ROADS[r]?.name || 'the next road',
 });
 loadRoad(Math.min(save.road | 0, save.open | 0), true); setCar();
-setMode('title');
+reset(); setMode('title'); // (reset gives the extras their per-run state: without it the first run after starting had no turbo)
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

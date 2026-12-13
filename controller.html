@@ -28,8 +28,8 @@ h1{margin:0;font:calc(34*var(--u))/1 Title,B,sans-serif;text-transform:uppercase
 @media (orientation:landscape){#connect{flex-direction:row;gap:calc(30*var(--u))}}
 /* Pad: one touch surface, like a TV remote's touchpad. Driving: drag left or right to steer, swipe down into the striped strip (or flick down) for the glider.
    Launch: hold to pull back, let go to launch (the meter beside it shows the power). Menus: swipe to move, tap for OK. */
-#pad{display:grid;grid-template-rows:auto minmax(0,1fr);width:100%;min-width:0;gap:calc(10*var(--u))}
-#top{display:flex;align-items:center;gap:calc(10*var(--u))}
+#pad{display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);width:100%;min-width:0;gap:calc(10*var(--u))}
+#top{display:flex;align-items:center;gap:calc(8*var(--u));min-width:0}
 #status{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(20*var(--u));color:#cfe0ff}
 #back{padding:calc(8*var(--u)) calc(18*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(22*var(--u));font-weight:800}
 #area{display:flex;gap:calc(10*var(--u));min-height:0}
@@ -53,6 +53,18 @@ color:#d8f6ff;font-size:calc(22*var(--u))}
 #meter i{position:absolute;inset:0;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(0deg,#4ec3ff,#7ae86a 55%,#ffe066)}
 #meterGold{position:absolute;left:0;right:0;top:0;height:14%;background:repeating-linear-gradient(135deg,#ffc83d 0 6px,#ff9d2e 6px 12px);opacity:.6}
 #meter.gold{border-color:#ffc83d;box-shadow:0 0 12px #ffc83d}
+#style{padding:calc(8*var(--u)) calc(12*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(16*var(--u));font-weight:700;color:#cfe0ff;white-space:nowrap}
+/* The other style, "Steer + button": a steering strip (slide left and right) above one big action button that says what
+   it does right now (launch, Turbo, Parachute, Drop, OK). The touchpad above still swipes in menus. */
+#act{display:none;position:relative;border-radius:calc(28*var(--u));background:#34466e;border:calc(4*var(--u)) solid #ffffff22;font-size:calc(34*var(--u));font-weight:800;line-height:1.1;padding:calc(10*var(--u));touch-action:none}
+#act small{display:block;font-size:calc(17*var(--u));font-weight:700;color:#cfe0ff;margin-top:calc(4*var(--u))}
+#act.on{background:#e8683a;border-color:#fff}#act.on small{color:#fff}#act.extra{background:#ffb627;color:#1d2b4a;border-color:#fff;box-shadow:0 0 calc(18*var(--u)) #ffc83d99}#act.extra small{color:#1d2b4a}
+#act.down{filter:brightness(1.25);transform:scale(.98)}
+body.btn #area{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) minmax(0,.9fr);gap:calc(10*var(--u))}
+body.btn #touch{grid-area:1/1}body.btn #act{display:block;grid-area:2/1}body.btn #meter{grid-area:1/2/3/3}
+body.btn #touch.hot{background:#2a3a5e;border-color:#ffffff22}
+body.btn #drop{display:none!important}
+#touch.fly::before,#touch.fly::after{position:absolute;left:0;right:0;font-size:calc(16*var(--u));color:#5fd3e8;pointer-events:none}#touch.fly::before{content:"▲ fly up";top:5%}#touch.fly::after{content:"▼ dive";bottom:5%}
 </style></head><body>
 <div id="connect" class="screen">
   <div id="codeSide"><h1>Clunker <b>Dash</b></h1>
@@ -63,8 +75,9 @@ color:#d8f6ff;font-size:calc(22*var(--u))}
   <div id="keys"></div>
 </div>
 <div id="pad" class="screen" hidden>
-  <div id="top"><span id="status">Connecting…</span><button id="back">Pause</button></div>
+  <div id="top"><span id="status">Connecting…</span><button id="style" hidden>Swipe pad</button><button id="back">Pause</button></div>
   <div id="area"><div id="touch"><div id="big">Waiting…</div><div id="small"></div><span class="side" style="left:6%">◀</span><span class="side" style="right:6%">▶</span><div id="drop">▼ Swipe down here for the glider ▼</div><div id="dot"></div><div id="flash"></div></div>
+    <button id="act"><span id="actBig">OK</span><small id="actSmall"></small></button>
     <div id="meter" hidden><i></i><div id="meterGold"></div></div></div>
 </div>
 <script src="link.js"></script>
@@ -109,19 +122,28 @@ function dial(words, isCode) {
 const send = t => ws && ws.readyState === 1 && ws.send(t);
 
 // ---- what the TV says is on screen ----
-let glide = false;
+let glide = false, act = '', fly = false, btn = false;
 const LAUNCH = /^(ready|pull)$/, DRIVE = /^(run|stop)$/;
 function show(o) {
   if ('p' in o) { const m = $('meter'); m.hidden = false; m.querySelector('i').style.transform = `scaleY(${o.p})`; m.classList.toggle('gold', o.p >= .86); return; } // the pull's power, live
-  mode = o.mode || ''; glide = !!o.glide;
+  mode = o.mode || ''; glide = !!o.glide; act = o.act || '';
+  const nowFly = !!o.fly && DRIVE.test(mode); if (nowFly && !fly && finger !== null) yRef = lastY; fly = nowFly; if (!fly) sendNose(0);
+  btn = o.pad === 'button'; document.body.classList.toggle('btn', btn);
+  $('style').hidden = !mode; $('style').textContent = btn ? '⇄ Swipe pad' : '⇄ Steer + button';
   $('meter').hidden = !LAUNCH.test(mode); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
   const [big, small] = !mode ? ['Waiting…', ''] : LAUNCH.test(mode) ? [o.label || 'Hold to pull back', 'Hold anywhere here, let go to launch']
-    : DRIVE.test(mode) ? ['Drag to steer', glide ? (o.down || 'Swipe down for the glider') : 'Keep your finger down and slide']
+    : DRIVE.test(mode) ? (btn ? ['Slide to steer', fly ? 'Move up to fly, down to dive' : '◀ left · right ▶']
+      : ['Drag to steer', fly ? 'Up to fly, down to dive' : act ? 'Swipe down: ' + act : glide ? (o.down || 'Swipe down for the glider') : 'Keep your finger down and slide'])
     : [o.label === 'OK' ? 'Tap for OK' : 'Tap: ' + (o.label || 'OK'), 'Swipe to move around'];
   $('big').textContent = big; $('small').textContent = small;
-  $('touch').classList.toggle('hot', LAUNCH.test(mode)); $('touch').classList.toggle('drive', DRIVE.test(mode)); $('touch').classList.toggle('glide', glide);
-  if (o.down) $('drop').textContent = '▼ ' + o.down + ' ▼';
-  $('back').textContent = mode === 'title' ? '—' : mode === 'pause' ? 'Back' : 'Pause';
+  $('touch').classList.toggle('hot', LAUNCH.test(mode)); $('touch').classList.toggle('drive', DRIVE.test(mode)); $('touch').classList.toggle('glide', glide || !!act); $('touch').classList.toggle('fly', fly);
+  $('drop').textContent = act ? '▼ Swipe down: ' + act + ' ▼' : o.down ? '▼ ' + o.down + ' ▼' : $('drop').textContent;
+  // the action button (Steer + button style): what it does right now
+  const [ab, as, look] = LAUNCH.test(mode) ? [mode === 'pull' ? 'Let go!' : 'Hold', 'to pull back, let go to launch', 'on']
+    : DRIVE.test(mode) ? (act ? [act + '!', 'Tap to use it', 'extra'] : fly ? ['Gliding', 'Steer it up and down above', ''] : o.auto ? [o.auto, 'Works by itself', ''] : ['—', 'Find this road\'s extra to use it here', ''])
+    : !mode ? ['…', '', ''] : [o.label === 'OK' || !o.label ? 'OK' : o.label, '', 'on'];
+  $('actBig').textContent = ab; $('actSmall').textContent = as; $('act').className = look;
+  $('back').textContent = mode === 'title' ? '—' : mode === 'pause' || mode === 'settings' ? 'Back' : /^(ready|end|garage)$/.test(mode) ? 'Title' : 'Pause';
 }
 
 // ---- the touchpad ----
@@ -129,6 +151,8 @@ const pad = $('touch'), dot = $('dot');
 const tapKey = k => { send('K ' + k + ' 1'); setTimeout(() => send('K ' + k + ' 0'), 80); };
 const flash = t => { const f = $('flash'); f.textContent = t; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); };
 let finger = null, x0 = 0, y0 = 0, sx = 0, sy = 0, t0 = 0, moved = false, flicked = false, holding = false, aim = 0, sentAim = 9;
+let yRef = 0, lastY = 0, nose = 0, sentNose = 9; // the glider's nose, from the finger's height (with the TV's "Glider: up and down")
+function sendNose(y) { nose = Math.max(-1, Math.min(1, y)); if (Math.abs(nose) < .08) nose = 0; if (Math.abs(nose - sentNose) > .03 || (nose === 0 && sentNose !== 0)) { sentNose = nose; send('Y ' + nose.toFixed(2)); } }
 const unit = () => pad.getBoundingClientRect().width;
 function setAim(x) {
   aim = Math.max(-1, Math.min(1, x)); if (Math.abs(aim) < .06) aim = 0;
@@ -138,10 +162,10 @@ function moveDot(e) { const r = pad.getBoundingClientRect(); dot.style.transform
 pad.addEventListener('pointerdown', e => {
   if (finger !== null) return;
   e.preventDefault(); finger = e.pointerId; pad.setPointerCapture(e.pointerId);
-  x0 = sx = e.clientX; y0 = sy = e.clientY; t0 = performance.now(); moved = false; flicked = false;
+  x0 = sx = e.clientX; y0 = sy = yRef = lastY = e.clientY; t0 = performance.now(); moved = false; flicked = false;
   moveDot(e); dot.classList.add('on');
   if (LAUNCH.test(mode)) { holding = true; pad.classList.add('down'); buzz(15); send('K Enter 1'); }
-  else if (DRIVE.test(mode) && glide && inDrop(e.clientY)) glideKey();
+  else if (DRIVE.test(mode) && !btn && !fly && (glide || act) && inDrop(e.clientY)) glideKey();
 });
 // the glider: Down once a touch. The game ignores it when there's no glider or it can't be used right now.
 const inDrop = y => { const r = pad.getBoundingClientRect(); return y > r.bottom - r.height * .24; };
@@ -151,9 +175,11 @@ pad.addEventListener('pointermove', e => {
   moveDot(e);
   const w = unit(), dx = e.clientX - x0, dy = e.clientY - y0;
   if (Math.hypot(e.clientX - sx, e.clientY - sy) > w * .04) moved = true;
+  lastY = e.clientY;
   if (DRIVE.test(mode)) {
+    if (fly) sendNose((yRef - e.clientY) / (pad.getBoundingClientRect().height * .3)); // finger up: nose up
     // a swipe down into the strip, or a quick mostly-downward flick anywhere, works the glider instead of steering
-    if (!flicked && dy > w * .1 && dy > Math.abs(dx) * 1.2 && (inDrop(e.clientY) || performance.now() - t0 < 450)) { glideKey(); x0 = e.clientX; return; } // steering carries on from here
+    if (!btn && !fly && !flicked && dy > w * .1 && dy > Math.abs(dx) * 1.2 && (inDrop(e.clientY) || performance.now() - t0 < 450)) { glideKey(); x0 = e.clientX; return; } // steering carries on from here
     setAim(dx / (w * .3)); // how far the finger is from where it went down is how hard it steers
   } else if (!LAUNCH.test(mode)) {
     // menus: every swipe of about a quarter of the pad is one arrow, so a long swipe moves several times
@@ -169,13 +195,25 @@ function lift(e) {
   if (e.pointerId !== finger) return;
   finger = null; dot.classList.remove('on'); pad.classList.remove('down');
   if (holding) { holding = false; send('K Enter 0'); return; }
-  if (DRIVE.test(mode)) { setAim(0); return; }
+  if (DRIVE.test(mode)) { setAim(0); sendNose(0); return; }
   if (!LAUNCH.test(mode) && !moved && performance.now() - t0 < 500) { buzz(12); tapKey('Enter'); }
 }
 pad.addEventListener('pointerup', lift); pad.addEventListener('pointercancel', lift);
 $('back').addEventListener('click', () => { buzz(10); send('K Back 1'); send('K Back 0'); });
 // steering is repeated while held, so a lost message never leaves the car turning
-setInterval(() => { if (finger !== null && DRIVE.test(mode)) send('A ' + aim.toFixed(2)); }, 150);
+setInterval(() => { if (finger !== null && DRIVE.test(mode)) { send('A ' + aim.toFixed(2)); if (fly) send('Y ' + nose.toFixed(2)); } }, 150);
+// ---- the action button (Steer + button style) ----
+const actB = $('act'); let actFinger = null, actKey = '';
+actB.addEventListener('pointerdown', e => {
+  if (actFinger !== null || !mode) return;
+  e.preventDefault(); actFinger = e.pointerId; actB.setPointerCapture(e.pointerId); actB.classList.add('down');
+  actKey = LAUNCH.test(mode) ? 'Enter' : DRIVE.test(mode) ? 'ArrowDown' : 'tap';
+  buzz(act || LAUNCH.test(mode) ? 25 : 10);
+  if (actKey === 'tap') tapKey('Enter'); else { send('K ' + actKey + ' 1'); if (actKey === 'ArrowDown' && act) flash('★'); }
+});
+function actUp(e) { if (e.pointerId !== actFinger) return; actFinger = null; actB.classList.remove('down'); if (actKey !== 'tap') send('K ' + actKey + ' 0'); actKey = ''; }
+actB.addEventListener('pointerup', actUp); actB.addEventListener('pointercancel', actUp);
+$('style').addEventListener('click', () => { buzz(10); send('S pad ' + (btn ? 'swipe' : 'button')); });
 // a ping every 2 s keeps the TV from dropping an idle phone; no answer for 6 s means the link is gone, so dial again
 setInterval(() => { if (!ws || ws.readyState !== 1) return; send('P ' + Date.now()); if (Date.now() - echoAt > 6000) ws.close(); }, 2000);
 
