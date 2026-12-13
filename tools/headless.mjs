@@ -29,7 +29,8 @@ class FakeEl {
   removeEventListener(t, f) { this.listeners[t] = (this.listeners[t] || []).filter(x => x !== f); }
   dispatchEvent(e) { for (const f of this.listeners[e.type] || []) f(e); return true; }
   click() { this.dispatchEvent({ type: 'click', target: this, stopPropagation() {}, preventDefault() {} }); }
-  querySelector() { return null; }
+  // a child for each selector, made on first ask and kept, so code like el.querySelector('.upHead b').textContent = x works
+  querySelector(sel) { return (this._q ||= {})[sel] ||= new FakeEl('', 'div'); }
   querySelectorAll() { return []; }
   getElementsByTagName() { return []; }
   closest() { return null; }
@@ -74,7 +75,7 @@ export function loadGame(opts = {}) {
   let now = 0, rafQ = [];
   const winListeners = {}, docListeners = {};
   const document = {
-    getElementById: getEl, querySelector: () => null, querySelectorAll: () => [],
+    getElementById: getEl, querySelector: (() => { const q = {}; return sel => q[sel] ||= new FakeEl(); })(), querySelectorAll: () => [],
     createElement: t => new FakeEl('', t), createElementNS: (_, t) => new FakeEl('', t), createTextNode: t => ({ textContent: t }),
     body: getEl('__body'), documentElement: getEl('__html'), head: getEl('__head'), hidden: false, visibilityState: 'visible',
     addEventListener: (t, f) => (docListeners[t] ||= []).push(f), removeEventListener() {},
