@@ -399,7 +399,7 @@
 
   // ---------- 6. Volcano: the Rocket's road ----------
   // Up and down the black slopes of a smoking volcano: steep climbs, dead trees, glowing lava rocks, steam vents, and
-  // lava streams across the road to jump (the Heat shield found here shrugs them off).
+  // six lava streams across the road, each with a kicker the width of the road just before it to jump it.
   const BASALT = [[74, 64, 66], [64, 56, 60], [86, 74, 74], [58, 52, 56]];
   const LAVA = [255, 120, 30], HOT = [255, 200, 60], GLOW = [255, 80, 30];
   const volcano = {
@@ -456,19 +456,20 @@
         else splat(m, x, y, d, 1.4, 1, [128, 120, 120], n + d0, 6);
       }
     },
-    things: { boost: .35, cone: .1, rocks: .35, lava: .2 },
+    things: { boost: .35, cone: .25, rocks: .4 },
     spacing: 1.5,
     hazards: {
-      // a stream of lava right across the road: jump it, or it scorches the car (slows and dents it)
-      lava: { size: { hw: 7.5, hl: 1.5 }, mesh() {
+      // a stream of lava right across the road: the kicker before it jumps it; rolling through costs some speed, no dent
+      // (kind 'lavaflow', not 'lava', so extras.js's heat shield doesn't swap in its crash rule: here it means no loss at all)
+      lavaflow: { size: { hw: 7.5, hl: 1.5 }, mesh() {
         const m = newMesh();
         m.quad([-9, 0, -1.9], [9, 0, -1.9], [9, 0, 1.9], [-9, 0, 1.9], [60, 40, 40], 'flat');
         m.quad([-9, .02, -1.5], [9, .02, -1.5], [9, .02, 1.5], [-9, .02, 1.5], LAVA, 'flat');
         for (let i = 0; i < 7; i++) splat(m, -8 + i * 2.6, .04, (hash(i, 3) - .5) * 1.4, .8, .35, HOT, i, 5);
         return m;
-      }, crash: true, hit(S, t, st, api) { S.v *= .6; api.crash('Too hot!'); } }, // the heat shield shrugs it off (extras.js)
+      }, hit(S, t, st, api) { if (st.shield) { api.pop('Shield!', 'gold'); return; } S.v *= .85; S.shake = .2; api.pop('Hot hot hot!', ''); } },
       // fallen rocks
-      rocks: { size: { hw: 1.3, hl: 1.1 }, crash: true, mesh() { const m = newMesh(); for (let i = 0; i < 3; i++) m.blob(-.8 + i * .8, .25, (hash(i, 1) - .5) * .8, .45, .35, [62, 54, 58], i, 6); return m; },
+      rocks: { size: { hw: 1.3, hl: 1.1 }, mesh() { const m = newMesh(); for (let i = 0; i < 3; i++) m.blob(-.8 + i * .8, .25, (hash(i, 1) - .5) * .8, .45, .35, [62, 54, 58], i, 6); return m; },
         hit(S, t, st, api) { S.v *= .75; api.pop('Bonk!', ''); } },
     },
     extra: 'shield',
@@ -491,7 +492,15 @@
       return m;
     },
   };
-  volcano.ramps = dropRamps(volcano.height, 4000, 260);
+  { // six lava streams, kept clear of the jump ramps, each with a road-wide kicker 10 m before it
+    const drops = dropRamps(volcano.height, 4000, 260), lava = [];
+    for (const want of [650, 1250, 1850, 2450, 3050, 3550]) {
+      let d = want; while (drops.some(r => Math.abs(r.d - d) < 45) || drops.some(r => Math.abs(r.d - (d - 10)) < 45)) d += 10;
+      lava.push(d);
+    }
+    volcano.ramps = [...drops, ...lava.map(d => ({ d: d - 10, u: 0, hw: RW - .4 }))].sort((a, b) => a.d - b.d);
+    volcano.fixed = lava.map(d => ({ kind: 'lavaflow', d, u: 0, hw: 7.5, hl: 1.5 }));
+  }
   volcano.parts = partsFor(4000, volcano.ramps);
 
   ROADS.push(snow, beach, city, volcano);
