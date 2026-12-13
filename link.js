@@ -103,8 +103,33 @@
       const ip = to.address();
       return { sdp: home(ip ? pc.localDescription.sdp.replace(/[0-9a-f-]{36}\.local/g, ip) : pc.localDescription.sdp) };
     }
+    // The fallback: a device that got the TV's answer but can't reach it directly (another part of the network, or a
+    // device that blocks local links) talks through the relay instead, still encrypted, a little slower.
+    const viaRelay = new Map(); // try tag -> phone
+    function relayed(r, o) {
+      let p = viaRelay.get(o.try);
+      if (!p) {
+        if (!o.hello) return;
+        for (const q of phones.values()) if (q.id === o.id) end(q);
+        if (phones.size >= 12) return;
+        let chain = Promise.resolve(), sq = 0;
+        p = { n: ++count, id: o.id, at: performance.now(), opened: false, relay: true, q: 0, pc: { close: () => viaRelay.delete(o.try) } };
+        // in order, each numbered once, on both relays (the phone drops what it has already had)
+        p.main = { readyState: 'open', send: t => { const q = ++sq; chain = chain.then(async () => mail.post(r.name + '/' + o.try, await r.lock({ q, m: t }))).catch(() => {}); } };
+        phones.set(p.n, p); viaRelay.set(o.try, p);
+        p.watch = setInterval(() => { if (performance.now() - p.at > 9000) end(p); }, 1000);
+        p.opened = true; p.main.send('S ' + JSON.stringify({ secret: to.secret, name: to.name })); to.open(p.n);
+      }
+      if (!(o.q > p.q)) return; p.q = o.q; p.at = performance.now();
+      const t = o.m; if (typeof t !== 'string' || t.length > 512) return;
+      if (t.startsWith('P ')) return p.main.send(t);
+      if (t === 'H') return;
+      if (t === 'X') return end(p); // the phone left
+      to.heard(p.n, t);
+    }
     const mail = relay(rooms.map(r => r.name + '/tv'), async (topic, body) => {
       const r = rooms.find(q => topic === q.name + '/tv'), o = r && await r.open(body);
+      if (!over && o && typeof o.try === 'string' && /^[a-z0-9]{6,24}$/.test(o.id) && Number.isInteger(o.q)) return relayed(r, o);
       // a phone asking whether this TV is on (hhFind): just say so, nothing is opened
       if (!over && o && typeof o.probe === 'string' && /^[a-z0-9]{6,24}$/.test(o.probe)) return mail.post(r.name + '/' + o.probe, await r.lock({ here: 1, name: to.name }));
       if (over || !o || !/^[a-z0-9]{6,24}$/.test(o.id) || typeof o.sdp !== 'string' || typeof o.try !== 'string') return;
@@ -140,13 +165,17 @@
     // stage, for the page to say what went wrong: 'start', 'relay' (a message relay reached), 'answered' (the TV
     // answered, so the code was right, but the direct Wi-Fi link didn't come up), 'open'
     const s = { readyState: 0, onopen: null, onmessage: null, onclose: null, stage: 'start' };
-    let pc, mail, main, fast, again = 0, last = 0, aim = '';
-    const end = () => { if (s.readyState === 3) return; s.readyState = 3; clearInterval(again); clearTimeout(late); clearTimeout(last); if (pc) pc.close(); if (mail) mail.close(); if (s.onclose) s.onclose(); };
+    let pc, mail, main, fast, again = 0, last = 0, aim = '', fallback = 0, up = null, pend = {}, flush = 0;
+    const end = () => { if (s.readyState === 3) return; if (s.via === 'relay' && up) try { up('X'); } catch {} s.readyState = 3; clearInterval(again); clearTimeout(late); clearTimeout(last); clearTimeout(fallback); if (pc) pc.close(); setTimeout(() => mail && mail.close(), 300); if (s.onclose) s.onclose(); };
     const late = setTimeout(end, 12000);
     s.close = end;
     // Steering is worth sending only once: a lost step is already out of date. The last one is repeated so it can't be lost.
     s.send = t => {
       if (s.readyState !== 1) return;
+      if (up) { // through the relay: steering at most 15 times a second (the latest wins), the rest as it comes
+        if (/^[AY] /.test(t)) { pend[t[0]] = t; if (!flush) flush = setTimeout(() => { flush = 0; for (const k in pend) up(pend[k]); pend = {}; }, 66); return; }
+        return up(t);
+      }
       if (t.startsWith('A ')) { aim = t; clearTimeout(last); last = setTimeout(() => s.readyState === 1 && main.send(aim), 90); if (fast.readyState === 'open') return fast.send(t); }
       main.send(t);
     };
@@ -154,18 +183,35 @@
       const r = await room(words), tag = random(8);
       pc = new RTCPeerConnection({ iceServers: [] });
       main = pc.createDataChannel('main'); fast = pc.createDataChannel('fast', { ordered: true, maxRetransmits: 0 });
-      main.onopen = () => { s.stage = 'open'; clearTimeout(late); clearInterval(again); mail.close(); s.readyState = 1; if (s.onopen) s.onopen(); };
+      main.onopen = () => { if (up) return; s.stage = 'open'; s.via = 'wifi'; clearTimeout(late); clearTimeout(fallback); clearInterval(again); mail.close(); s.readyState = 1; if (s.onopen) s.onopen(); };
       main.onclose = end;
       main.onmessage = e => { if (e.data.startsWith('S ')) onsaved(JSON.parse(e.data.slice(2))); else if (s.onmessage) s.onmessage(e); };
-      pc.onconnectionstatechange = () => { if (/failed|closed/.test(pc.connectionState)) end(); };
+      pc.onconnectionstatechange = () => { if (/failed|closed/.test(pc.connectionState) && !up) end(); };
       pc.oniceconnectionstatechange = () => { s.ice = pc.iceConnectionState; };
       await pc.setLocalDescription();
       await gathered(pc);
       if (s.readyState === 3) return;
       const offer = await r.lock({ id, try: tag, sdp: pc.localDescription.sdp });
+      // The TV answered but the direct link isn't up after a few seconds: go through the relay instead.
+      let q = 0, got = 0, chain = Promise.resolve();
+      const viaRelay = () => {
+        if (s.readyState !== 0) return;
+        s.via = 'relay'; s.stage = 'open'; clearTimeout(late); clearInterval(again); main.onclose = null; pc.close();
+        up = t => { const n = ++q; chain = chain.then(async () => mail.post(r.name + '/tv', await r.lock({ id, try: tag, q: n, m: t, hello: n === 1 ? 1 : undefined }))).catch(() => {}); };
+        up('H'); // hello: the TV opens a seat for this phone
+        s.readyState = 1; if (s.onopen) s.onopen();
+      };
       mail = relay([r.name + '/' + tag], async (topic, body) => {
         const a = await r.open(body);
-        if (a && pc.signalingState === 'have-local-offer') {
+        if (a && Number.isInteger(a.q)) { // a message from the TV, through the relay
+          if (!up || a.q <= got || typeof a.m !== 'string') return; got = a.q;
+          if (a.m.startsWith('S ')) onsaved(JSON.parse(a.m.slice(2))); else if (s.onmessage) s.onmessage({ data: a.m });
+          return;
+        }
+        // (the answer comes over both relays, often at the same moment: only the first is used. Using the second too
+        // failed with "wrong state" and closed the link, which looked like a direct link that never came up.)
+        if (a && a.sdp && !s.answered && pc.signalingState === 'have-local-offer') {
+          s.answered = true; clearTimeout(fallback); fallback = setTimeout(viaRelay, 4000);
           s.stage = 'answered'; clearInterval(again);
           // what the TV offered to be reached on, for the page to show if the direct link fails
           const at = home(a.sdp).split(/\r?\n/).filter(l => l.startsWith('a=candidate')).map(l => l.split(' ')[4]);

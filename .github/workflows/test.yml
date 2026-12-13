@@ -31,6 +31,10 @@ jobs:
         run: node tools/party.mjs
       - name: Racing your best run (recorded ghosts)
         run: node tools/ghost.mjs
+      - name: The phone as a companion (screens, haptics, trail)
+        run: node tools/companion.mjs
+      - name: Phone link through the relay when the direct link fails
+        run: node tools/relaylink.mjs
       - name: Keep screenshots and numbers
         if: always()
         uses: actions/upload-artifact@v4

@@ -102,12 +102,16 @@ function RRGarage(o) {
       b.innerHTML = locked ? '<i class="lock"></i>' : done ? '<i class="star"></i>Maxed out<i class="star"></i>' : cost === Infinity ? 'Next road' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : '<i class="lock"></i>' + COIN + ' ' + coinsText(cost);
       b.classList.toggle('short', short); if (short) b.style.setProperty('--f', Math.max(.04, (s.coins | 0) / cost).toFixed(3));
       c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity && !locked); c.el.classList.toggle('done', done);
+      // the same card for the phone (game.js sends it): plain words and numbers, no pictures
+      c.info = { k: c.kind, name: c.name, lv: c.q('.upLv').textContent, got, per, was: String(d.was), will: d.will == null ? '' : String(d.will), unit: d.unit, icon: d.icon, sub: d.sub,
+        buy: locked ? 'Find parts' : done ? '★ Maxed' : cost === Infinity ? 'Next road' : coinsText(cost), can, locked, done, short, f: short ? Math.max(.04, (s.coins | 0) / cost) : 1 };
     }
   }
   function focus() {
     CARDS.forEach((c, i) => c.el.classList.toggle('on', i === at));
     goBtn.classList.toggle('on', at === CARDS.length);
     if (at < CARDS.length) lastCard = at;
+    if (o.onFocus) o.onFocus();
   }
   const affordable = () => CARDS.findIndex(c => E.canBuy(o.save, c.kind));
   // Start on Go, so a quick second OK never buys by accident; Up goes to the cheapest card that can be bought.
@@ -148,5 +152,8 @@ function RRGarage(o) {
     else if (k === 'ArrowDown') { at = n; focus(); }
     else if (k === 'ArrowUp') { if (at === n) at = lastCard; focus(); }
   }
-  return { open, show, key, ok };
+  // a phone's tap on a card (or Go, past the last card): focus it and press OK, as the remote would
+  function pick(i) { if (!(i >= 0 && i <= CARDS.length)) return; at = i; focus(); ok(); }
+  const cards = () => CARDS.map(c => c.info).filter(Boolean);
+  return { open, show, key, ok, pick, cards, get at() { return at; } };
 }

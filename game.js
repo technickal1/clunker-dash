@@ -48,6 +48,7 @@ const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', booste
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
+const tenths = m => Math.round(Math.max(0, m) * 10) / 10; // distances are kept to tenths (finish() too), so every place shows the same feet
 const distUnit = () => settings.units === 'mph' ? 'ft' : 'm';
 const fmt = n => n.toLocaleString('en-US');
 const PIN = '<i class="pin"></i>', COIN = '<i class="coin"></i>';
@@ -548,7 +549,7 @@ buildModels(); // (each seat's car needs the seats)
 const MAX_SEATS = 4;
 // What the phones and the TV say to each other has a version. A phone with an older page than the TV reloads itself
 // (once), and then picks the same person again. Raise it with every change to the messages (controller.html too).
-const LINK_V = 2;
+const LINK_V = 3;
 // ---------- The family: who plays, as in House Horde ----------
 // Six people, each with a name, a face, a colour and a pattern (no two share a colour or a pattern). Each phone picks
 // who is playing on it and can change their own name, face, colour and pattern; the TV keeps the list (rr-family).
@@ -682,6 +683,7 @@ function step() {
   }
   if (S.mode !== 'run' && S.mode !== 'stop') { if (S.springD < -1.95) S.springD = Math.min(-1.95, S.springD + DT * 30); return; }
   S.runT += DT;
+  if (S.mode === 'run' && !S.air && Math.abs(S.u) > RW && S.v > 3 && S.runT - (seat.grassAt || 0) > .35) { seat.grassAt = S.runT; hapt('grass'); } // a rumble on the grass
   const v0 = S.v, side0 = S.vu + S.drift;
   if (S.net) { // dropped into a gap's safety net (City Rooftops): sink into it, bounce, and the run ends there
     const n = S.net; n.t += DT;
@@ -842,6 +844,7 @@ function carBody(v0, side0) {
 // Touching down at vn m/s (into the ground) on ground at height g: the body presses down and rebounds, the nose's
 // tilt in the air becomes the body's tilt on its springs, and a hard one kicks up dust at the wheels.
 function landed(vn, g) {
+  if (vn < -2.5) hapt('land', Math.min(1, -vn / 12).toFixed(2));
   S.bhv += Math.min(0, vn) * .35;
   const gp = groundPitch(S.d); S.bp = clamp(S.ap - gp, -.12, .12); S.bpv = 0; S.ap = gp; S.apv = 0;
   if (vn < -2.5) { const x = surf(curveX, S.d) - S.u, n = Math.min(4, Math.round(-vn / 2)); for (const [dx, dz] of [[-.9, 1.3], [.9, 1.3], [-.9, -1.3], [.9, -1.3]]) puffs(x + dx, g + .2, S.d + dz, n / 2, .8); }
@@ -890,7 +893,7 @@ function letGo() {
   S.pushT = 0; S.v = 0; S.ringA = .18 + .3 * p; // the plate shoves it up to that speed over PUSH_T (step)
   S.mode = 'run'; S.runT = 0; seat.rec = []; // this run, recorded: it may become the ghost to race
   pop(S.perfect ? 'Perfect!' : p > .6 ? 'Good launch' : 'Off you go', S.perfect ? 'gold' : '');
-  playSfx('boing', .6 + .4 * p); setTimeout(() => playSfx('whoosh', .5 + .5 * p), 140); // the spring, then the car flying off
+  hapt('launch', p.toFixed(2)); playSfx('boing', .6 + .4 * p); setTimeout(() => playSfx('whoosh', .5 + .5 * p), 140); // the spring, then the car flying off
   setMode('run');
 }
 function finish() {
@@ -1051,7 +1054,7 @@ function buttonNow() {
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
 // (with others playing, a driving player's words go in their own lane, not over everyone's)
-function pop(text, kind) { if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
+function pop(text, kind) { hapt(haptOf(text)); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
 const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
@@ -1340,9 +1343,40 @@ function tellPhone(n) {
   // pad: which controls the phone shows. act: what its action button does now. fly: the glider's nose is steerable.
   const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: seat.sentButton, fly: seat.sentFly, auto: autoExtra(), manual: manualExtra(), player: seats.length > 1 || seat.m >= 0 ? { n: seat.n + 1, name: look.name, face: look.face, color: look.color, pattern: look.pattern } : null,
     // the family, for the phone's "Who's playing?" sheet: who this phone is (me), who's taken, and the choices to edit with
-    shop: shopFor(seat), v: LINK_V, me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
+    shop: shopFor(seat), menu: seat.n ? null : menuFor(), v: LINK_V, me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
   host.send(n, t);
 }
+// ---- The phone as a companion: a copy of what the TV shows, to tap (the first phone; the others have their own garage) ----
+// title, pause, settings, Load Game: the card's buttons, with the one the remote is on. Garage: the cards and Go.
+// End: the result, and the buttons to go on.
+const menuLabel = b => b.querySelector('.sHead') ? [...b.querySelectorAll('.sHead,.sRoad')].map(e => e.textContent).join(' · ') : b.textContent.replace(/\s+/g, ' ').trim();
+function menuFor() {
+  const m = S.mode;
+  if (m === 'garage') return { k: 'garage', coins: save.coins | 0, at: garage.at, cards: garage.cards(), road: ROAD.name };
+  if (m === 'end') { const w = stillDriving(); return { k: 'end', wait: w, title: $('endTitle').textContent, dist: $('endDist').textContent, coins: $('endCoins').textContent, best: $('endBest').textContent, extra: $('endExtra').hidden ? '' : $('endExtra').textContent }; }
+  if (!MENUS[m]) return null;
+  const open = Math.min(ROADS.length - 1, save.open | 0);
+  return { k: m, at: menuAt, items: menuItems().map(menuLabel), road: m === 'title' ? { name: ROAD.name, l: roadNow > 0, r: roadNow < open } : null };
+}
+function phoneMenu(t) {
+  const [what, arg] = t.split(' '), n = parseInt(arg, 10);
+  if (what === 'i' && MENUS[S.mode]) { const b = menuItems()[n]; if (b) { menuAt = n; focusMenu(); b.click(); } }
+  else if (what === 'road' && S.mode === 'title') pickRoad(n > 0 ? 1 : -1);
+  else if (what === 'card' && S.mode === 'garage') garage.pick(n);
+  else if (what === 'next' && S.mode === 'end') action();
+  else if (what === 'back') back();
+  tellPhones(seats[0]);
+}
+// Haptics: the phone that drives this car buzzes for what happens to it (game.js says what, the phone how hard).
+// Most come from the words that pop up; launches, landings and the grass are told directly.
+const HAPT = [[/Ouch|Crash|wrecked|Whack|Too hot|Hot hot/, 'crash'], [/Bonk|Bump/, 'bonk'], [/Turbo|Boost|boost|Boing|Parachute/, 'boost'],
+  [/Splash|Sand|Snow|Slippery|Oil|Bush|Tumbleweed|Umbrella|Steam|Poof|castle/, 'rough'], [/Finish/, 'finish'], [/Bonus|part|built|Plowed|Shield|is open/, 'gold'], [/Jump|Glide/, 'jump']];
+function hapt(kind, x) {
+  if (!host || !phones.size || !kind) return;
+  const now = performance.now(); if (now - (seat.haptAt || 0) < 70) return; seat.haptAt = now; // (two at once: one buzz)
+  for (const [n, s] of phones) if (s === seat) host.send(n, 'H ' + kind + (x != null ? ' ' + x : ''));
+}
+const haptOf = text => (HAPT.find(([r]) => r.test(text)) || [])[1];
 // The road's extra when it's built and works by itself (the phone says so on its idle button), else ''.
 function autoExtra() {
   const x = ROAD.extra; return hasExtra() && (save[x] | 0) > 0 ? RREcon.EXTRAS[x].name : '';
@@ -1376,7 +1410,8 @@ function heardFrom(t) {
       if (t.startsWith('A ')) { const x = parseFloat(t.slice(2)); if (Number.isFinite(x)) { input.phone = clamp(x, -1, 1); input.phoneAt = performance.now(); } return; }
       if (t.startsWith('Y ')) { const y = parseFloat(t.slice(2)); if (Number.isFinite(y)) { input.lift = clamp(y, -1, 1); input.liftAt = performance.now(); } return; }
       if (t.startsWith('F ')) { if (pickMember(seat, +t.slice(2))) { tellPhones(); if (seats.length > 1) pop(lookOf(seat).name + (seat.n ? '' : ' is playing'), ''); } else tellPhones(seat); return; }
-      if (t.startsWith('G ')) { if (phoneBuy(seat, t.slice(2))) { pop('Bought!', 'gold'); tellPhones(seat); } else tellPhones(seat); return; }
+      if (t.startsWith('G ')) { if (phoneBuy(seat, t.slice(2))) { pop('Bought!', 'gold'); hapt('buy'); tellPhones(seat); } else tellPhones(seat); return; }
+      if (t.startsWith('M ')) { if (!seat.n) phoneMenu(t.slice(2)); return; } // the first phone works the TV's screens from its own copy of them
       if (t.startsWith('N ')) { const m = /^N (\d) (name|face|color|pattern) (.+)$/s.exec(t); if (m && editMember(seat, +m[1], m[2], m[3])) tellPhones(); else tellPhones(seat); return; }
       if (t === 'S pad button' || t === 'S pad swipe') { if (!seat.n) setPad(t.slice(6)); return; } // the phone's own style switch
       const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
@@ -1424,7 +1459,7 @@ function laneTag(i, s, x, y, w, h) {
   const key = [x, y, w, h, W, H].join();
   if (el.dataset.at !== key) { el.dataset.at = key; Object.assign(el.style, { left: x / W * 100 + '%', width: w / W * 100 + '%', top: (H - y - h) / H * 100 + '%', height: h / H * 100 + '%' }); }
   const who = s.n + ':' + famVer; if (el.dataset.n !== who) { el.dataset.n = who; el.style.setProperty('--me', L.color); const i = el.querySelector('.tag i'); i.className = 'pat-' + L.pattern; i.textContent = L.face; el.querySelector('.tag span').textContent = L.name; }
-  const d = fmt(distOf(Math.max(0, st.d))) + ' ' + distUnit(), b = el.querySelector('.tag b'); if (b.textContent !== d) b.textContent = d;
+  const d = fmt(distOf(tenths(st.d))) + ' ' + distUnit(), b = el.querySelector('.tag b'); if (b.textContent !== d) b.textContent = d;
   const toast = performance.now() - s.toastAt < 1500 ? s.toast : '';
   const say = toast || st.mode === 'end' ? toast : { ready: (s.n ? 'Hold' : HOLD) + ' to pull back', pull: 'Let go to launch!', wait: 'Next round soon' }[st.mode] || '';
   const p = el.querySelector('.say'); if (p.textContent !== say) p.textContent = say; p.hidden = !say;
@@ -1685,7 +1720,7 @@ function frame(now) {
   const d = mix(PREV.d, S.d);
 
   // the numbers, changed only when they change
-  const dist = distOf(d), kmh = speedOf(S.v), R = ROAD, total = R.flags[R.flags.length - 1];
+  const dist = distOf(tenths(d)), kmh = speedOf(S.v), R = ROAD, total = R.flags[R.flags.length - 1];
   if (dist !== shown.dist) { hud.dist.textContent = fmt(dist); shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { if (shown.speed < 0) $('speedUnit').textContent = settings.units === 'mph' ? 'mph' : 'km/h'; hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * payOf(roadNow) * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
@@ -1732,9 +1767,10 @@ const garage = RRGarage({
   onBuy: r => { // a new part on the car; finishing it can open the next road
     if (r.kind === 'car') setCar();
     const o = checkUnlock(); if (o) { pendingRoad = o; pop(ROADS[o].name + ' is open!', 'gold'); }
-    store(); showBest(); shown.coins = -1;
+    store(); showBest(); shown.coins = -1; asSeat(seats[0], () => hapt('buy'));
   },
   onGo: () => { goNewRoad(); setMode('ready'); },
+  onFocus: () => tellPhones(seats[0]), // the first phone's copy of the garage follows the remote
   onBack: () => { reset(); setMode('title'); },
   extra: extraOf, roadName: r => ROADS[r]?.name || 'the next road',
 });

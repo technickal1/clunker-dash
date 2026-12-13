@@ -290,6 +290,16 @@ body.split #end{z-index:3}
 .lane .fin{position:absolute;left:50%;bottom:calc(36*var(--u));transform:translateX(-50%);display:grid;justify-items:center;gap:calc(2*var(--u));padding:calc(10*var(--u)) calc(22*var(--u));border-radius:calc(22*var(--u));background:#1d2b4ae6;border:calc(4*var(--u)) solid var(--me);white-space:nowrap;max-width:94%}
 .lane .fin b{font-size:calc(40*var(--u));font-weight:800}.lane .fin span{font-size:calc(30*var(--u));color:#ffe39a;display:flex;align-items:center;gap:calc(6*var(--u))}.lane .fin em{font-style:normal;font-size:calc(30*var(--u));color:#ffc83d;font-weight:800}
 body.waitCars #end{visibility:hidden}
+/* With others playing, once every car has stopped: a slim strip along the bottom with everyone's distance (longest
+   first), so the circling cameras and each lane's own finish card stay in view (Nick, 2026-12-13) */
+body.split #end{top:auto;bottom:calc(8*var(--u));transform:translateX(-50%);min-width:0;max-width:98%;padding:calc(8*var(--u)) calc(20*var(--u));display:flex;align-items:center;gap:calc(16*var(--u));flex-wrap:nowrap;white-space:nowrap}
+body.split #endTitle{font-size:calc(28*var(--u))}
+body.split #end .row{font-size:calc(26*var(--u))}
+body.split #endParty{display:flex;margin:0;gap:calc(18*var(--u))}
+body.split #endParty li{font-size:calc(24*var(--u));gap:calc(6*var(--u))}
+body.split #endParty li i{width:calc(30*var(--u));height:calc(30*var(--u));font-size:calc(18*var(--u))}
+body.split #end .hint{font-size:calc(22*var(--u));margin:0}
+body.split .lane .fin{bottom:calc(84*var(--u))}
 .lane .pow{position:absolute;right:calc(18*var(--u));bottom:calc(110*var(--u));width:calc(22*var(--u));height:30%;border-radius:calc(11*var(--u));background:#ffffff44;border:calc(3*var(--u)) solid #fff;overflow:hidden}
 .lane .pow i{position:absolute;inset:0;background:var(--me);transform-origin:bottom}
 .lane .gh{position:absolute;inset:0;pointer-events:none;will-change:transform}
