@@ -86,8 +86,11 @@ for (const layout of ['lanes', 'quads']) {
   await R(() => rrDebug.phones.open(16));
   check((await modes()).at(-1) === 'wait', 'a phone that joins mid-run waits for the next round');
   // the round ends only when every car has stopped
-  for (let i = 0; i < 90; i++) { const m = await modes(); if (m[0] === 'end' && m.slice(1).some(x => x !== 'end' && x !== 'wait')) { await R(() => rrDebug.action()); check((await modes())[0] === 'end', "OK on the end card waits while other cars still drive");
-      const mid = await R(() => ({ wait: document.body.classList.contains('waitCars'), card: getComputedStyle(document.getElementById('end')).visibility, fin: !document.querySelector('.lane .fin').hidden }));
+  // (read in one go, between two frames: a car that stops in between would end the round and change the screen)
+  const midRound = () => R(() => { const m = rrDebug.seats.map(s => s.S.mode); if (!(m[0] === 'end' && m.slice(1).some(x => x !== 'end' && x !== 'wait'))) return { m };
+    rrDebug.action(); return { m, after: rrDebug.seats[0].S.mode, wait: document.body.classList.contains('waitCars'), card: getComputedStyle(document.getElementById('end')).visibility, fin: !document.querySelector('.lane .fin').hidden }; });
+  for (let i = 0; i < 90; i++) { const r = await midRound(), m = r.m; if ('after' in r) { check(r.after === 'end', "OK on the end card waits while other cars still drive");
+      const mid = { wait: r.wait, card: r.card, fin: r.fin };
       check(mid.wait && mid.card === 'hidden' && mid.fin, `while others still drive, the big card stays out of the way and the lane shows its own finish (${JSON.stringify(mid)})`);
       await pg.screenshot({ path: path.join(ROOT, `tools/out/party-${layout}-waiting.png`) });
       break; } if (!m.some(x => ['run', 'stop', 'pull'].includes(x))) break; await wait(500); }
