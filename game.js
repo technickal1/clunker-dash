@@ -11,11 +11,16 @@ const TV = !!window.rrTV;
 const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.hostname) ? new URL('.', location.href).href : 'https://technickal1.github.io/clunker-dash/';
 
 // ---------- Save ----------
-const SAVE_KEY = 'rr-save';
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
+// Three games (save slots), picked on the title's Games card; rr-slot says which one is being played. Game 1 keeps
+// the old key, so a save from before the slots is simply Game 1. Switching games reloads the page.
+const SLOT_KEYS = ['rr-save', 'rr-save-2', 'rr-save-3'];
+const SLOT = Math.min(2, Math.max(0, parseInt(ls('rr-slot'), 10) || 0));
+const SAVE_KEY = SLOT_KEYS[SLOT];
 const RAW = ls(SAVE_KEY); // the save as stored, before any move below changes it
 const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {}, road: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
-const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
+let saveOff = false; // set while this game is being erased, so nothing writes it back
+const store = () => { if (saveOff) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
 // Every road keeps its own best (m), best time (s, 0 = not finished yet) and whether it's done. save.best is the
 // loaded road's best, kept in step for the code that only knows one road.
 // A save from before the roads: its one best becomes Meadow Hills', and Car levels bought past a finished Clunker
@@ -660,6 +665,8 @@ function setMode(m) {
   $('end').hidden = m !== 'end';
   $('pause').hidden = m !== 'pause';
   $('settings').hidden = m !== 'settings';
+  $('slots').hidden = m !== 'slots';
+  if (m === 'slots') showSlots();
   $('garage').hidden = m !== 'garage';
   if (m === 'garage') garage.open();
   $('power').hidden = m !== 'pull';
@@ -688,11 +695,11 @@ function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textConte
 let popTimer = 0;
 function pop(text, kind) { const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
-const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu' };
+const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
 function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i === menuAt)); }
 let settingsFrom = 'title';
-function choose(what, step = 1) {
+function choose(what, step = 1, btn = null) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
   else if (what === 'play') { if (save.moved && !save.movedSeen || save.perRoadSeen === false) { save.movedSeen = true; save.perRoadSeen = true; store(); showBest(); } }
   if (what === 'play') setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready');
@@ -700,6 +707,16 @@ function choose(what, step = 1) {
   else if (what === 'title') { reset(); setMode('title'); }
   else if (what === 'quit') window.rrApp?.quit?.();
   else if (what === 'settings') { settingsFrom = S.mode; setMode('settings'); }
+  else if (what === 'slots') { slotsAt = 'pick'; setMode('slots'); }
+  else if (what === 'slot') { const i = +btn.dataset.i; if (i === SLOT) setMode('title'); else { store(); ls('rr-slot', String(i)); location.reload(); } }
+  else if (what === 'eraseMode') { slotsAt = 'erase'; showSlots(); }
+  else if (what === 'erase') { eraseI = +btn.dataset.i; slotsAt = 'confirm'; showSlots(); }
+  else if (what === 'eraseNo') { slotsAt = 'pick'; showSlots(); }
+  else if (what === 'eraseYes') {
+    try { localStorage.removeItem(SLOT_KEYS[eraseI]); } catch {}
+    if (eraseI === SLOT) { saveOff = true; location.reload(); } else { slotsAt = 'pick'; showSlots(); pop('Game ' + (eraseI + 1) + ' erased', ''); }
+  }
+  else if (what === 'slotsBack') { if (slotsAt === 'pick') setMode('title'); else { slotsAt = 'pick'; showSlots(); } }
   else if (what === 'done') setMode(settingsFrom === 'pause' ? 'pause' : 'title');
   else if (what === 'units') { settings.units = settings.units === 'mph' ? 'km/h' : 'mph'; keepSettings(); showSettings(); shown.speed = shown.dist = -1; showBest(); }
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
@@ -710,7 +727,25 @@ function choose(what, step = 1) {
 }
 function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
 function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
-for (const id of ['pause', 'settings', 'titleMenu']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do); } });
+for (const id of ['pause', 'settings', 'titleMenu', 'slots']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do, 1, b); } });
+// The Games card: pick one of the three games (an empty one starts a new game), or erase one (asks first).
+let slotsAt = 'pick', eraseI = 0;
+function slotInfo(i) {
+  let s = null; try { s = JSON.parse(ls(SLOT_KEYS[i])); } catch {}
+  if (!s || !(s.runs > 0 || s.coins > 0)) return null;
+  const r = Math.min(ROADS.length - 1, Math.max(0, Math.min(s.road | 0, s.open | 0)));
+  return ROADS[r].name + ' · ' + fmt(s.coins | 0) + ' coins · ' + fmt(s.runs | 0) + (s.runs === 1 ? ' run' : ' runs');
+}
+function showSlots() {
+  const info = SLOT_KEYS.map((_, i) => i === SLOT ? slotInfo(i) || 'Just started' : slotInfo(i));
+  const game = (i, act) => `<button data-do="${act}" data-i="${i}">Game ${i + 1}${i === SLOT ? ' <em>playing</em>' : ''}<small>${info[i] || 'New game'}</small></button>`;
+  let head = 'Games', note = '', html = '';
+  if (slotsAt === 'pick') { html = [0, 1, 2].map(i => game(i, 'slot')).join('') + (info.some(Boolean) ? '<button data-do="eraseMode">Erase a game</button>' : '') + '<button data-do="slotsBack">Back</button>'; note = 'Pick an empty one to start a new game.'; }
+  else if (slotsAt === 'erase') { head = 'Erase which game?'; html = [0, 1, 2].filter(i => info[i]).map(i => game(i, 'erase')).join('') + '<button data-do="slotsBack">Back</button>'; }
+  else { head = 'Erase Game ' + (eraseI + 1) + '?'; note = 'Its roads, cars and coins are gone for good.'; html = '<button data-do="eraseNo">No, keep it</button><button data-do="eraseYes" class="warn">Yes, erase it</button>'; }
+  $('slotsHead').textContent = head; $('slotNote').textContent = note; $('slotList').innerHTML = html;
+  menuAt = 0; focusMenu();
+}
 $('quitBtn').hidden = !window.rrApp?.quit;
 $('titleRoad').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); pickRoad(b.classList.contains('r') ? 1 : -1); } });
 
@@ -726,7 +761,7 @@ function action() {
   if (S.mode === 'end' && since < 900 || (S.mode === 'ready' || S.mode === 'pull') && since < 300) return;
   switch (S.mode) {
     case 'title': menuItems()[menuAt]?.click(); break;
-    case 'settings': menuItems()[menuAt]?.click(); break;
+    case 'settings': case 'slots': menuItems()[menuAt]?.click(); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
     case 'pull': break; // letting go launches, in press()
     case 'end': reset(); goNewRoad(); setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
@@ -737,6 +772,7 @@ function action() {
 function back() {
   if (S.mode === 'pause') choose('resume');
   else if (S.mode === 'settings') choose('done');
+  else if (S.mode === 'slots') choose('slotsBack');
   else if (S.mode === 'title') {}
   else if (S.mode === 'garage') garage.key('Back');
   else if (S.mode === 'ready' || S.mode === 'end') { reset(); setMode('title'); }
