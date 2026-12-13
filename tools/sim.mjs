@@ -1,0 +1,256 @@
+#!/usr/bin/env node
+// Rust to Rocket balance sim: bots play the real game.js headless, buy upgrades between runs, and we count.
+//
+//   node tools/sim.mjs                 full report (a few seconds)
+//   node tools/sim.mjs --quick         fewer runs, for CI
+//   node tools/sim.mjs --json out.json also write every number
+//   options: --careers N  --runs N  --profiles pro,average,kid,idle  --shop cheapest|even|car  --seed N
+//
+// It exits non-zero if the game throws, a run never ends, or a number goes NaN, so it doubles as a test.
+import fs from 'node:fs';
+import { loadGame } from './headless.mjs';
+
+const args = process.argv.slice(2);
+const opt = (name, def) => { const i = args.indexOf('--' + name); return i < 0 ? def : args[i + 1]; };
+const QUICK = args.includes('--quick');
+const CAREERS = +opt('careers', QUICK ? 2 : 6);
+const RUNS = +opt('runs', QUICK ? 25 : 80);
+const PROFILES = opt('profiles', 'pro,average,kid').split(',');
+const SHOP = opt('shop', 'even');
+const SEED = +opt('seed', 1);
+const JSON_OUT = opt('json', null);
+const FRAME = 1 / 60, OVERHEAD_S = 8; // seconds a real run costs beyond driving: pull back, end card, shopping
+const KINDS = ['launcher', 'car', 'income'];
+
+// ---------- Bots ----------
+// lag: seconds before the bot reacts to what it sees. notice: chance it reacts to a thing on the road at all.
+// launch: how it picks the moment to let go. wobble: chance a frame of random steering (small children).
+const BOTS = {
+  pro: { lag: .15, notice: 1, launch: 'gold', wobble: 0 },
+  average: { lag: .35, notice: .75, launch: 'good', wobble: 0 },
+  kid: { lag: .6, notice: .35, launch: 'random', wobble: .04 },
+  idle: { lag: 0, notice: 0, launch: 'random', wobble: 0 }, // never steers: shows what steering is worth
+};
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+
+const g = loadGame();
+const { dbg } = g, S = dbg.S, save = dbg.save, things = dbg.things;
+const ECON = g.win.RREcon || null;
+const priceOf = (kind, lvl) => dbg.price ? dbg.price(kind, lvl) : ECON?.price ? ECON.price(kind, lvl) : placeholderPrice(kind, lvl);
+// Until the game has real prices: the plan's "about x1.2 a level", from a guessed first price.
+const PLACEHOLDER = { launcher: 60, car: 80, income: 70 };
+function placeholderPrice(kind, lvl) { return lvl >= 25 ? Infinity : Math.round(PLACEHOLDER[kind] * Math.pow(1.2, lvl)); }
+const PRICES_REAL = !!(dbg.price || ECON?.price);
+const CAR_EVERY = ECON?.CAR_EVERY || 5;
+const tierOf = lvl => ECON?.tier ? ECON.tier(lvl) : Math.floor(lvl / CAR_EVERY);
+function buy(kind) {
+  if (dbg.buy) return dbg.buy(kind) !== false;
+  const p = priceOf(kind, save[kind]);
+  if (!(p <= save.coins)) return false;
+  save.coins -= p; save[kind]++; return true;
+}
+const EDGE = 4.85; // matches game.js: RW - 1.15
+
+const press = (k) => { g.key(k, true); g.key(k, false); };
+const waitFrames = (n) => { for (let i = 0; i < n; i++) g.frame(); };
+const problems = [];
+
+/** One run with this bot, from the ready screen to the end card. Returns what happened. */
+function playRun(bot, rand) {
+  // from the end card, OK (after the game's 0.9 s guard) resets the car and goes back to the launcher, as a player would
+  if (S.mode === 'end') { waitFrames(60); press('Enter'); }
+  if (S.mode !== 'ready') dbg.setMode('ready');
+  if (S.d > 0 || S.flag || S.coins) throw new Error('a new run did not start from the launcher (d ' + S.d + ', flag ' + S.flag + ')');
+  waitFrames(20); // the game ignores OK for 300 ms after a screen appears
+  press('Enter');
+  if (S.mode !== 'pull') throw new Error('OK on the ready screen did not start the pull (mode ' + S.mode + ')');
+  // when to let go
+  const target = bot.launch === 'gold' ? .9 + rand() * .08 : bot.launch === 'good' ? .55 + rand() * .45 : null;
+  const waitT = bot.launch === 'random' ? .35 + rand() * 3 : 0;
+  let t = 0, prevPower = 0;
+  while (S.mode === 'pull') {
+    g.frame(); t += FRAME;
+    if (t < .32) { prevPower = S.power; continue; }
+    if (target !== null ? S.power >= target || (S.power < prevPower && S.power >= target - .06) : t >= waitT) { press('Enter'); break; }
+    prevPower = S.power;
+  }
+  const power = S.power;
+  // drive
+  const decisions = [], lagN = Math.round(bot.lag / FRAME);
+  let held = 0, frames = 0, scrapeFrames = 0, noticed = new Map();
+  const setSteer = (s) => {
+    if (s === held) return;
+    if (held === 1) g.key('ArrowRight', false); if (held === -1) g.key('ArrowLeft', false);
+    if (s === 1) g.key('ArrowRight', true); if (s === -1) g.key('ArrowLeft', true);
+    held = s;
+  };
+  while (S.mode !== 'end') {
+    decisions.push(decide(bot, rand, noticed));
+    setSteer(decisions.length > lagN ? decisions.shift() : 0);
+    g.frame(); frames++;
+    if (S.scrape > .2) scrapeFrames++;
+    if (!Number.isFinite(S.d) || !Number.isFinite(S.v) || !Number.isFinite(S.u)) throw new Error('NaN in the car state: ' + JSON.stringify({ d: S.d, v: S.v, u: S.u }));
+    if (frames > 60 * 240) throw new Error('a run went on for 4 minutes without ending (d ' + Math.round(S.d) + ', v ' + S.v.toFixed(2) + ', mode ' + S.mode + ')');
+  }
+  setSteer(0);
+  const hits = { boost: 0, cone: 0, puddle: 0 }, seen = { boost: 0, cone: 0, puddle: 0 };
+  for (const th of things) { if (th.d <= S.d + 3) seen[th.kind]++; if (th.hit) hits[th.kind]++; }
+  return { dist: Math.round(S.d), power: +power.toFixed(3), perfect: S.perfect, flags: S.flag, finished: S.finished, runT: +S.runT.toFixed(1), top: +S.topSpeed.toFixed(1), hits, seen, scrapeS: +(scrapeFrames * FRAME).toFixed(1) };
+}
+
+/** Which way the bot wants to steer this frame: aim for boost strips, go round cones and puddles, stay off the edges. */
+function decide(bot, rand, noticed) {
+  if (bot.notice === 0) return 0;
+  if (bot.wobble && rand() < bot.wobble) return rand() < .5 ? -1 : 1;
+  const ahead = Math.max(14, S.v * 1.7);
+  let target = clamp(S.u, -3, 3), aim = null;
+  for (let i = 0; i < things.length; i++) {
+    const th = things[i];
+    if (th.hit || th.d < S.d + 1) continue;
+    if (th.d > S.d + ahead) break;
+    let n = noticed.get(th); if (n === undefined) { n = rand() < bot.notice; noticed.set(th, n); }
+    if (!n) continue;
+    aim = th; break;
+  }
+  if (aim) {
+    if (aim.kind === 'boost') target = aim.u;
+    else {
+      // everything bad within a couple of meters of it, as one blocked span
+      let lo = Infinity, hi = -Infinity;
+      for (const th of things) if (!th.hit && th.kind !== 'boost' && Math.abs(th.d - aim.d) < 2) { lo = Math.min(lo, th.u - th.hw); hi = Math.max(hi, th.u + th.hw); }
+      const pad = 1.25, left = lo - pad, right = hi + pad;
+      if (S.u > left && S.u < right) {
+        const canL = left > -EDGE + .2, canR = right < EDGE - .2;
+        target = canL && (!canR || S.u - left < right - S.u) ? left - .3 : right + .3;
+      } else target = S.u;
+    }
+  }
+  target = clamp(target, -EDGE + .4, EDGE - .4);
+  const err = target - (S.u + (S.vu + S.drift) * .25);
+  return err > .35 ? 1 : err < -.35 ? -1 : 0;
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+/** Spend coins between runs. even: lowest level first. cheapest: cheapest first. car: Car whenever possible. */
+function shop() {
+  const bought = [];
+  for (let guard = 0; guard < 100; guard++) {
+    const options = KINDS.map(k => ({ k, p: priceOf(k, save[k]), l: save[k] })).filter(o => o.p <= save.coins);
+    if (!options.length) break;
+    options.sort(SHOP === 'cheapest' ? (a, b) => a.p - b.p : SHOP === 'car' ? (a, b) => (b.k === 'car') - (a.k === 'car') || a.p - b.p : (a, b) => a.l - b.l || a.p - b.p);
+    if (!buy(options[0].k)) break;
+    bought.push(options[0].k);
+  }
+  return bought;
+}
+function resetSave() { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0 }); }
+
+// ---------- 1. Careers: start from nothing, play and shop ----------
+function career(profile, seed) {
+  const bot = BOTS[profile], rand = rng(seed * 7919 + profile.length);
+  resetSave();
+  const runs = [], tierAt = {}; let playT = 0, dry = 0, maxDry = 0;
+  for (let r = 1; r <= RUNS; r++) {
+    const before = save.coins;
+    const res = playRun(bot, rand);
+    res.earned = save.coins - before;
+    playT += res.runT + OVERHEAD_S;
+    const bought = shop();
+    res.bought = bought; res.levels = { launcher: save.launcher, car: save.car, income: save.income }; res.minutes = +(playT / 60).toFixed(1);
+    if (bought.length) dry = 0; else maxDry = Math.max(maxDry, ++dry);
+    const tier = tierOf(save.car);
+    if (!(tier in tierAt)) tierAt[tier] = { run: r, minutes: res.minutes };
+    runs.push(res);
+    if (KINDS.every(k => !Number.isFinite(priceOf(k, save[k])))) break;
+  }
+  return { profile, seed, runs, tierAt, maxDry };
+}
+
+// ---------- 2. Level sweeps: one upgrade at a time, then all together ----------
+function sweep(profile, levelsFor, n = 4) {
+  const bot = BOTS[profile], rand = rng(99 + profile.length);
+  const out = [];
+  for (const lv of levelsFor) {
+    let dist = 0, coins = 0, fin = 0;
+    for (let i = 0; i < n; i++) {
+      resetSave(); Object.assign(save, lv);
+      const r = playRun(bot, rand); dist += r.dist; coins += save.coins; fin += r.finished ? 1 : 0;
+    }
+    out.push({ ...lv, dist: Math.round(dist / n), coins: Math.round(coins / n), finished: fin / n });
+  }
+  return out;
+}
+
+// ---------- Report ----------
+const t0 = Date.now();
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
+const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+const report = { pricesReal: PRICES_REAL, shop: SHOP, careers: {}, sweeps: {} };
+const lines = [];
+const P = (s = '') => lines.push(s);
+P(`# Rust to Rocket balance sim`);
+P(`${CAREERS} careers of up to ${RUNS} runs per bot, shop policy "${SHOP}", prices ${PRICES_REAL ? 'from the game' : 'PLACEHOLDER (x1.2 a level from ' + JSON.stringify(PLACEHOLDER) + '): the game has no prices yet'}.`);
+P(`Play time counts driving plus ${OVERHEAD_S} s a run for the launch, end card and shopping.`);
+P();
+try {
+  for (const profile of PROFILES) {
+    const cs = []; for (let c = 0; c < CAREERS; c++) cs.push(career(profile, SEED + c));
+    report.careers[profile] = cs;
+    const runsAll = cs.flatMap(c => c.runs);
+    P(`## ${profile} bot`);
+    const tiers = [...new Set(cs.flatMap(c => Object.keys(c.tierAt).map(Number)))].sort((a, b) => a - b).filter(t => t > 0);
+    if (tiers.length) {
+      P(`| Car rebuild | Car level | Runs (median) | Minutes (median) | Careers that got there |`);
+      P(`| --- | --- | --- | --- | --- |`);
+      for (const t of tiers) { const got = cs.filter(c => c.tierAt[t]); P(`| Tier ${t + 1} | ${t * CAR_EVERY} | ${median(got.map(c => c.tierAt[t].run))} | ${median(got.map(c => c.tierAt[t].minutes))} | ${got.length}/${cs.length} |`); }
+    } else P(`No career reached the first car rebuild (Car level ${CAR_EVERY}) in ${RUNS} runs.`);
+    const withBuy = runsAll.filter(r => r.bought.length).length;
+    P();
+    P(`- Runs followed by at least one purchase: ${Math.round(withBuy / runsAll.length * 100)}%. Longest dry spell: ${Math.max(...cs.map(c => c.maxDry))} runs in a row with nothing to buy.`);
+    P(`- Perfect launches: ${Math.round(mean(runsAll.map(r => r.perfect ? 1 : 0)) * 100)}%. Roads finished: ${runsAll.filter(r => r.finished).length} of ${runsAll.length} runs.`);
+    const hit = k => { const h = runsAll.reduce((s, r) => s + r.hits[k], 0), n = runsAll.reduce((s, r) => s + r.seen[k], 0); return n ? Math.round(h / n * 100) + '%' : '-'; };
+    P(`- Things driven over, of those reached: boosts ${hit('boost')}, cones ${hit('cone')}, puddles ${hit('puddle')}. Time scraping the edge: ${mean(runsAll.map(r => r.scrapeS)).toFixed(1)} s a run.`);
+    P();
+    P(`| Run | Distance m | Coins earned | Run length s | Launcher / Car / Coins after shopping |`);
+    P(`| --- | --- | --- | --- | --- |`);
+    for (const r of [1, 2, 3, 5, 8, 12, 20, 30, 45, 60, 80, 100].filter(r => r <= RUNS)) {
+      const rs = cs.map(c => c.runs[r - 1]).filter(Boolean); if (!rs.length) continue;
+      const lv = rs[0].levels;
+      P(`| ${r} | ${median(rs.map(x => x.dist))} | ${median(rs.map(x => x.earned))} | ${median(rs.map(x => x.runT))} | ${KINDS.map(k => median(rs.map(x => x.levels[k]))).join(' / ')} |`);
+    }
+    P();
+  }
+  // What each upgrade is worth on its own, for the pro and kid bots
+  P(`## Distance by upgrade level (one upgrade raised, the others at 0)`);
+  const levels = [0, 1, 2, 3, 5, 8, 12, 16, 20];
+  for (const profile of ['pro', 'kid'].filter(p => PROFILES.includes(p) || p === 'pro')) {
+    const rows = {};
+    for (const k of KINDS) rows[k] = sweep(profile, levels.map(l => ({ [k]: l })), QUICK ? 2 : 4);
+    const all = sweep(profile, levels.map(l => ({ launcher: l, car: l, income: l })), QUICK ? 2 : 4);
+    report.sweeps[profile] = { ...rows, all };
+    P(`**${profile} bot**, meters (coins a run):`);
+    P();
+    P(`| Level | ${levels.join(' | ')} |`);
+    P(`| --- | ${levels.map(() => '---').join(' | ')} |`);
+    for (const k of KINDS) P(`| ${k} only | ${rows[k].map(x => `${x.dist} (${x.coins})`).join(' | ')} |`);
+    P(`| all three | ${all.map(x => `${x.dist} (${x.coins})`).join(' | ')} |`);
+    P();
+  }
+  // Steering: does it pay?
+  const steer = {};
+  for (const profile of ['pro', 'idle']) steer[profile] = sweep(profile, [{}, { launcher: 5, car: 5, income: 0 }, { launcher: 10, car: 10 }], QUICK ? 3 : 8);
+  report.steering = steer;
+  P(`## What steering is worth (pro bot vs a bot that never steers, same launch luck aside)`);
+  P(`| Levels L/C | Pro m | Never steers m |`);
+  P(`| --- | --- | --- |`);
+  ['0/0', '5/5', '10/10'].forEach((l, i) => P(`| ${l} | ${steer.pro[i].dist} | ${steer.idle[i].dist} |`));
+  P();
+} catch (e) {
+  problems.push(e.stack || String(e));
+}
+problems.push(...g.errors);
+P(`Simulated ${report && Object.values(report.careers).flat().reduce((s, c) => s + c.runs.length, 0)} career runs in ${((Date.now() - t0) / 1000).toFixed(1)} s.`);
+if (problems.length) { P(); P(`## PROBLEMS`); for (const p of problems) P('- ' + p.split('\n').slice(0, 4).join(' / ')); }
+console.log(lines.join('\n'));
+if (JSON_OUT) fs.writeFileSync(JSON_OUT, JSON.stringify({ ...report, problems, markdown: lines.join('\n') }, null, 1));
+process.exit(problems.length ? 1 : 0);
