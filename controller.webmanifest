@@ -1,6 +1,6 @@
 {
   "name": "Clunker Dash controller",
-  "short_name": "R2R Pad",
+  "short_name": "Clunker Dash",
   "description": "Steer Clunker Dash on the TV from this phone.",
   "id": "/clunker-dash/controller",
   "start_url": "controller.html",
