@@ -889,6 +889,7 @@ function letGo() {
   S.pushT = 0; S.v = 0; S.ringA = .18 + .3 * p; // the plate shoves it up to that speed over PUSH_T (step)
   S.mode = 'run'; S.runT = 0;
   pop(S.perfect ? 'Perfect!' : p > .6 ? 'Good launch' : 'Off you go', S.perfect ? 'gold' : '');
+  playSfx('boing', .6 + .4 * p); setTimeout(() => playSfx('whoosh', .5 + .5 * p), 140); // the spring, then the car flying off
   setMode('run');
 }
 function finish() {
@@ -1147,7 +1148,7 @@ function back() {
 }
 function press(key, down) {
   if (!$('update').hidden && $('update').classList.contains('done')) { if (down) $('update').hidden = true; return; } // any key closes "Updated!"
-  if (down) startMusic(); // the first press anywhere lets the browser play sound
+  if (down) { startMusic(); sfxWake(); } // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down && !seat.n) back(); return; }
   // The title's menu is a grid: Play across the top, Settings and Load Game side by side under it. On Play, Left and Right pick
@@ -1232,7 +1233,50 @@ function startMusic() {
 }
 function stopMusic() { music.el?.pause(); if (music.src) { try { music.src.stop(); } catch {} music.src = null; } }
 document.addEventListener('visibilitychange', () => { if (music.el) { if (document.hidden) music.el.pause(); else if (settings.music) startMusic(); } if (!music.ctx) return; if (document.hidden) music.ctx.suspend(); else if (settings.music) music.ctx.resume(); });
-addEventListener('pointerdown', () => startMusic(), { capture: true });
+
+// ---------- Sound effects (Nick's picks, 2026-12-13): a boing as the spring lets go, a whoosh as the car flies off, and
+// tires rolling while the car is on the road, louder and higher the faster it goes, kept under the music.
+// sfx/ holds them trimmed and small (credits in sfx/CREDITS.txt). As with the music, the TV plays them through <audio>
+// elements (Android's media player); elsewhere through Web Audio, where the tires' loop is gapless and their volume works
+// on iPads too.
+const sfx = { ctx: null, gain: null, bufs: {}, els: {}, tires: null, tiresGain: null, at: 0, want: 0, rate: 1 };
+function sfxWake() {
+  if (TV) { for (const k of ['boing', 'whoosh']) if (!sfx.els[k]) { const e = new Audio('sfx/' + k + '.mp3'); e.preload = 'auto'; e.volume = k === 'boing' ? .8 : .55; sfx.els[k] = e; }
+    if (!sfx.tires) { const e = new Audio('sfx/tires.wav'); e.loop = true; e.preload = 'auto'; e.volume = 0; e.preservesPitch = false; sfx.tires = e; }
+    return; }
+  if (!sfx.ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    try { sfx.ctx = new AC({ latencyHint: 'playback' }); } catch { sfx.ctx = new AC(); }
+    sfx.gain = sfx.ctx.createGain(); sfx.gain.gain.value = .8; sfx.gain.connect(sfx.ctx.destination);
+    for (const [k, f] of [['boing', 'boing.mp3'], ['whoosh', 'whoosh.mp3'], ['tires', 'tires.wav']])
+      fetch('sfx/' + f).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => sfx.ctx.decodeAudioData(b, ok, no))).then(b => { sfx.bufs[k] = b; }).catch(() => {});
+  }
+  if (sfx.ctx.state === 'suspended' && !document.hidden) sfx.ctx.resume();
+}
+function playSfx(k, vol = 1) {
+  if (document.hidden) return;
+  if (TV) { const e = sfx.els[k]; if (e) { try { e.currentTime = 0; } catch {} e.play().catch(() => {}); } return; }
+  const b = sfx.bufs[k]; if (!b || !sfx.ctx) return;
+  const src = sfx.ctx.createBufferSource(), g = sfx.ctx.createGain(); g.gain.value = vol * (k === 'whoosh' ? .7 : 1);
+  src.buffer = b; src.connect(g); g.connect(sfx.gain); src.start();
+}
+// Called every frame: the tires' loop follows the first player's car (silent in the air, off the road's run, or paused).
+function tireSound(st) {
+  const rolling = (st.mode === 'run' || st.mode === 'stop') && !st.air && st.v > .8 && !document.hidden;
+  const want = rolling ? Math.min(1, st.v / 35) * .42 : 0, rate = .75 + .55 * Math.min(1, st.v / 70);
+  if (TV) {
+    const e = sfx.tires; if (!e) return;
+    if (want > 0 && e.paused) e.play().catch(() => {});
+    if (++sfx.at % 6 && want > 0) return; // the media player is told about 10 times a second, not 60
+    e.volume = Math.max(0, Math.min(1, want)); if (want > 0) e.playbackRate = rate; else if (!e.paused) e.pause();
+    return;
+  }
+  if (!sfx.ctx || !sfx.bufs.tires) return;
+  if (!sfx.tires) { const src = sfx.ctx.createBufferSource(); src.buffer = sfx.bufs.tires; src.loop = true; sfx.tiresGain = sfx.ctx.createGain(); sfx.tiresGain.gain.value = 0; src.connect(sfx.tiresGain); sfx.tiresGain.connect(sfx.gain); src.start(); sfx.tires = src; }
+  const t = sfx.ctx.currentTime; sfx.tiresGain.gain.setTargetAtTime(want, t, .08); sfx.tires.playbackRate.setTargetAtTime(rate, t, .1);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { sfx.tires?.pause?.(); sfx.ctx?.suspend(); } else sfx.ctx?.resume(); });
+addEventListener('pointerdown', () => { startMusic(); sfxWake(); }, { capture: true });
 
 // ---------- Phones as controllers (link.js) ----------
 // A phone opens controller.html, types the four digits shown here (or scans the code), and from then on finds this
@@ -1541,6 +1585,7 @@ function frame(now) {
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
   if (lost || document.hidden) return;
   if (S.mode !== 'pause') { acc += dt; let n = 0; while (acc >= DT && n++ < 6) { for (const s of seats) { useSeat(s); step(); } useSeat(seats[0]); acc -= DT; } if (acc > DT) acc = DT; }
+  tireSound(seats[0].S);
   // Steps come 60 a second, frames whenever the screen wants them (120 on some tablets): the car is drawn between its
   // last two steps, so it glides rather than judders. (al: how far between, 0 to 1.)
   const al = S.mode === 'pause' ? 1 : clamp(acc / DT, 0, 1), mix = (a, b) => a + (b - a) * al;
@@ -1619,7 +1664,7 @@ reset(); setMode('title'); // (reset gives the extras their per-run state: witho
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { get S() { return S; }, get seats() { return seats; }, useSeat, phones: { ...phoneLink, sent: n => sentTo.get(n) || [], fake() { host = { send: (n, t) => { const a = sentTo.get(n) || []; a.push(t); if (a.length > 60) a.shift(); sentTo.set(n, a); } }; } }, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
+window.rrDebug = { get S() { return S; }, get sfx() { return sfx; }, get seats() { return seats; }, useSeat, phones: { ...phoneLink, sent: n => sentTo.get(n) || [], fake() { host = { send: (n, t) => { const a = sentTo.get(n) || []; a.push(t); if (a.length > 60) a.shift(); sentTo.set(n, a); } }; } }, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
   save, stats, canGlide, setMode, action, press, visTris, hasPart: i => RREcon.hasPart(save, ROAD.extra, i), get extra() { return extraOf(); }, econ: RREcon,
   get things() { return things; }, get road() { return roadNow; }, roads: ROADS,
   setRoad: i => { reset(); loadRoad(i); setCar(); }, // the bots pick a road between runs, like the title's picker

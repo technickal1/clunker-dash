@@ -1,0 +1,8 @@
+Sound effects, trimmed and converted for Clunker Dash (2026-12-13). All from Pixabay, under the Pixabay Content License:
+free to use, commercial use included, no attribution required; the sounds may not be sold or redistributed on their
+own (as sound files) or in a way that competes with Pixabay. https://pixabay.com/service/license-summary/
+
+boing.mp3   from "Boing bounce sound effect" by soumages (Pixabay 427577): the 4.0-4.75 s section, mono, 64 kb/s
+whoosh.mp3  from "Whoosh cinematic" by Dragon Studio (Pixabay 376875): whole clip, leading silence trimmed, mono
+tires.wav   from "Tires car without an engine" by freesound_community (Pixabay 33663): a 6 s section from 7.5 s,
+            made into a seamless loop (0.6 s crossfade), mono 22 kHz, so it loops without a gap
