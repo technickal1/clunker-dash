@@ -803,7 +803,10 @@ function showUpdate(done, notes) {
   $('updSub').textContent = done ? 'What\'s new:' : 'Back in a moment! What\'s new:';
   $('updList').innerHTML = notes.slice(0, 3).map(n => `<li>${n.replace(/[<>&]/g, '')}</li>`).join('');
   $('update').hidden = false; $('update').classList.toggle('done', done);
-  if (done) setTimeout(() => { $('update').hidden = true; }, 10000);
+  if (done) { // the 10 s only count while it's on screen (the TV may be asleep when the update lands)
+    const hideLater = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', hideLater); setTimeout(() => { $('update').hidden = true; }, 10000); };
+    if (document.hidden) document.addEventListener('visibilitychange', hideLater); else hideLater();
+  }
 }
 window.rrUpdating = notes => showUpdate(false, String(notes || '').split('|').map(s => s.trim()).filter(Boolean));
 if (/[?&]updated\b/.test(location.search)) fetch('update.txt').then(r => r.ok ? r.text() : '').then(t => { const n = t.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#')); if (n.length) showUpdate(true, n); }).catch(() => {});
