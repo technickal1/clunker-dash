@@ -80,6 +80,9 @@ const BOOST = { hw: 1.6, hl: 2.5 }, // wider than the widest car (the Trail Truc
       PUDDLE = { hw: 1.7, hl: 2.3 }, CONE = { hw: .35, hl: .35 }, RAMP = { hw: 1.3, hl: 2.5, h: 1.1 };
 const hasExtra = () => !!RREcon.EXTRAS[ROAD.extra];
 let things = [];
+// A road's ramps may wait for an extra (Meadow's for the glider: ROAD.rampsWith).
+let rampsBuilt = true;
+const rampsOn = () => !ROAD.rampsWith || (save[ROAD.rampsWith] | 0) > 0;
 function buildThings() {
   const out = [], end = roadEnd(), lane = EDGE - 1.3, mix = ROAD.things || { boost: .25, cone: .45, puddle: .3 };
   const kinds = Object.keys(mix), total = kinds.reduce((t, k) => t + mix[k], 0);
@@ -98,7 +101,8 @@ function buildThings() {
     d += (26 + hash(n, 13) * 20 + Math.min(40, d * .03)) * (ROAD.spacing || 1); // longer roads space them out
   }
   // Ramps, placed just before the road drops away so a jump (and later a glide) goes far. Nothing else sits right by one.
-  for (const r of ROAD.ramps || []) {
+  rampsBuilt = rampsOn();
+  if (rampsBuilt) for (const r of ROAD.ramps || []) {
     for (let i = out.length - 1; i >= 0; i--) if (out[i].d > r.d - 16 && out[i].d < r.d + 8) out.splice(i, 1);
     out.push({ kind: 'ramp', ...RAMP, ...r }); // a ramp may be wider than usual (City's kickers span the road)
   }
@@ -637,6 +641,7 @@ function roadMeshes(fresh) {
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 function reset() {
+  if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
   touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
   Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null }); runId++; smoke.length = 0;
 }

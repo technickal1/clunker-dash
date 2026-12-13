@@ -12,7 +12,7 @@
 //   kinds[kind] = { draw(m, o, x, y, ctx), hit: 'crash' | 'slow' | 'none', slow: speed kept, say }
 //   decor(m, k, ctx): grass tufts, pebbles and such (no hits)
 //   things: { boost, cone, puddle } shares of the road's things; hazards[kind] = { mesh(), hit(S, t, st, api) }
-//   ramps: [{ d, u }]; extra: the extra hidden here (economy.js EXTRAS); parts: [{ d, u, h }] where its parts float
+//   ramps: [{ d, u }]; rampsWith: an extra that must be built before the ramps appear; extra: the extra hidden here (economy.js EXTRAS); parts: [{ d, u, h }] where its parts float
 //   backdrop(ctx) -> Mesh for the far distance (optional; default mountains in the road's mountain color)
 // ctx (from game.js): Mesh, hash, pick, clamp, smooth, RW, CH, OFF, curveX, roadY, groundY, groundAt, tree(m, x, y, z, s, round, seed)
 'use strict';
@@ -66,8 +66,9 @@ const RR_ROADS = (() => {
     things: { boost: .25, cone: .45, puddle: .3 },
     ramps: [{ d: 70, u: 1.6 }, { d: 290, u: -1.8 }, { d: 495, u: 1.2 }, { d: 760, u: -1.5 }],
     extra: 'glider',
-    // h: the part's middle, above the road. The third floats 8 m past the 495 m ramp's lip, at jump height.
-    parts: [{ d: 140, u: -2.6, h: 1.4 }, { d: 385, u: 2.8, h: 1.4 }, { d: 505.5, u: 1.2, h: 2.8 }],
+    rampsWith: 'glider', // the ramps show up once the glider is built (Nick): before that there's nothing to jump for
+    // h: the part's middle, above the road. All three by the road, since there are no ramps until the glider is built.
+    parts: [{ d: 140, u: -2.6, h: 1.4 }, { d: 385, u: 2.8, h: 1.4 }, { d: 500, u: -2.7, h: 1.4 }],
   };
 
   // ---------- 2. Desert Canyon: the Family Wagon's road ----------

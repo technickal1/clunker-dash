@@ -12,7 +12,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 class FakeEl {
   constructor(id = '', tag = 'div') {
     this.id = id; this.tagName = tag.toUpperCase(); this.textContent = ''; this.innerHTML = ''; this.hidden = false; this.className = '';
-    this.style = {}; this.dataset = {}; this.children = []; this.listeners = {}; this.attrs = {}; this.parentNode = null;
+    this.style = { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; } }; this.dataset = {}; this.children = []; this.listeners = {}; this.attrs = {}; this.parentNode = null;
     const cls = new Set();
     this.classList = { add: (...c) => c.forEach(x => cls.add(x)), remove: (...c) => c.forEach(x => cls.delete(x)), toggle: (c, on) => { on = on === undefined ? !cls.has(c) : !!on; on ? cls.add(c) : cls.delete(c); return on; }, contains: c => cls.has(c) };
     this.clientWidth = 1280; this.clientHeight = 720; this.offsetWidth = 1280; this.offsetHeight = 720; this.width = 1280; this.height = 720;
