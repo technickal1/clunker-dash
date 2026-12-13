@@ -145,11 +145,14 @@ async function pass(browser, base, name, { tv = false, slow = 0 } = {}) {
       await page.waitForTimeout(700);
       await page.screenshot({ path: path.join(OUT, `${name}-4-garage.png`) });
       const lv = () => page.evaluate(() => { const s = window.rrDebug.save; return { coins: s.coins, launcher: s.launcher, car: s.car, income: s.income }; });
-      const before = await lv(), price = await page.evaluate(() => window.rrDebug.price?.('launcher', window.rrDebug.save.launcher));
+      // the garage opens on Go; Up moves to a card (the cheapest one that can be bought)
+      await tap('ArrowUp'); await page.waitForTimeout(150);
+      const kind = await page.evaluate(() => document.querySelector('#cards .on')?.dataset.kind || 'launcher');
+      const before = await lv(), price = await page.evaluate(k => window.rrDebug.price?.(k, window.rrDebug.save[k]), kind);
       await tap('Enter'); await page.waitForTimeout(300);
       const after = await lv();
-      if (price <= before.coins && !(after.launcher === before.launcher + 1 && after.coins === before.coins - price)) throw new Error(`OK on the Launcher card did not buy it (coins ${before.coins}, price ${price}, levels ${JSON.stringify(after)})`);
-      run.bought = after.launcher - before.launcher;
+      if (price <= before.coins && !(after[kind] === before[kind] + 1 && after.coins === before.coins - price)) throw new Error(`OK on the ${kind} card did not buy it (coins ${before.coins}, price ${price}, levels ${JSON.stringify(after)})`);
+      run.bought = kind + ' ' + (after[kind] - before[kind]);
       await tap('ArrowDown'); await page.waitForTimeout(150); await tap('Enter');
       await waitMode('ready', 3000);
     });

@@ -28,7 +28,7 @@ const RW = 6;              // half the road's width
 const EDGE = RW - 1.15;    // furthest the car's middle goes from the road's middle
 const ROAD = {
   name: 'Meadow Hills',
-  flags: [150, 400, 800, 1300],
+  flags: [80, 300, 600, 1000],
   bonus: [20, 50, 100, 250],
   sky: [.40, .66, .96], fog: [.80, .90, .97],
   grass: [[118, 196, 72], [104, 184, 66], [132, 204, 84], [96, 172, 60]],
@@ -38,7 +38,7 @@ const ROAD = {
 const curveX = d => { const r = smooth((d - 40) / 160); return r * (20 * Math.sin(d * .0043 - .3) + 8 * Math.sin(d * .0121 + 1)); };
 const curveDX = d => (curveX(d + .5) - curveX(d - .5));
 const curveDDX = d => (curveX(d + 2) - 2 * curveX(d) + curveX(d - 2)) / 4;
-const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (5.5 * (.45 + .55 * smooth((d - 200) / 400)) * Math.sin(d * .0105 - 1.3) + 2.2 * Math.sin(d * .027 + .5)); };
+const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (2.8 * (.25 + .75 * smooth((d - 200) / 400)) * Math.sin(d * .0105 - 1.3) + 2.2 * (.4 + .6 * smooth((d - 250) / 300)) * Math.sin(d * .027 + .5)); };
 const slopeAt = d => roadY(d + .5) - roadY(d - .5);
 // The road is drawn straight between rows 5 m apart; things on it follow those straight pieces, not the smooth curve.
 const surf = (f, d) => { const a = Math.floor(d / 5) * 5, t = (d - a) / 5; return f(a) * (1 - t) + f(a + 5) * t; };
@@ -270,7 +270,7 @@ addEventListener('resize', resize); resize();
 const S = {
   mode: 'title',  // title, ready, pull, run, stop, end, pause
   d: 0, u: 0, v: 0, vu: 0, drift: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
-  flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false,
+  flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99,
   springD: -1.9, // where the plate is
 };
 const stats = () => RREcon.stats(save); // launch, top, roll, climb, income: see economy.js
@@ -296,10 +296,12 @@ function step() {
   if (S.mode !== 'run' && S.mode !== 'stop') { if (S.springD < -1.95) S.springD = Math.min(-1.95, S.springD + DT * 30); return; }
   S.runT += DT;
   const slope = slopeAt(S.d);
-  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - .0021 * S.v * S.v; // better cars lose less going up
-  if (S.mode === 'stop') a -= 3.5;
+  // The road takes a steady share of speed (roll) and a little more when fast (air), so distance grows with the square
+  // of the launch speed and a run lasts about launch speed / roll seconds. Hills can't push the car past its top speed,
+  // but a launch or boost over it is kept: that is what Launcher levels buy.
+  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - .0002 * S.v * S.v; // better cars lose less going up
+  if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
   S.v = clamp(S.v + a * DT, 0, Math.max(st.top, S.v));
-  if (S.v > st.top) S.v -= (S.v - st.top) * DT * .7; // a boost fades back to top speed
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
   const want = steerInput() * (3.4 + .07 * S.v);
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
@@ -317,8 +319,8 @@ function step() {
     const t = things[i];
     if (t.hit || Math.abs(t.d - S.d) > t.hl + 1.8 || Math.abs(t.u - S.u) > t.hw + .85) continue;
     t.hit = S.runT;
-    if (t.kind === 'boost') { S.v = Math.min(st.top + 3, S.v + 4); pop('Boost!', 'gold'); }
-    else if (t.kind === 'cone') { t.hitV = S.v; S.v *= .72; pop('Bonk!', ''); }
+    if (t.kind === 'boost') { S.v += 3; pop('Boost!', 'gold'); }
+    else if (t.kind === 'cone') { t.hitV = S.v; if (!(Math.abs(t.d - S.bonkD) < 2)) { S.v *= .75; pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
     else { S.v *= .8; pop('Splash!', ''); }
   }
   const R = ROAD;
@@ -359,7 +361,7 @@ function finish() {
 }
 function reset() {
   touches.clear(); input.touch = 0; snap = true; thingAt = 0; for (const t of things) t.hit = 0;
-  Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false });
+  Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99 });
 }
 
 // ---------- Screens ----------

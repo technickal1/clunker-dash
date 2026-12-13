@@ -26,9 +26,9 @@ const RREcon = (() => {
   function stats(lv) {
     const L = lv.launcher | 0, C = lv.car | 0, I = lv.income | 0, T = tier(C);
     return {
-      launch: 13 + 2.4 * L,                           // m/s at full power
-      top: 24 + 1.6 * C + 4 * T,                      // m/s; a boost or a big launch can go over it for a while
-      roll: .45 * Math.pow(.94, C),                   // m/s² the road takes off
+      launch: (16 + L) * (1 + .05 * C),               // m/s at full power: a better car also leaves the spring faster
+      top: 24 + 1.6 * C + 4 * T,                      // m/s that hills can push it to; a launch or boost over it is kept
+      roll: 1.1 * Math.pow(.98, C),                   // m/s² the road takes off
       climb: Math.max(.5, .92 - .018 * C - .03 * T),  // how much of a hill's pull the car feels going up (down is always .92)
       income: 1 + .25 * I,                            // coins for every meter and flag
       tier: T,

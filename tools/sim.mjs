@@ -19,6 +19,7 @@ const PROFILES = opt('profiles', 'pro,average,kid').split(',');
 const SHOP = opt('shop', 'even');
 const SEED = +opt('seed', 1);
 const JSON_OUT = opt('json', null);
+const ONLY = opt('only', 'all'); // all | careers | sweeps
 const FRAME = 1 / 60, OVERHEAD_S = 8; // seconds a real run costs beyond driving: pull back, end card, shopping
 const KINDS = ['launcher', 'car', 'income'];
 
@@ -118,10 +119,11 @@ function decide(bot, rand, noticed) {
       // everything bad within a couple of meters of it, as one blocked span
       let lo = Infinity, hi = -Infinity;
       for (const th of things) if (!th.hit && th.kind !== 'boost' && Math.abs(th.d - aim.d) < 2) { lo = Math.min(lo, th.u - th.hw); hi = Math.max(hi, th.u + th.hw); }
-      const pad = 1.25, left = lo - pad, right = hi + pad;
-      if (S.u > left && S.u < right) {
-        const canL = left > -EDGE + .2, canR = right < EDGE - .2;
-        target = canL && (!canR || S.u - left < right - S.u) ? left - .3 : right + .3;
+      // the car is .85 m either side of its middle; aim a little wider than that, and only at gaps it can reach
+      const pad = 1.4, left = lo - pad, right = hi + pad, reach = EDGE - .4;
+      if (S.u > left - .2 && S.u < right + .2) {
+        const canL = left - .3 >= -reach, canR = right + .3 <= reach;
+        target = canL && (!canR || S.u - left < right - S.u) ? left - .3 : canR ? right + .3 : Math.abs(left) < Math.abs(right) ? -reach : reach;
       } else target = S.u;
     }
   }
@@ -171,12 +173,12 @@ function sweep(profile, levelsFor, n = 4) {
   const bot = BOTS[profile], rand = rng(99 + profile.length);
   const out = [];
   for (const lv of levelsFor) {
-    let dist = 0, coins = 0, fin = 0;
+    let dist = 0, coins = 0, fin = 0, secs = 0;
     for (let i = 0; i < n; i++) {
       resetSave(); Object.assign(save, lv);
-      const r = playRun(bot, rand); dist += r.dist; coins += save.coins; fin += r.finished ? 1 : 0;
+      const r = playRun(bot, rand); dist += r.dist; coins += save.coins; fin += r.finished ? 1 : 0; secs += r.runT;
     }
-    out.push({ ...lv, dist: Math.round(dist / n), coins: Math.round(coins / n), finished: fin / n });
+    out.push({ ...lv, dist: Math.round(dist / n), coins: Math.round(coins / n), secs: Math.round(secs / n), finished: fin / n });
   }
   return out;
 }
@@ -193,7 +195,7 @@ P(`${CAREERS} careers of up to ${RUNS} runs per bot, shop policy "${SHOP}", pric
 P(`Play time counts driving plus ${OVERHEAD_S} s a run for the launch, end card and shopping.`);
 P();
 try {
-  for (const profile of PROFILES) {
+  for (const profile of ONLY === 'sweeps' ? [] : PROFILES) {
     const cs = []; for (let c = 0; c < CAREERS; c++) cs.push(career(profile, SEED + c));
     report.careers[profile] = cs;
     const runsAll = cs.flatMap(c => c.runs);
@@ -207,6 +209,8 @@ try {
     const withBuy = runsAll.filter(r => r.bought.length).length;
     P();
     P(`- Runs followed by at least one purchase: ${Math.round(withBuy / runsAll.length * 100)}%. Longest dry spell: ${Math.max(...cs.map(c => c.maxDry))} runs in a row with nothing to buy.`);
+    const fin = runsAll.filter(r => r.finished);
+    P(`- Runs that reach the finish take ${fin.length ? median(fin.map(r => r.runT)) + ' s (median)' : '-'}; runs that stop short take ${median(runsAll.filter(r => !r.finished).map(r => r.runT))} s.`);
     P(`- Perfect launches: ${Math.round(mean(runsAll.map(r => r.perfect ? 1 : 0)) * 100)}%. Roads finished: ${runsAll.filter(r => r.finished).length} of ${runsAll.length} runs.`);
     const hit = k => { const h = runsAll.reduce((s, r) => s + r.hits[k], 0), n = runsAll.reduce((s, r) => s + r.seen[k], 0); return n ? Math.round(h / n * 100) + '%' : '-'; };
     P(`- Things driven over, of those reached: boosts ${hit('boost')}, cones ${hit('cone')}, puddles ${hit('puddle')}. Time scraping the edge: ${mean(runsAll.map(r => r.scrapeS)).toFixed(1)} s a run.`);
@@ -221,6 +225,7 @@ try {
     P();
   }
   // What each upgrade is worth on its own, for the pro and kid bots
+  if (ONLY !== 'careers') {
   P(`## Distance by upgrade level (one upgrade raised, the others at 0)`);
   const levels = [0, 1, 2, 3, 5, 8, 12, 16, 20];
   for (const profile of ['pro', 'kid'].filter(p => PROFILES.includes(p) || p === 'pro')) {
@@ -228,12 +233,13 @@ try {
     for (const k of KINDS) rows[k] = sweep(profile, levels.map(l => ({ [k]: l })), QUICK ? 2 : 4);
     const all = sweep(profile, levels.map(l => ({ launcher: l, car: l, income: l })), QUICK ? 2 : 4);
     report.sweeps[profile] = { ...rows, all };
-    P(`**${profile} bot**, meters (coins a run):`);
+    P(`**${profile} bot**, meters (seconds the run took):`);
     P();
     P(`| Level | ${levels.join(' | ')} |`);
     P(`| --- | ${levels.map(() => '---').join(' | ')} |`);
-    for (const k of KINDS) P(`| ${k} only | ${rows[k].map(x => `${x.dist} (${x.coins})`).join(' | ')} |`);
-    P(`| all three | ${all.map(x => `${x.dist} (${x.coins})`).join(' | ')} |`);
+    for (const k of KINDS.filter(k => k !== 'income')) P(`| ${k} only | ${rows[k].map(x => `${x.dist} (${x.secs})`).join(' | ')} |`);
+    P(`| all three | ${all.map(x => `${x.dist} (${x.secs})`).join(' | ')} |`);
+    P(`| coins a run, all three | ${all.map(x => x.coins).join(' | ')} |`);
     P();
   }
   // Steering: does it pay?
@@ -245,6 +251,7 @@ try {
   P(`| --- | --- | --- |`);
   ['0/0', '5/5', '10/10'].forEach((l, i) => P(`| ${l} | ${steer.pro[i].dist} | ${steer.idle[i].dist} |`));
   P();
+  }
 } catch (e) {
   problems.push(e.stack || String(e));
 }

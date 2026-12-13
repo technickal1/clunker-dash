@@ -2,7 +2,6 @@
   "name": "clunker-dash-tools",
   "private": true,
   "description": "Playtest bots, balance sim and browser smoke test for Clunker Dash. The game itself needs none of this.",
-  "type": "module",
   "scripts": {
     "sim": "node sim.mjs",
     "smoke": "node smoke.mjs",
