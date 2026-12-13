@@ -13,7 +13,7 @@ const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.h
 // ---------- Save ----------
 const SAVE_KEY = 'rr-save';
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
-const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
+const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {} }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
 const settings = Object.assign({ units: 'mph', music: true }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
@@ -62,7 +62,10 @@ function groundAt(u, d) {
 }
 // ---------- Things on the road: boost strips to aim for, cones and puddles to dodge ----------
 // Steering well means going farther, and going farther is what pays.
-const BOOST = { hw: 1.1, hl: 2.5 }, PUDDLE = { hw: 1.7, hl: 2.3 }, CONE = { hw: .35, hl: .35 };
+const BOOST = { hw: 1.1, hl: 2.5 }, PUDDLE = { hw: 1.7, hl: 2.3 }, CONE = { hw: .35, hl: .35 }, RAMP = { hw: 1.3, hl: 2.5, h: 1.1 };
+const RAMPS = [{ d: 70, u: 1.6 }, { d: 290, u: -1.8 }, { d: 495, u: 1.2 }, { d: 760, u: -1.5 }];
+// h: the part's middle, above the road. The third floats 8 m past the 495 m ramp's lip, at jump height.
+const GLIDER_PARTS = [{ d: 140, u: -2.6, h: 1.4 }, { d: 385, u: 2.8, h: 1.4 }, { d: 505.5, u: 1.2, h: 2.8 }];
 const things = (() => {
   const out = [], end = ROAD.flags[ROAD.flags.length - 1], lane = EDGE - 1.3;
   let side = 1;
@@ -75,9 +78,18 @@ const things = (() => {
     side = -side;
     d += 26 + hash(n, 13) * 20 + Math.min(40, d * .03);
   }
-  for (const t of out) t.hit = 0;
+  // Ramps, placed just before the road drops away so a jump (and later a glide) goes far. Nothing else sits right by one.
+  for (const r of RAMPS) {
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].d > r.d - 16 && out[i].d < r.d + 8) out.splice(i, 1);
+    out.push({ kind: 'ramp', ...r, ...RAMP });
+  }
+  // The glider's three parts: two by the road, the last in the air just past a ramp, so you have to jump for it.
+  GLIDER_PARTS.forEach((p, i) => out.push({ kind: 'part', i, ...p, hw: 1.5, hl: 1.6 }));
   return out.sort((a, b) => a.d - b.d);
 })();
+// A part already found is gone from the road for good; hit marks it (and anything driven over this run).
+const markThings = () => { for (const t of things) t.hit = t.kind === 'part' && RREcon.hasPart(save, 'glider', t.i) ? -1 : 0; };
+markThings();
 let thingAt = 0; // the first thing not yet behind the car
 function boostMesh() {
   const m = new Mesh(), y = .02, base = [235, 110, 30], arrow = [255, 225, 70];
@@ -85,6 +97,50 @@ function boostMesh() {
   for (let z = -2.1; z < 2; z += 1.4) { // chevrons pointing ahead, so it reads without its color
     m.quad([-.85, y, z], [0, y, z + .8], [0, y, z + 1.25], [-.85, y, z + .45], arrow, 'flat');
     m.quad([0, y, z + .8], [.85, y, z], [.85, y, z + .45], [0, y, z + 1.25], arrow, 'flat');
+  }
+  return m;
+}
+// A yellow kicker ramp with red and white sides; the slope has painted arrows so it reads without color.
+function rampMesh() {
+  const m = new Mesh(), { hw, hl, h } = RAMP, wood = [255, 204, 64], dark = [214, 150, 40], arrow = [50, 52, 64];
+  const p = (x, y, z) => [x, y, z];
+  m.quad(p(-hw, 0, -hl), p(hw, 0, -hl), p(hw, h, hl), p(-hw, h, hl), wood, [0, -5, 5]);                 // the slope
+  for (let i = 1; i < 5; i++) { const z = -hl + i * hl * .4, y = h * (z + hl) / (2 * hl) + .015; m.quad(p(-hw, y, z - .05), p(hw, y, z - .05), p(hw, y + .02, z + .05), p(-hw, y + .02, z + .05), dark, 'flat'); } // planks
+  for (const z of [-1.2, .4]) { const y = t => h * (t + hl) / (2 * hl) + .03; m.quad(p(-.7, y(z), z), p(0, y(z + .8), z + .8), p(0, y(z + 1.2), z + 1.2), p(-.7, y(z + .4), z + .4), arrow, 'flat'); m.quad(p(0, y(z + .8), z + .8), p(.7, y(z), z), p(.7, y(z + .4), z + .4), p(0, y(z + 1.2), z + 1.2), arrow, 'flat'); }
+  m.quad(p(-hw, 0, hl), p(hw, 0, hl), p(hw, h, hl), p(-hw, h, hl), dark, [0, h / 2, -5]);                // the back
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { // the sides, striped
+    const z0 = -hl + i * hl / 2, z1 = z0 + hl / 2, y0 = h * i / 4, y1 = h * (i + 1) / 4;
+    m.quad(p(s * hw, 0, z0), p(s * hw, 0, z1), p(s * hw, y1, z1), p(s * hw, y0, z0), i & 1 ? [250, 250, 250] : [225, 60, 50], [-s * 5, 0, 0]);
+  }
+  return m;
+}
+// The hang glider: a striped delta wing on a mast above the roof. Two-sided so it shows from below too.
+// Its origin is the top of the car's roof; +z is forward.
+function gliderMesh() {
+  // nose up, so from behind the camera sees the top of the sail rather than its edge
+  const m = new Mesh(true), N = [0, 2.3, 1.7], C = [0, 1.45, -1.2], bands = [[255, 200, 60], [240, 96, 70], [70, 180, 200]];
+  for (const s of [-1, 1]) {
+    const T = [s * 3.8, 1.25, -1.6];
+    for (let i = 0; i < 3; i++) { // three color bands from the nose out to the tip
+      const a = i / 3, b = (i + 1) / 3, L = t => [N[0] + (T[0] - N[0]) * t, N[1] + (T[1] - N[1]) * t, N[2] + (T[2] - N[2]) * t];
+      m.tri(C, L(a), L(b), bands[i], 'flat');
+    }
+  }
+  const bar = [60, 62, 72];
+  m.tri([0, 2.35, 1.75], [0, 1.4, -1.3], [0, 1.55, -1.3], bar, 'flat'); // keel
+  m.box(-.06, 0, -.06, .06, 1.6, .06, bar);                           // mast
+  m.box(-.9, .45, .55, .9, .52, .62, bar);                            // the bar you hold
+  for (const s of [-1, 1]) m.tri([s * .9, .45, .58], [s * .82, .52, .6], [0, 2.0, 1.0], bar, 'flat'); // its struts
+  return m;
+}
+// A glider part floating over the road: a small gold wing in a white frame, turning, with sparkles round it.
+function partMesh() {
+  const m = new Mesh(true), gold = [255, 214, 60], deep = [235, 160, 30], white = [255, 255, 255];
+  m.tri([0, .5, .9], [-1.3, -.2, -.6], [0, 0, -.3], gold, 'flat'); m.tri([0, .5, .9], [0, 0, -.3], [1.3, -.2, -.6], deep, 'flat'); // a little wing
+  const N = 14, R = 1.6, w = .14; // a white ring round it, standing up, so it shows from far off as it turns
+  for (let i = 0; i < N; i++) {
+    const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, p = (t, r) => [Math.cos(t) * r, Math.sin(t) * r, 0];
+    m.quad(p(a, R - w), p(b, R - w), p(b, R + w), p(a, R + w), i & 1 ? white : gold, 'flat');
   }
   return m;
 }
@@ -258,7 +314,8 @@ let carModel, wheelMesh, flameMesh = null, shownTier = -1;
 function setCar(t = carTier()) {
   let car; try { car = CARS[t].make(); } catch (e) { console.log('car ' + t + ': ' + e.message); car = rustBucket(); }
   if (carModel) { carModel.body.free(); wheelMesh.free(); flameMesh?.free(); }
-  carModel = { body: gfx.upload(car.body), wheel: car.wheel, flameAt: car.flame?.at };
+  let top = 1.6; { const f = car.body.f; if (f && f.length) { top = -9; for (let i = 1; i < f.length; i += 3) top = Math.max(top, f[i]); } } // the roof, for the glider's mast
+  carModel = { body: gfx.upload(car.body), wheel: car.wheel, flameAt: car.flame?.at, top };
   let w = car.tire; if (!w) { w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 24, [38, 38, 46], [200, 202, 212]); }
   wheelMesh = gfx.upload(w);
   flameMesh = car.flame ? gfx.upload(car.flame.mesh) : null;
@@ -266,7 +323,7 @@ function setCar(t = carTier()) {
 }
 function buildModels() {
   carModel = null; setCar();
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [92, 92, 100], 3, 6); meshes.puff = gfx.upload(pm); } meshes.mountains = gfx.upload(mountainsMesh());
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.glider = gfx.upload(gliderMesh()); meshes.part = gfx.upload(partMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [92, 92, 100], 3, 6); meshes.puff = gfx.upload(pm); } meshes.mountains = gfx.upload(mountainsMesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 buildModels();
@@ -303,7 +360,11 @@ const S = {
   d: 0, u: 0, v: 0, vu: 0, drift: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
   flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0,
   springD: -1.9, // where the plate is
+  // in the air: off a ramp, y is the car's bottom and vy its climb; gliding once the glider's wings are open
+  air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false,
 };
+// Where the car's wheels rest at (u, d): the road, or the grass and hills beside it.
+const baseY = (u, d) => Math.abs(u) > RW ? groundAt(-u, d) + .02 : surf(roadY, d) + .02;
 const stats = () => RREcon.stats(save); // launch, top, roll, climb, income: see economy.js
 const input = { keys: new Set(), phone: 0, phoneAt: 0, touch: 0 };
 const steerInput = () => {
@@ -330,29 +391,61 @@ function step() {
   // The road takes a steady share of speed (roll) and a little more when fast (air), so distance grows with the square
   // of the launch speed and a run lasts about launch speed / roll seconds. Hills can't push the car past its top speed,
   // but a launch or boost over it is kept: that is what Launcher levels buy.
-  const grass = Math.abs(S.u) > RW - .3; // a wheel or more off the road: the grass drags
+  const grass = !S.air && Math.abs(S.u) > RW - .3; // a wheel or more off the road: the grass drags
   let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - .0002 * S.v * S.v - (grass ? 2.4 : 0); // better cars lose less going up
-  if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
+  if (S.air) a = -.0002 * S.v * S.v - (S.gliding ? st.glide.drag : 0); // in the air only the wind slows it: no road, no hills
+  else if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
   const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
   S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
-  const want = steerInput() * (3.4 + .07 * S.v);
+  const want = steerInput() * (S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v); // a jump barely steers; a glide does
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
   // on a bend the car runs wide a little, so steering matters
-  S.drift = clamp(S.drift + curveDDX(S.d) * S.v * S.v * .35 * DT, -4, 4) * (1 - DT * .8);
+  S.drift = S.air ? S.drift * (1 - DT * 2) : clamp(S.drift + curveDDX(S.d) * S.v * S.v * .35 * DT, -4, 4) * (1 - DT * .8);
   S.u += (S.vu + S.drift) * DT;
   if (grass) S.vu += (groundAt(-S.u - .5, S.d) - groundAt(-S.u + .5, S.d)) * -6 * DT; // the bank leans the car back toward the road
   if (Math.abs(S.u) > OFF) { S.u = Math.sign(S.u) * OFF; S.vu = 0; S.drift = 0; S.v *= 1 - .8 * DT; S.scrape = .25; } // the hills stop it
-  if (S.mode === 'run' && Math.abs(S.u) > RW) crashCheck();
+  if (S.mode === 'run' && Math.abs(S.u) > RW && (!S.air || S.y - baseY(S.u, S.d) < 2.5)) crashCheck(); // high enough flies over the trees
   S.scrape = Math.max(0, S.scrape - DT); S.shake = Math.max(0, S.shake - DT);
   S.d += S.v * DT;
   S.spin += S.v * DT / carModel.wheel.r;
+  if (S.ramp) { // up the ramp, and off its lip into the air
+    const r = S.ramp;
+    if (Math.abs(r.u - S.u) > r.hw + .7 || S.v < 1.6) S.ramp = null; // steered off its side, or too slow to get up it
+    else if (S.d >= r.d + r.hl) {
+      S.ramp = null; S.air = true; S.jumps++; S.y = baseY(S.u, S.d) + r.h; S.vy = clamp(S.v * .32, 3.5, 9);
+      pop('Jump!', '');
+    }
+  }
+  if (S.air) {
+    S.airT += DT;
+    S.vy -= 9.8 * DT;
+    if (S.gliding && ((S.glideT += DT) > st.glide.time || S.finished)) S.gliding = false; // they hold it up for so long, and not past the finish
+    if (S.gliding && S.vy < -st.glide.sink) S.vy += (-st.glide.sink - S.vy) * Math.min(1, DT * 5);
+    S.y += S.vy * DT;
+    const g = baseY(S.u, S.d);
+    if (S.y <= g) { // touch down
+      if (S.vy < -6) { S.v *= .9; S.shake = .2; }
+      S.air = false; S.gliding = false; S.glided = false; S.y = g; S.vy = 0;
+    }
+  }
   if (S.springD < S.d - 1.95 && S.springD < -1.95) S.springD = Math.min(-1.95, S.d - 1.95);
   S.topSpeed = Math.max(S.topSpeed, S.v);
   while (thingAt < things.length && things[thingAt].d < S.d - 4) thingAt++;
+  const high = S.air ? S.y - baseY(S.u, S.d) : 0; // how far the wheels are off the ground
   if (S.mode === 'run') for (let i = thingAt; i < things.length && things[i].d < S.d + 4; i++) {
     const t = things[i];
     if (t.hit || Math.abs(t.d - S.d) > t.hl + 1.8 || Math.abs(t.u - S.u) > t.hw + .85) continue;
+    if (t.kind === 'part') { // the car's middle is about .8 m up: it has to be near the part's height
+      if (Math.abs(high + .8 - t.h) > 1.7) continue;
+      t.hit = S.runT; S.gotPart = true;
+      const r = RREcon.findPart(save, 'glider', t.i); store();
+      if (r?.earned) { S.earned = true; pop('You built the hang glider!', 'gold'); }
+      else if (r) pop('Glider part ' + r.found + ' of ' + r.of + '!', 'gold');
+      continue;
+    }
+    if (high > .5) continue; // flying over it
+    if (t.kind === 'ramp') { if (!S.air && !S.ramp && S.d < t.d + t.hl - .3 && Math.abs(t.u - S.u) < t.hw + .4) { S.ramp = t; t.hit = S.runT; } continue; }
     t.hit = S.runT;
     if (t.kind === 'boost') { S.v += 3; pop('Boost!', 'gold'); }
     else if (t.kind === 'cone') { t.hitV = S.v; if (!(Math.abs(t.d - S.bonkD) < 2)) { S.v *= .75; pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
@@ -365,8 +458,8 @@ function step() {
     if (S.flag === R.flags.length) { S.finished = true; S.mode = 'stop'; document.body.dataset.mode = 'stop'; pop('Finish! +' + b + ' coins', 'gold'); }
     else pop('Bonus! +' + b + ' coins', 'gold');
   }
-  if (S.mode === 'run' && S.v < 1.6 && S.runT > 1) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
-  if (S.mode === 'stop' && S.v <= 0) finish();
+  if (S.mode === 'run' && S.v < 1.6 && S.runT > 1 && !S.air) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
+  if (S.mode === 'stop' && S.v <= 0 && !S.air) finish();
 }
 // Trees and rocks: a crash, a dent and smoke, and the car loses speed for the rest of the run. Bushes just slow it.
 function crashCheck() {
@@ -379,6 +472,13 @@ function crashCheck() {
     S.vu = Math.sign(S.u + o.u || 1) * 4; // bounce off, away from it
     pop(S.damage >= 3 ? 'Ouch, the car is wrecked!' : 'Crash!', '');
   }
+}
+// Down in the air opens the glider's wings (once a jump); Down again folds them, to drop onto something.
+const canGlide = () => S.air && !S.gliding && !S.glided && !S.finished && !!stats().glide;
+function glide() {
+  if (S.gliding) { S.gliding = false; return; }
+  if (!canGlide()) return;
+  S.gliding = S.glided = true; S.glideT = 0; pop('Glide!', 'gold');
 }
 function letGo() {
   if (S.mode !== 'pull') return;
@@ -398,13 +498,17 @@ function finish() {
   $('endCoins').textContent = '+' + fmt(earned);
   $('endBest').innerHTML = PIN + ' ' + (best && save.runs > 1 ? 'New best!' : 'Best ' + fmt(distOf(save.best)) + ' ' + distUnit());
   $('endTitle').textContent = S.finished ? 'Road complete!' : S.perfect ? 'Great launch!' : 'Nice run!';
+  // the glider hunt, when there is news: a part found this run, or parts still to find
+  const found = RREcon.found(save, 'glider'), of = RREcon.EXTRAS.glider.parts, ex = $('endExtra');
+  ex.textContent = S.earned ? 'You built the hang glider! Hit a ramp to fly.' : S.gotPart ? 'Glider part ' + found + ' of ' + of + ' found!' : found && found < of ? 'Glider parts: ' + found + ' of ' + of + '. Keep looking!' : '';
+  ex.hidden = !ex.textContent; ex.classList.toggle('gold', S.gotPart);
   const nx = RREcon.next(save);
   $('again').textContent = OK + (nx && !nx.short ? ' to upgrade' : ' to try again');
   setMode('end');
 }
 function reset() {
-  touches.clear(); input.touch = 0; snap = true; thingAt = 0; for (const t of things) t.hit = 0;
-  Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0 }); runId++; smoke.length = 0;
+  touches.clear(); input.touch = 0; snap = true; thingAt = 0; markThings();
+  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0 }); runId++; smoke.length = 0;
 }
 
 // ---------- Screens ----------
@@ -455,6 +559,7 @@ $('quitBtn').hidden = !window.rrApp?.quit;
 
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
 // Launching: hold OK to pull back, let go to launch. (Down is kept free for the glider.)
+const GLIDE_PROMPT = matchMedia('(pointer: coarse)').matches && !TV ? 'Tap here to glide!' : 'Press ▼ to glide!';
 const HOLD = TV ? 'Hold OK' : matchMedia('(pointer: coarse)').matches ? 'Hold' : 'Hold Space';
 function launchPrompt(m) { return m === 'ready' ? HOLD + ' to pull back' : m === 'pull' ? 'Let go to launch!' : ''; }
 function action() {
@@ -483,6 +588,7 @@ function press(key, down) {
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
+  if (key === 'ArrowDown' && (S.mode === 'run' || S.mode === 'stop')) { if (down) glide(); return; }
   if (down) input.keys.add(key); else input.keys.delete(key);
   if (S.mode === 'garage') { if (down) garage.key(key); return; }
   const items = down && MENUS[S.mode] ? menuItems() : [];
@@ -507,6 +613,7 @@ const lift = e => { touches.delete(e.pointerId); touchSteer(); };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 $('touchMenu').addEventListener('click', () => back());
 $('end').addEventListener('click', () => action());
+$('prompt').addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { e.stopPropagation(); glide(); } }); // touch: the prompt is the glide button
 canvas.addEventListener('pointerup', () => { if (S.mode === 'pull') letGo(); });
 $('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button')) choose('play'); });
 
@@ -576,6 +683,7 @@ showJoin();
 // ---------- Camera and frame ----------
 const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
 const mCar = M4.make(), mTmp = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
+let wing = 0; // how open the glider's wings are, 0 to 1
 let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0, fpsN = 0, fpsT = 0;
 const hud = { track: $('track'), dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
 let shown = { dist: -1, speed: -1, coins: -1, flagW: -1, power: -1 };
@@ -593,9 +701,13 @@ function frame(now) {
   // the frame rate goes to the TV's log every 10 seconds of driving, for tuning
   if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, tris: visTris(), d: Math.round(S.d) })); fpsN = fpsT = 0; } }
 
-  const d = S.d, cx = surf(curveX, d), cy = surf(roadY, d) + .02, yaw = Math.atan2(curveDX(d), 1) + clamp(-S.vu * .05, -.3, .3), pitch = Math.atan(slopeAt(d) * 2) * .5;
-  const offRoad = Math.abs(S.u) > RW, carX = cx - S.u, carY = offRoad ? groundAt(-S.u, d) + .02 : cy;
-  const bank = offRoad ? Math.atan(groundAt(-S.u + .6, d) - groundAt(-S.u - .6, d)) * .8 : 0;
+  const d = S.d, cx = surf(curveX, d), cy = surf(roadY, d) + .02, yaw = Math.atan2(curveDX(d), 1) + clamp(-S.vu * .05, -.3, .3);
+  const offRoad = Math.abs(S.u) > RW, carX = cx - S.u, under = offRoad ? groundAt(-S.u, d) + .02 : cy;
+  let carY = S.air ? S.y : under, pitch = Math.atan(slopeAt(d) * 2) * .5;
+  if (S.ramp) { const r = S.ramp, k = clamp((d - (r.d - r.hl)) / (2 * r.hl), 0, 1); carY += k * r.h; pitch += Math.atan(r.h / (2 * r.hl)) * Math.min(1, k * 4); }
+  if (S.air) pitch = Math.atan(S.vy / Math.max(S.v, 5)) * (S.gliding ? .35 : .7);
+  const air = Math.max(0, carY - under); // how high it flies, for the camera
+  const bank = offRoad && !S.air ? Math.atan(groundAt(-S.u + .6, d) - groundAt(-S.u - .6, d)) * .8 : 0;
   // where the camera wants to be
   let ex, ey, ez, lx, ly, lz, fov = 1;
   if (S.mode === 'garage') {
@@ -612,9 +724,9 @@ function frame(now) {
   } else {
     const moving = S.mode === 'run' || S.mode === 'stop', back = moving ? 9 : 10.5, b = d - back;
     const follow = Math.abs(S.u) > RW ? .9 : .6; // off the road, the camera follows the car out
-    ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? 4.2 : 5.6); ez = b;
+    ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? 4.2 : 5.6) + air * .75 + wing * 2.2; ez = b; // up with it when it flies
     // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
-    const ah = d + (moving ? 14 : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? 1.1 : .2); lz = ah;
+    const ah = d + (moving ? 14 : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? 1.1 : .2) + air * .6; lz = ah;
     if (!moving) { ex = carX - 5.5; ey = roadY(d) + 3.6; ez = d - 7.5; lx = carX - .5; ly = roadY(d) + .5; lz = d - 1.8; } // before the launch: from the side and behind, so the spring and plate show
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
@@ -640,11 +752,12 @@ function frame(now) {
     if (t.kind === 'cone') {
       if (!t.hit) gfx.draw(meshes.cone, M4.place(mTmp, x, y, t.d, ty));
       else { const k = S.runT - t.hit; if (k < 1.4) gfx.draw(meshes.cone, M4.place(mTmp, x + Math.sign(t.u - S.u || 1) * -2 * k, y + 5 * k - 9 * k * k, t.d + (t.hitV || 10) * .8 * k, ty + k * 9, k * 7)); }
-    } else gfx.draw(t.kind === 'boost' ? meshes.boost : meshes.puddle, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d))));
+    } else if (t.kind === 'part') { if (!t.hit) gfx.draw(meshes.part, M4.place(mTmp, x, y + t.h + Math.sin(now * .003 + t.i) * .15, t.d, now * .0025)); }
+    else gfx.draw(t.kind === 'boost' ? meshes.boost : t.kind === 'ramp' ? meshes.ramp : meshes.puddle, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d))));
   }
   // the car, its shadow and wheels
-  gfx.draw(meshes.shadow, M4.place(mTmp, carX, carY + .04, d, yaw, pitch));
-  const bounce = S.mode === 'run' ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = clamp(-S.vu * .02, -.08, .08) + bank + .035 * Math.min(S.damage, 3) + (offRoad && S.v > 2 ? Math.sin(S.runT * 31) * .02 : 0); // a dented car leans
+  { const k = 1 / (1 + air * .08); gfx.draw(meshes.shadow, M4.place(mTmp, carX, under + .04, d, yaw, S.air ? Math.atan(slopeAt(d) * 2) * .5 : pitch, 0, k, 1, k)); } // stays on the ground, smaller the higher it flies
+  const bounce = S.mode === 'run' && !S.air ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = (S.gliding ? clamp(-S.vu * .05, -.3, .3) : clamp(-S.vu * .02, -.08, .08)) + bank + .035 * Math.min(S.damage, 3) + (offRoad && S.v > 2 ? Math.sin(S.runT * 31) * .02 : 0); // a dented car leans
   M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
   // smoke from a damaged car, more the worse it is
   if (S.damage && S.mode !== 'title' && S.mode !== 'garage' && smoke.length < 30 && Math.random() < dt * 5 * Math.min(S.damage, 3)) smoke.push({ x: carX + (Math.random() - .5) * .6, y: carY + 1.3, z: d + 1.1, t: 0 });
@@ -655,6 +768,9 @@ function frame(now) {
   }
   gfx.draw(carModel.body, mCar);
   for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, -S.spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mCar, mTmp)); }
+  // the glider: its wings open while gliding; it grows a little with each level
+  wing += (S.gliding - wing) * Math.min(1, dt * 7);
+  if (wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * wing, .8 + .2 * wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
   if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
   gfx.end();
@@ -664,6 +780,7 @@ function frame(now) {
   if (dist !== shown.dist) { hud.dist.textContent = fmt(dist); shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * PAY_PER_M * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
+  if (S.mode === 'run' || S.mode === 'stop') prompt(canGlide() ? GLIDE_PROMPT : '');
   if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleY(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
 }
 
@@ -692,7 +809,7 @@ keepPieces(0, true);
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { S, save, stats, setMode, action, press, things, visTris,
+window.rrDebug = { S, save, stats, canGlide, setMode, action, press, things, visTris, hasPart: i => RREcon.hasPart(save, 'glider', i),
   price: (kind, level) => RREcon.price(kind, level), // coins from level to level + 1; Infinity when maxed
   buy: kind => { const r = RREcon.buy(save, kind); if (!r) return false; store(); showBest(); if (r.rebuilt >= 0) setCar(); return r; },
 };
