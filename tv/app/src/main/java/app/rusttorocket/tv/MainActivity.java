@@ -47,8 +47,9 @@ import java.util.Map;
  * the page itself (link.js), so the app only has to tell it the TV's address and name.
  */
 public class MainActivity extends Activity {
-    private static final String TAG = "RustToRocket";
+    private static final String TAG = "ClunkerDash";
     // Never change this: saved coins and upgrades belong to this origin. Nothing is fetched from it.
+    // From the game's first name, Rust to Rocket. Kept on purpose: the save lives under this origin and package.
     private static final String ORIGIN = "https://rust-to-rocket.invalid/";
     private static final int PAGE_WIDTH = 1280;
     private static final int SHORTEST_TAP_MS = 80;
@@ -122,7 +123,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        // The page's console goes to the log, which is how frame rates are read: adb logcat -s RustToRocket
+        // The page's console goes to the log, which is how frame rates are read: adb logcat -s ClunkerDash
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage m) {

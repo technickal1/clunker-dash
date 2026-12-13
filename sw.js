@@ -1,4 +1,4 @@
-// Rust to Rocket offline support. The publish workflow replaces VERSION on each release.
+// Clunker Dash offline support. The publish workflow replaces VERSION on each release.
 // Everything is fetched fresh when online (so a new page never runs with an old script) and from the saved copy offline.
 const VERSION='rr-dev',FILES=['./','index.html','game.js','gfx.js','economy.js','cars.js','garage.js','qr.js','link.js','controller.html','pad/index.html','music.mp3','fonts/baloo2.woff2','manifest.webmanifest','controller.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>Promise.all(FILES.map(f=>c.add(new Request(f,{cache:'reload'})).catch(()=>{})))).then(()=>self.skipWaiting())));

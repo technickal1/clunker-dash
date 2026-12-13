@@ -1,4 +1,4 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
-rootProject.name = "rust-to-rocket-tv"
+rootProject.name = "clunker-dash-tv"
 include(":app")

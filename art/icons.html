@@ -12,7 +12,7 @@ const car=(x,y,k)=>{g.save();g.translate(x,y);g.scale(k,k);
  g.fillStyle='#b13a20';g.beginPath();g.moveTo(-14,-6);g.lineTo(-20,-16);g.lineTo(-8,-6);g.fill();
  g.fillStyle='#232633';for(const wx of[-6,18]){g.beginPath();g.arc(wx,11,6,0,7);g.fill();}g.restore();};
 if(Q.has('banner')){car(W*.8,H*.72,s*1.1);g.fillStyle='#fff';g.strokeStyle='#1d2b4a';g.lineWidth=s*3;g.font=`800 ${s*30}px B`;g.textBaseline='top';
- for(const[t,y]of[['Rust to',H*.08],['Rocket',H*.38]]){g.strokeText(t,W*.06,y);g.fillText(t,W*.06,y);} }
+ for(const[t,y]of[['Clunker',H*.08],['Dash',H*.38]]){g.strokeText(t,W*.06,y);g.fillText(t,W*.06,y);} }
 else car(W*.5,H*.56,s*1.6);
 document.title='ready';});
 </script>

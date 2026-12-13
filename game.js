@@ -1,4 +1,4 @@
-// Rust to Rocket: the game. Uses gfx.js for drawing and link.js for phones.
+// Clunker Dash: the game. Uses gfx.js for drawing and link.js for phones.
 // The road runs along +z. d is the distance along the road, u how far the car is from its middle (+ is right).
 // Looking down +z, the screen's right is world -x, so a place on the road is at x = curveX(d) - u.
 'use strict';
@@ -125,10 +125,10 @@ function rustBucket() {
   m.box(-.03, 1.1, 1.5, .03, 1.2, 1.7, chrome); // bonnet badge
   return { body: m, wheel: { r: .42, w: .32, at: [[-.95, .42, 1.25], [.95, .42, 1.25], [-.95, .42, -1.3], [.95, .42, -1.3]] } };
 }
-// cars.js adds the rest as window.RR_CARS, in rebuild order; the built-in Rust Bucket stands in for anything missing.
-const CARS = window.RR_CARS && RR_CARS.length ? RR_CARS : [{ name: 'Rust Bucket', make: rustBucket }];
+// cars.js adds the rest as window.RR_CARS, in rebuild order; the built-in Clunker stands in for anything missing.
+const CARS = window.RR_CARS && RR_CARS.length ? RR_CARS : [{ name: 'Clunker', make: rustBucket }];
 const carTier = () => Math.min(RREcon.tier(save.car), CARS.length - 1);
-const CAR_NAMES = ['Rust Bucket', 'Family Wagon', 'Trail Truck', 'Hot Hatch', 'Thunder GT', 'Rocket'];
+const CAR_NAMES = ['Clunker', 'Family Wagon', 'Trail Truck', 'Hot Hatch', 'Thunder GT', 'Rocket'];
 const carName = t => CARS[t]?.name || CAR_NAMES[t] || 'Rocket';
 
 // ---------- Scenery, built in 60 m pieces as the car goes ----------
@@ -505,7 +505,7 @@ function showJoin() {
 }
 if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
   hhHost({
-    code: roomCode, secret, name: window.rrApp?.name?.() || 'Rust to Rocket',
+    code: roomCode, secret, name: window.rrApp?.name?.() || 'Clunker Dash',
     address: () => window.rrApp?.address?.() || '',
     open: n => { phones.set(n, true); showJoin(); tellPhones(); pop('Phone connected', ''); },
     heard: (n, t) => {

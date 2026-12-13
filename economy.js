@@ -1,11 +1,11 @@
-// Rust to Rocket's economy: what the three upgrades cost, what each level does, and when the car rebuilds.
+// Clunker Dash's economy: what the three upgrades cost, what each level does, and when the car rebuilds.
 // Pure numbers, no page or drawing, so tools/econ-sim.js (and Node tests) can load it as is.
 // Tuned so a family can buy something after nearly every run: see tools/econ-sim.js for the numbers it was checked with.
 'use strict';
 const RREcon = (() => {
   const KINDS = ['launcher', 'car', 'income'];
   const CAR_EVERY = 5;                              // the car rebuilds into the next one every 5 Car levels
-  const TIERS = 6;                                  // Rust Bucket, Family Wagon, Trail Truck, Hot Hatch, Thunder GT, Rocket
+  const TIERS = 6;                                  // Clunker, Family Wagon, Trail Truck, Hot Hatch, Thunder GT, Rocket
   const MAX = { launcher: 30, car: CAR_EVERY * (TIERS - 1), income: 20 };
   // Price of going from level n to n+1: base * grow^n, then rounded to a friendly number.
   const BASE = { launcher: 80, car: 100, income: 150 };

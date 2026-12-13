@@ -14,7 +14,7 @@
 
   async function room(words) {
     const from = await crypto.subtle.importKey('raw', text.encode(words), 'PBKDF2', false, ['deriveBits']);
-    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: text.encode('rust-to-rocket-room-1'), iterations: 60000 }, from, 384));
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: text.encode('rust-to-rocket-room-1') /* first name, kept: phones and TV must match */, iterations: 60000 }, from, 384));
     const key = await crypto.subtle.importKey('raw', bits.slice(16), 'AES-GCM', false, ['encrypt', 'decrypt']);
     return {
       name: 'r/' + hex(bits.slice(0, 16)),

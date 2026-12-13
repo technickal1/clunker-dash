@@ -9,7 +9,7 @@ q=${1:-auto}
 tv=$(cat build/tv-serial)
 end=$((SECONDS + ${BENCH_SECONDS:-180}))
 # Read from a separate process, not a pipe: logcat only notices a closed pipe when it next prints, which after the last result is never.
-exec 3< <(exec adb -s "$tv" logcat -v brief -s RustToRocket:I)
+exec 3< <(exec adb -s "$tv" logcat -v brief -s ClunkerDash:I)
 log=$!
 trap 'kill "$log" 2>/dev/null || true' EXIT
 while read -r -t 30 line <&3; do

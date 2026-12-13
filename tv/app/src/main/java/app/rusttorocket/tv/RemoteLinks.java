@@ -24,7 +24,7 @@ import java.util.Map;
  * grants it) the remotes still work, at their usual speed.
  */
 final class RemoteLinks implements InputManager.InputDeviceListener {
-    private static final String TAG = "RustToRocketLinks";
+    private static final String TAG = "ClunkerDashLinks";
 
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());

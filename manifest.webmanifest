@@ -1,8 +1,8 @@
 {
-  "name": "Rust to Rocket",
-  "short_name": "Rust to Rocket",
+  "name": "Clunker Dash: Car Evolution",
+  "short_name": "Clunker Dash",
   "description": "Launch your junker down the road, upgrade, and rebuild it into a rocket.",
-  "id": "/rust-to-rocket/",
+  "id": "/clunker-dash/",
   "start_url": "index.html",
   "scope": "./",
   "display": "fullscreen",

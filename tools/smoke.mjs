@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Rust to Rocket browser smoke test and frame-time check, in headless Chromium (Playwright).
+// Clunker Dash browser smoke test and frame-time check, in headless Chromium (Playwright).
 //
 //   node tools/smoke.mjs                      desktop keyboard run, then the TV setup (remote keys, 1080p, rrTV)
 //   node tools/smoke.mjs --slow 4             also slows the CPU 4x (roughly a Chromecast-class CPU)
@@ -175,7 +175,7 @@ try {
   if (SLOW) results.push(await pass(browser, base, `tv-cpu${SLOW}x`, { tv: true, slow: SLOW }));
 } finally { await browser.close(); srv?.close(); }
 
-console.log('# Rust to Rocket smoke test' + (URL_ARG ? ' (' + URL_ARG + ')' : ''));
+console.log('# Clunker Dash smoke test' + (URL_ARG ? ' (' + URL_ARG + ')' : ''));
 console.log('Frame times are from headless Chromium drawing in software, so the gap between frames is not the TV\'s;');
 console.log('the game\'s own work per frame is the number to watch for regressions.\n');
 console.log('| Pass | Result | Run | Frames timed | Game work p50 / p95 / max ms | Frame gap p50 / p95 ms | Gaps over 33 ms |');

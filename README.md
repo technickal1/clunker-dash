@@ -1,4 +1,4 @@
-# Rust to Rocket
+# Clunker Dash
 
 A family slingshot car game for the living room: launch your junker down the road, coast and steer, turn distance into
 coins, upgrade, and rebuild it all the way into a rocket. Our own name, cars and art. Plain static files, no build step.

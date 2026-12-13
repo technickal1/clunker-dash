@@ -1,7 +1,7 @@
 {
-  "name": "rust-to-rocket-tools",
+  "name": "clunker-dash-tools",
   "private": true,
-  "description": "Playtest bots, balance sim and browser smoke test for Rust to Rocket. The game itself needs none of this.",
+  "description": "Playtest bots, balance sim and browser smoke test for Clunker Dash. The game itself needs none of this.",
   "type": "module",
   "scripts": {
     "sim": "node sim.mjs",

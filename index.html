@@ -2,8 +2,8 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1d2b4a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Rust to Rocket">
-<title>Rust to Rocket</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Clunker Dash">
+<title>Clunker Dash: Car Evolution</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
 @font-face{font-family:B;src:url(fonts/baloo2.woff2) format("woff2");font-weight:500 800;font-display:block}
 /* Everything is laid out for a 1280x720 screen and scaled to fit; on the TV 1u is one CSS pixel. No text under 28u. */
@@ -54,6 +54,7 @@ body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;trans
 #logo{display:grid;gap:calc(14*var(--u));justify-items:start}
 #logo h1{margin:0;font-size:calc(124*var(--u));line-height:.85;font-weight:800}
 #logo h1 b{display:block;color:#ffc83d}
+#logo h1 small{display:block;margin-top:calc(10*var(--u));font-size:calc(38*var(--u));line-height:1;letter-spacing:.06em;color:#d6e4ff}
 #titleMenu{display:grid;gap:calc(14*var(--u));justify-items:start}
 #titleMenu button{min-width:calc(330*var(--u));padding:calc(10*var(--u)) calc(36*var(--u));font:800 calc(42*var(--u)) B,system-ui,sans-serif;color:#fff;background:#34466e;border-color:transparent;cursor:pointer}
 #titleMenu button.on{background:#e8683a;border-color:#fff;animation:breathe2 1.4s ease-in-out infinite}
@@ -125,7 +126,7 @@ body[data-mode=garage] #pop{top:14%}
 <div id="pop" class="out" hidden></div>
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
-  <div id="logo" class="out"><h1>Rust to<b>Rocket</b></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel">Settings</button></div><div id="titleBest"></div></div>
+  <div id="logo" class="out"><h1>Clunker<b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel">Settings</button></div><div id="titleBest"></div></div>
   <div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
 </div>
 <div id="end" class="card panel" hidden>

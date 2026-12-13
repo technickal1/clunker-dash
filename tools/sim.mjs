@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Rust to Rocket balance sim: bots play the real game.js headless, buy upgrades between runs, and we count.
+// Clunker Dash balance sim: bots play the real game.js headless, buy upgrades between runs, and we count.
 //
 //   node tools/sim.mjs                 full report (a few seconds)
 //   node tools/sim.mjs --quick         fewer runs, for CI
@@ -188,7 +188,7 @@ const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 const report = { pricesReal: PRICES_REAL, shop: SHOP, careers: {}, sweeps: {} };
 const lines = [];
 const P = (s = '') => lines.push(s);
-P(`# Rust to Rocket balance sim`);
+P(`# Clunker Dash balance sim`);
 P(`${CAREERS} careers of up to ${RUNS} runs per bot, shop policy "${SHOP}", prices ${PRICES_REAL ? 'from the game' : 'PLACEHOLDER (x1.2 a level from ' + JSON.stringify(PLACEHOLDER) + '): the game has no prices yet'}.`);
 P(`Play time counts driving plus ${OVERHEAD_S} s a run for the launch, end card and shopping.`);
 P();

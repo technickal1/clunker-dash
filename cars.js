@@ -1,5 +1,5 @@
-// Rust to Rocket's six cars, one for each rebuild of the Car upgrade, all our own designs:
-// Rust Bucket, Family Wagon, Trail Truck, Hot Hatch, Thunder GT and Rocket.
+// Clunker Dash's six cars, one for each rebuild of the Car upgrade, all our own designs:
+// Clunker, Family Wagon, Trail Truck, Hot Hatch, Thunder GT and Rocket.
 // Each is a few side profiles pushed out sideways (hulls), with paint, glass and lights laid on them as thin decals,
 // which costs two triangles each. That keeps the look simple and toy-like while staying cheap for the Chromecast.
 // Load after gfx.js. Sets window.RR_CARS = [{ name, look, make }] in rebuild order. make() returns
@@ -159,7 +159,7 @@ function arches(h, wheel, bottom, col, pad = .1) {
 }
 const exhaust = (m, x, y, z, r = .07, len = .35, col = [110, 110, 118]) => lathe(m, [[z - len, r], [z, r]], 6, { x, y, col, capA: [25, 25, 28] });
 
-// ---------- 1. Rust Bucket: boxy, patched, one door from another car ----------
+// ---------- 1. Clunker: boxy, patched, one door from another car ----------
 function rustBucket() {
   const m = new Mesh(), rust = [214, 104, 52], dark = [150, 70, 40], cream = [236, 210, 160], teal = [60, 170, 170], grey = [150, 150, 158], primer = [170, 166, 160];
   const wheel = { r: .42, w: .32, at: wheelsAt(.95, .42, 1.3, -1.3) };
@@ -327,7 +327,7 @@ function rocket() {
 }
 
 window.RR_CARS = [
-  { name: 'Rust Bucket', look: 'Boxy, patched, one door from another car', make: rustBucket },
+  { name: 'Clunker', look: 'Boxy, patched, one door from another car', make: rustBucket },
   { name: 'Family Wagon', look: 'Long roof, wood side panels, luggage on the rack', make: familyWagon },
   { name: 'Trail Truck', look: 'Lifted pickup, big tires, light bar and snorkel', make: trailTruck },
   { name: 'Hot Hatch', look: 'Short and sporty, racing stripes nose to tail', make: hotHatch },

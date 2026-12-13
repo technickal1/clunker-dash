@@ -1,4 +1,4 @@
-// Rust to Rocket's drawing: a very small WebGL renderer for low-poly, flat-shaded scenery.
+// Clunker Dash's drawing: a very small WebGL renderer for low-poly, flat-shaded scenery.
 // Light is baked into each vertex's color when a mesh is built, so the GPU only transforms and fogs: cheap enough for
 // the Chromecast's Mali-G31. 16 bytes a vertex (3 floats, 4 color bytes). Matrices are column-major Float32Arrays
 // made once and reused, so drawing a frame allocates nothing.

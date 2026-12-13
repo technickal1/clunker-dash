@@ -1,4 +1,4 @@
-// Rust to Rocket's garage: the screen between runs with the three upgrade cards (Launcher, Car, Coins) and Go.
+// Clunker Dash's garage: the screen between runs with the three upgrade cards (Launcher, Car, Coins) and Go.
 // game.js makes one with RRGarage({...}) and hands it the remote's keys while it is open. Prices come from economy.js.
 // Remote: Left and Right pick a card, OK buys, Down goes to Go, Up comes back. Touch: tap a card to buy, tap Go.
 'use strict';

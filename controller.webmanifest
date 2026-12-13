@@ -1,8 +1,8 @@
 {
-  "name": "Rust to Rocket controller",
+  "name": "Clunker Dash controller",
   "short_name": "R2R Pad",
-  "description": "Steer Rust to Rocket on the TV from this phone.",
-  "id": "/rust-to-rocket/controller",
+  "description": "Steer Clunker Dash on the TV from this phone.",
+  "id": "/clunker-dash/controller",
   "start_url": "controller.html",
   "scope": "./",
   "display": "standalone",
