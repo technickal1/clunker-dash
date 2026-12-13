@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1d2b4a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Clunker Dash">
+<title>Clunker Dash: Car Evolution</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<!-- The start page every game of ours opens on, on a phone or tablet (as House Horde's): play here, or be a controller for the TV. -->
+<style>
+@font-face{font-family:B;src:url(fonts/baloo2.woff2) format("woff2");font-weight:500 800}
+@font-face{font-family:Title;src:url(fonts/kanit-title.woff2) format("woff2")}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:manipulation}
+body{--u:clamp(1px,.27vmin,1.9px);height:100dvh;background:#1d2b4a;color:#fff;font:700 calc(24*var(--u))/1.15 B,system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:calc(16*var(--u));
+padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+h1{margin:0;text-align:center;font:calc(56*var(--u))/1 Title,B,sans-serif;text-transform:uppercase}h1 b{font-weight:inherit;color:#ffc83d}
+nav{display:grid;gap:calc(18*var(--u));width:min(100%,calc(380*var(--u)))}
+a{color:inherit;text-decoration:none;border-radius:calc(32*var(--u));padding:calc(16*var(--u)) calc(12*var(--u));display:grid;justify-items:center;gap:calc(6*var(--u));text-align:center;border:calc(4*var(--u)) solid #ffffff33}
+a:active{filter:brightness(1.2)}a:focus-visible{outline:5px solid #ffc83d}a i{font-style:normal;font-size:calc(66*var(--u));line-height:1.1}a b{font-size:calc(36*var(--u));font-weight:800}
+.play{background:#e8683a}.pad{background:#34466e}
+@media(orientation:landscape){nav{grid-template-columns:1fr 1fr;width:min(100%,calc(760*var(--u)))}}
+</style></head><body>
+<h1>Clunker <b>Dash</b></h1>
+<nav><a class="play" href="index.html?play"><i>🚗</i><b id="here">Play on this phone</b><span>No TV needed</span></a>
+<a class="pad" href="controller.html"><i>🎮</i><b>Be a controller</b><span id="tv">Play together on the TV</span></a></nav>
+<script>
+// the page fits the device it is on: what doesn't fit is drawn smaller, and nothing scrolls
+const B = document.body, fit = () => { B.style.removeProperty('--u'); const b = parseFloat(getComputedStyle(B).fontSize) / 24; for (let u = b; u > b * .4 && (B.scrollHeight > B.clientHeight + 1 || B.scrollWidth > B.clientWidth + 1);) B.style.setProperty('--u', (u *= .96) + 'px'); };
+addEventListener('resize', fit); if (document.fonts) document.fonts.ready.then(fit); setTimeout(fit);
+const ua = navigator.userAgent, ipad = /iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1, tablet = ipad || /Android/.test(ua) && !/Mobile/.test(ua);
+document.getElementById('here').textContent = 'Play on this ' + (ipad ? 'iPad' : tablet ? 'tablet' : /iPhone|Android/.test(ua) ? 'phone' : 'device');
+try { const tv = JSON.parse(localStorage.getItem('rr-c-tv')); if (tv && tv.name) document.getElementById('tv').textContent = 'Connects to ' + tv.name; } catch (e) {}
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script></body></html>

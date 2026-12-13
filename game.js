@@ -534,6 +534,9 @@ const seats = [makeSeat(0)];
 let seat = seats[0], S = seat.S, PREV = seat.PREV, input = seat.input, smoke = seat.smoke, dust = seat.dust, cam = seat.cam;
 function useSeat(s) { seat = s; S = s.S; PREV = s.PREV; input = s.input; smoke = s.smoke; dust = s.dust; cam = s.cam; }
 const MAX_SEATS = 4;
+// What the phones and the TV say to each other has a version. A phone with an older page than the TV reloads itself
+// (once), and then picks the same person again. Raise it with every change to the messages (controller.html too).
+const LINK_V = 2;
 // ---------- The family: who plays, as in House Horde ----------
 // Six people, each with a name, a face, a colour and a pattern (no two share a colour or a pattern). Each phone picks
 // who is playing on it and can change their own name, face, colour and pattern; the TV keeps the list (rr-family).
@@ -1216,7 +1219,7 @@ function tellPhones(only) {
   if (!host || !phones.size) return;
   for (const [n, s] of phones) {
     if (only && s !== only) continue;
-    if (!s) { host.send(n, JSON.stringify({ mode: 'full', label: '', full: true })); continue; }
+    if (!s) { host.send(n, JSON.stringify({ mode: 'full', label: '', full: true, v: LINK_V })); continue; }
     asSeat(s, () => tellPhone(n));
   }
 }
@@ -1227,7 +1230,7 @@ function tellPhone(n) {
   // pad: which controls the phone shows. act: what its action button does now. fly: the glider's nose is steerable.
   const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: seat.sentButton, fly: seat.sentFly, auto: autoExtra(), manual: manualExtra(), player: seats.length > 1 || seat.m >= 0 ? { n: seat.n + 1, name: look.name, face: look.face, color: look.color, pattern: look.pattern } : null,
     // the family, for the phone's "Who's playing?" sheet: who this phone is (me), who's taken, and the choices to edit with
-    me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
+    v: LINK_V, me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
   host.send(n, t);
 }
 // The road's extra when it's built and works by itself (the phone says so on its idle button), else ''.

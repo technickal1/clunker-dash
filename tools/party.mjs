@@ -32,6 +32,7 @@ for (const layout of ['lanes', 'quads']) {
   check((await R(() => rrDebug.seats.length)) === 4, 'four phones get four cars');
   check((await told(15))?.full === true, 'a fifth phone is told all four cars are taken');
   check((await told(12))?.player?.name === 'Player 2', 'each phone is told which player it is');
+  check((await told(12))?.v >= 2 && (await told(15))?.v >= 2, 'every phone is told the link version (an older phone page reloads itself)');
   if (layout === 'lanes') {
     // the family, as in House Horde: each phone picks who it is, nobody can be picked twice, each edits only themselves
     const say = (n, t) => R(([n, t]) => rrDebug.phones.heard(n, t), [n, t]);
