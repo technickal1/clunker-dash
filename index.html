@@ -240,6 +240,25 @@ body:not(.tv) .upArt{height:calc(88*var(--u))}body:not(.tv) .upSub{min-height:0}
 body:not(.tv) #garageGo{bottom:var(--bot);min-width:calc(560*var(--u))}
 }
 #nogl{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:calc(40*var(--u));padding:var(--pad)}
+/* Players on one TV: a lane each (multiplayer). Each lane has its own label; the one-player numbers step aside. */
+body.split #hud>*,body.split #prompt,body.split #power,body.split #parts{display:none!important}
+.lane{position:fixed;pointer-events:none;box-shadow:inset 0 0 0 calc(4*var(--u)) var(--me)}
+body.split #endDist,body.split #endBest,body.split #endExtra{display:none!important}
+body.split #end{z-index:3}
+.lane .tag{position:absolute;left:50%;top:calc(var(--top) + 70*var(--u));transform:translateX(-50%);display:flex;align-items:center;gap:calc(10*var(--u));padding:calc(6*var(--u)) calc(16*var(--u));border-radius:calc(30*var(--u));background:#1d2b4ae6;border:calc(4*var(--u)) solid var(--me);font-size:calc(30*var(--u));font-weight:800;white-space:nowrap}
+.lane .tag i{width:calc(30*var(--u));height:calc(30*var(--u));border-radius:50%;background-color:var(--me);flex:none}
+.lane .tag b{color:#ffe39a}
+.lane .say{position:absolute;left:50%;bottom:calc(40*var(--u));transform:translateX(-50%);margin:0;padding:calc(8*var(--u)) calc(20*var(--u));border-radius:calc(24*var(--u));background:#1d2b4ae6;font-size:calc(30*var(--u));font-weight:800;white-space:nowrap}
+.lane .pow{position:absolute;right:calc(18*var(--u));bottom:calc(110*var(--u));width:calc(22*var(--u));height:30%;border-radius:calc(11*var(--u));background:#ffffff44;border:calc(3*var(--u)) solid #fff;overflow:hidden}
+.lane .pow i{position:absolute;inset:0;background:var(--me);transform-origin:bottom}
+.pat-Stripes{background-image:repeating-linear-gradient(45deg,#fff9 0 3px,transparent 3px 8px)}
+.pat-Dots{background-image:radial-gradient(#fffb 28%,transparent 32%);background-size:50% 50%}
+.pat-Checks{background-image:conic-gradient(#fffa 25%,transparent 0 50%,#fffa 0 75%,transparent 0);background-size:50% 50%}
+.pat-Zigzag{background-image:linear-gradient(135deg,#fff9 25%,transparent 25%),linear-gradient(225deg,#fff9 25%,transparent 25%);background-size:40% 40%}
+#endParty{list-style:none;margin:calc(10*var(--u)) 0 0;padding:0;display:grid;gap:calc(6*var(--u))}
+#endParty li{display:flex;align-items:center;gap:calc(10*var(--u));font-size:calc(30*var(--u));font-weight:700}
+#endParty li i{width:calc(28*var(--u));height:calc(28*var(--u));border-radius:50%;background-color:var(--me);flex:none}
+#endParty li b{margin-left:auto;color:#ffe39a}
 </style></head><body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
@@ -258,7 +277,7 @@ body:not(.tv) #garageGo{bottom:var(--bot);min-width:calc(560*var(--u))}
 <div id="end" class="card panel" hidden>
   <h2 id="endTitle">Nice run!</h2><div id="endDist">0 m</div>
   <div class="row"><span><i class="coin"></i> <b id="endCoins">+0</b></span></div>
-  <div id="endBest"></div><div id="endExtra" hidden></div><div class="hint" id="again">Press OK to go again</div>
+  <div id="endBest"></div><ol id="endParty" hidden></ol><div id="endExtra" hidden></div><div class="hint" id="again">Press OK to go again</div>
 </div>
 <div id="garage" hidden>
   <div id="garageTop" class="out"><h2>Garage</h2><div id="garageCoins">0</div></div>
@@ -275,6 +294,7 @@ body:not(.tv) #garageGo{bottom:var(--bot);min-width:calc(560*var(--u))}
   <h2>Settings</h2>
   <button data-do="units">Units: <span id="setUnits">Miles and feet</span></button>
   <button data-do="cam">Camera: <span id="setCam">Close</span></button>
+  <button data-do="split">Four players: <span id="setSplit">Lanes</span></button>
   <button data-do="music">Music: <span id="setMusic">On</span></button>
   <button data-do="pad">Phone: <span id="setPad">Swipe pad</span></button>
   <button data-do="boosters">Boosters: <span id="setBoost">Automatic</span></button>

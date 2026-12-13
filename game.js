@@ -40,7 +40,7 @@ const roadSave = i => save.roads[i] || (save.roads[i] = { best: 0, time: 0, done
 // pad: the phone's controls ('swipe' touchpad, or 'button': a steering strip and an action button). boosters: 'auto', or
 // 'button' (the turbo and parachute wait for Down / the phone's button). pitch: the glider steers up and down too (a trial).
 // cam: how close the camera rides behind the car while driving (CAMS).
-const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close', split: 'lanes' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -125,7 +125,7 @@ buildThings();
 // A part already found is gone from the road for good; hit marks it (and anything driven over this run).
 // The road's extra (its 3 parts lie on this road) and the garage's cards for it: the three upgrades, then the extra.
 const extraOf = () => hasExtra() ? ROAD.extra : null, shopOf = () => RREcon.shop(extraOf());
-const markThings = () => { for (const st of seats) { st.hits = things.map(t => t.kind === 'part' && RREcon.hasPart(save, ROAD.extra, t.i) ? -1 : 0); st.hitV = things.map(() => 0); } }; // what each seat has hit, by thing (t.id); loadRoad and reset call it
+const markThings = (only = seats) => { for (const st of only) { st.hits = things.map(t => t.kind === 'part' && RREcon.hasPart(save, ROAD.extra, t.i) ? -1 : 0); st.hitV = things.map(() => 0); } }; // what each seat has hit, by thing (t.id); loadRoad and reset call it
 // seat.thingAt: the first thing not yet behind that seat's car
 function boostMesh() {
   const m = new Mesh(), y = .02, base = [235, 110, 30], arrow = [255, 225, 70], W = BOOST.hw, a = W * .78;
@@ -528,10 +528,15 @@ const newInput = () => ({ keys: new Set(), phone: 0, phoneAt: 0, touch: 0, lift:
 // one seat and nothing else changes. Keeping each player's state in their own seat means one player's phone can never
 // move another player's car (the bug House Horde's lanes were built to avoid).
 const newCam = () => ({ x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1, shift: 0 });
-const makeSeat = n => ({ n, S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0 });
+const makeSeat = n => ({ n, S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0, snap: true, modeAt: 0, toast: '', toastAt: 0, result: null, sentButton: '', sentFly: false });
 const seats = [makeSeat(0)];
 let seat = seats[0], S = seat.S, PREV = seat.PREV, input = seat.input, smoke = seat.smoke, dust = seat.dust, cam = seat.cam;
 function useSeat(s) { seat = s; S = s.S; PREV = s.PREV; input = s.input; smoke = s.smoke; dust = s.dust; cam = s.cam; }
+// Each player's look, as in House Horde: a colour and a pattern each, so nobody depends on colour alone.
+const SEAT_LOOK = [{ name: 'Player 1', color: '#4aa3ff', pattern: 'Stripes' }, { name: 'Player 2', color: '#ff5a5f', pattern: 'Dots' }, { name: 'Player 3', color: '#ffc83d', pattern: 'Checks' }, { name: 'Player 4', color: '#3ddc84', pattern: 'Zigzag' }];
+const MAX_SEATS = 4;
+// Runs a function as another seat, then goes back to the one that was current.
+function asSeat(s, f) { const was = seat; useSeat(s); try { return f(); } finally { useSeat(was); } }
 RRPlay.setManual(settings.boosters === 'button');
 // The glider's nose, with the "Glider: up and down" setting: +1 up (holds height, costs speed), -1 down (dives, gains
 // speed). Up and Down on a remote, or the phone's finger moving up and down while gliding.
@@ -551,7 +556,7 @@ const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 1.5;
 let clock = 0; // seconds of game steps, in every mode: what turns Sky Hop's fans and slides its bumpers
 function step() {
   keepPrev();
-  clock += DT;
+  if (!seat.n) clock += DT; // (once a step, however many players)
   const st = stats();
   if (S.mode === 'pull') {
     S.pullT += DT;
@@ -786,6 +791,8 @@ function finish() {
   if (fastest) rs.time = time;
   const opened = checkUnlock();
   store(); showBest();
+  seat.result = { m, earned, best: best && save.runs > 1, finished: S.finished, time };
+  if (seat.n) { setMode('end'); asSeat(seats[0], showParty); return; } // another player's run: the end card is the first player's, with everyone on it
   $('endDist').textContent = fmt(distOf(m)) + ' ' + distUnit();
   $('endCoins').textContent = '+' + fmt(earned);
   $('endBest').innerHTML = S.finished ? '⏱ ' + time.toFixed(1) + ' s' + (fastest && save.runs > 1 ? ' · Best time!' : rs.time ? ' · best ' + rs.time.toFixed(1) + ' s' : '')
@@ -799,7 +806,7 @@ function finish() {
   ex.hidden = !ex.textContent; ex.classList.toggle('gold', S.gotPart || !!opened);
   const nx = RREcon.next(save, shopOf());
   $('again').textContent = OK + (nx && !nx.short ? ' to upgrade' : ' to try again');
-  setMode('end');
+  setMode('end'); showParty();
   if (opened) pendingRoad = opened;
 }
 // The next road opens when this one is finished and its car is fully built (economy.js decides). Returns the road
@@ -876,16 +883,18 @@ function roadMeshes(fresh) {
 }
 function reset() {
   if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
-  touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; snap = true; seat.thingAt = 0; markThings(); RRPlay.reset(S);
+  touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; seat.snap = true; seat.thingAt = 0; markThings([seat]); RRPlay.reset(S);
   Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, fall: null, launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0 }); runId++; smoke.length = 0; dust.length = 0;
   Object.assign(S, BODY0); keepPrev();
 }
 
 // ---------- Screens ----------
-let before = 'ready', menuAt = 0, modeAt = 0, snap = false;
+let before = 'ready', menuAt = 0, modeAt = 0;
 // What to call the action button here
 const OK = TV ? 'Press OK' : matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Press Space';
 function setMode(m) {
+  if (seat.n) { S.mode = m; seat.modeAt = performance.now(); tellPhones(seat); return; } // another player's car: no screens of its own
+  if (seats.length > 1 && (m === 'ready' || m === 'garage' || m === 'title')) guestsTo(m === 'ready' ? 'ready' : 'wait');
   if ((m === 'pause' || m === 'settings') && S.mode !== 'pause' && S.mode !== 'settings') before = S.mode;
   S.mode = m; modeAt = performance.now();
   document.body.dataset.mode = m;
@@ -922,7 +931,7 @@ function buttonNow() {
 }
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
-function pop(text, kind) { const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
+function pop(text, kind) { if (seat.n) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
 const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
@@ -951,11 +960,12 @@ function choose(what, step = 1, btn = null) {
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
   else if (what === 'pad') setPad(settings.pad === 'button' ? 'swipe' : 'button');
   else if (what === 'boosters') { settings.boosters = settings.boosters === 'button' ? 'auto' : 'button'; RRPlay.setManual(settings.boosters === 'button'); keepSettings(); showSettings(); tellPhones(); }
+  else if (what === 'split') { settings.split = settings.split === 'quads' ? 'lanes' : 'quads'; keepSettings(); showSettings(); }
   else if (what === 'cam') { const k = Object.keys(CAMS), i = k.indexOf(settings.cam); settings.cam = k[((i < 0 ? 0 : i) + (step < 0 ? k.length - 1 : 1)) % k.length]; keepSettings(); showSettings(); }
   else if (what === 'pitch') { settings.pitch = !settings.pitch; keepSettings(); showSettings(); tellPhones(); }
 }
 function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
-function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
+function showSettings() { $('setSplit').textContent = settings.split === 'quads' ? 'Quarters' : 'Lanes'; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
 for (const id of ['pause', 'settings', 'titleMenu', 'slots']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do, 1, b); } });
 // The Load Game card: pick one of the three games (an empty one starts a new game), or erase one (asks first).
 let slotsAt = 'pick', eraseI = 0;
@@ -993,7 +1003,9 @@ const HOLD = TV ? 'Hold OK' : matchMedia('(pointer: coarse)').matches ? 'Hold' :
 function launchPrompt(m) { return m === 'ready' ? HOLD + ' to pull back' : m === 'pull' ? 'Let go to launch!' : ''; }
 function action() {
   // a child mashing OK while the car rolls shouldn't skip the result, or launch with no power
-  const since = performance.now() - modeAt;
+  const since = performance.now() - (seat.n ? seat.modeAt : modeAt);
+  if (seat.n) { if (S.mode === 'ready' && since >= 300) { S.pullT = 0; setMode('pull'); } return; } // another player: only their own launch
+  if (S.mode === 'end' && stillDriving()) { pop('Waiting for ' + stillDriving() + (stillDriving() > 1 ? ' cars' : ' car'), ''); return; }
   if (S.mode === 'end' && since < 900 || (S.mode === 'ready' || S.mode === 'pull') && since < 300) return;
   switch (S.mode) {
     case 'title': menuItems()[menuAt]?.click(); break;
@@ -1018,7 +1030,7 @@ function press(key, down) {
   if (!$('update').hidden && $('update').classList.contains('done')) { if (down) $('update').hidden = true; return; } // any key closes "Updated!"
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
-  if (key === 'Back') { if (down) back(); return; }
+  if (key === 'Back') { if (down && !seat.n) back(); return; }
   // The title's menu is a grid: Play across the top, Settings and Load Game side by side under it. On Play, Left and Right pick
   // the road; on the bottom row they move between Settings and Load Game, and Up goes back to Play.
   if (S.mode === 'title' && /^Arrow/.test(key)) {
@@ -1108,22 +1120,59 @@ addEventListener('pointerdown', () => startMusic(), { capture: true });
 // screen by itself. It sends "K key 1|0" for buttons and "A x" for steering, x from -1 to 1. We send it {mode, label}.
 const phones = new Map();
 let host = null;
+const sentTo = new Map(); // what each pretend phone was told (tests only: rrDebug.phones.fake())
 const roomCode = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
 const secret = (() => { let s = ls('rr-secret'); if (!s) { s = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); ls('rr-secret', s); } return s; })();
 let phonePowerAt = 0;
-function tellPower() { // the phone's meter follows the pull, about 15 times a second
-  if (!host || !phones.size || S.mode !== 'pull' || performance.now() - phonePowerAt < 66) return;
-  phonePowerAt = performance.now(); const t = JSON.stringify({ p: Math.round(S.power * 100) / 100 });
-  for (const n of phones.keys()) host.send(n, t);
+function tellPower() { // each phone's meter follows its own car's pull, about 15 times a second
+  if (!host || !phones.size || performance.now() - phonePowerAt < 66) return;
+  phonePowerAt = performance.now();
+  for (const [n, s] of phones) if (s && s.S.mode === 'pull') host.send(n, JSON.stringify({ p: Math.round(s.S.power * 100) / 100 }));
 }
-function tellPhones() {
+// ---------- Players on one TV ----------
+// The first phone shares the first car with the remote, as before. Each phone after that brings a car of its own, up
+// to four; the screen splits into a lane each (or quarters, in Settings). Everyone launches together each round.
+// For now every car is built from the same game's garage (the "Family game"); its coins go into that garage.
+function seatFor(n) {
+  const taken = new Set([...phones.values()].filter(Boolean).map(s => s.n));
+  if (!taken.has(0)) return seats[0];
+  if (seats.length >= MAX_SEATS) return null;
+  let k = 1; while (seats.some(s => s.n === k)) k++;
+  const s = makeSeat(k); seats.push(s);
+  asSeat(s, () => { reset(); S.mode = seats[0].S.mode === 'ready' ? 'ready' : 'wait'; }); // joining mid-run: in from the next round
+  return s;
+}
+function leave(s) { const i = seats.indexOf(s); if (i > 0) seats.splice(i, 1); for (const l of laneTags.splice(0)) l.remove(); }
+// The first player moved on: everyone else gets ready too (or waits while the garage or the title is open).
+function guestsTo(m) { for (const s of seats) if (s.n) asSeat(s, () => { reset(); S.mode = m; seat.modeAt = performance.now(); seat.result = null; tellPhones(seat); }); }
+// how many other cars are still on the road (the round ends when every car has stopped)
+const stillDriving = () => seats.filter(s => s.n && ['pull', 'run', 'stop'].includes(s.S.mode)).length;
+// The end card with everyone on it: each player's distance, longest first, and a star for a new best.
+function showParty() {
+  const el = $('endParty'); if (!el) return;
+  el.hidden = seats.length < 2; if (el.hidden) return;
+  const rows = seats.filter(s => s.result || s.S.mode !== 'wait').map(s => ({ s, r: s.result })).sort((a, b) => (b.r?.m ?? -1) - (a.r?.m ?? -1));
+  const left = stillDriving(), coins = rows.reduce((n, { r }) => n + (r?.earned || 0), 0);
+  $('endTitle').textContent = left ? 'Waiting for ' + left + (left > 1 ? ' cars…' : ' car…') : 'Round over!';
+  $('endCoins').textContent = '+' + fmt(coins);
+  el.innerHTML = rows.map(({ s, r }) => `<li style="--me:${SEAT_LOOK[s.n].color}"><i class="pat-${SEAT_LOOK[s.n].pattern}"></i><span>${SEAT_LOOK[s.n].name}</span><b>${r ? fmt(distOf(r.m)) + ' ' + distUnit() + (r.best ? ' ★' : '') : '…'}</b></li>`).join('');
+}
+// Each phone hears about its own player's car (only); a phone with no seat (all four taken) is told so.
+function tellPhones(only) {
   if (!host || !phones.size) return;
+  for (const [n, s] of phones) {
+    if (only && s !== only) continue;
+    if (!s) { host.send(n, JSON.stringify({ mode: 'full', label: '', full: true })); continue; }
+    asSeat(s, () => tellPhone(n));
+  }
+}
+function tellPhone(n) {
   const label = { title: 'OK', ready: 'Hold to pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
   const g = !!stats().glide, run = S.mode === 'run' || S.mode === 'stop';
-  sentButton = buttonNow(); sentFly = flyNow();
+  seat.sentButton = buttonNow(); seat.sentFly = flyNow(); const look = SEAT_LOOK[seat.n];
   // pad: which controls the phone shows. act: what its action button does now. fly: the glider's nose is steerable.
-  const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: sentButton, fly: sentFly, auto: autoExtra(), manual: manualExtra() });
-  for (const n of phones.keys()) host.send(n, t);
+  const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: seat.sentButton, fly: seat.sentFly, auto: autoExtra(), manual: manualExtra(), player: seats.length > 1 ? { n: seat.n + 1, name: look.name, color: look.color, pattern: look.pattern } : null });
+  host.send(n, t);
 }
 // The road's extra when it's built and works by itself (the phone says so on its idle button), else ''.
 function autoExtra() {
@@ -1132,8 +1181,7 @@ function autoExtra() {
 // Whether it waits for the button (the boosters setting), so the phone can say it isn't ready yet.
 const manualExtra = () => (ROAD.extra === 'turbo' || ROAD.extra === 'chute') && settings.boosters === 'button';
 // During a run the action button's job changes (a turbo charge ready, a glide starting): tell the phones when it does.
-let sentButton = '', sentFly = false;
-function tellButton() { if (host && phones.size && (buttonNow() !== sentButton || flyNow() !== sentFly)) tellPhones(); }
+function tellButton() { if (host && phones.size && (buttonNow() !== seat.sentButton || flyNow() !== seat.sentFly)) tellPhones(seat); }
 function showJoin() {
   const url = SITE + 'controller.html#' + roomCode;
   $('joinCode').innerHTML = [...roomCode].map(c => `<b>${c}</b>`).join('');
@@ -1142,21 +1190,26 @@ function showJoin() {
   if (window.hhQr) { const q = hhQr(url), svg = $('joinQr'); svg.setAttribute('viewBox', `0 0 ${q.s} ${q.s}`); svg.firstElementChild.setAttribute('d', q.d); }
   $('phoneCount').textContent = phones.size ? phones.size + (phones.size === 1 ? ' phone' : ' phones') + ' connected' : '';
 }
+// What the TV does when a phone comes, speaks and goes. The tests drive these too, with pretend phones (rrDebug.phones).
+const phoneLink = {
+  open: n => { const s = seatFor(n); phones.set(n, s); showJoin(); tellPhones(); pop(s ? (s.n ? SEAT_LOOK[s.n].name + ' joined' : 'Phone connected') : 'All four cars are taken', ''); },
+  heard: (n, t) => { const s = phones.get(n); if (!s) return; asSeat(s, () => heardFrom(t)); },
+  gone: n => { if (!phones.has(n)) return; const s = phones.get(n); phones.delete(n); if (s) asSeat(s, () => { input.phone = 0; input.lift = 0; input.keys.clear(); }); if (s && s.n) leave(s); showJoin(); }, // nothing it held stays held
+};
 if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
   hhHost({
     code: roomCode, secret, name: window.rrApp?.name?.() || 'Clunker Dash',
     address: () => window.rrApp?.address?.() || '',
-    open: n => { phones.set(n, true); showJoin(); tellPhones(); pop('Phone connected', ''); },
-    heard: (n, t) => {
-      if (t.startsWith('A ')) { const x = parseFloat(t.slice(2)); if (Number.isFinite(x)) { input.phone = clamp(x, -1, 1); input.phoneAt = performance.now(); } return; }
-      if (t.startsWith('Y ')) { const y = parseFloat(t.slice(2)); if (Number.isFinite(y)) { input.lift = clamp(y, -1, 1); input.liftAt = performance.now(); } return; }
-      if (t === 'S pad button' || t === 'S pad swipe') { setPad(t.slice(6)); return; } // the phone's own style switch
-      const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
-      if (m) press(m[1], m[2] === '1');
-    },
-    gone: n => { phones.delete(n); input.phone = 0; input.lift = 0; input.keys.clear(); showJoin(); }, // nothing it held stays held
+    ...phoneLink,
   }).then(h => { host = h; }).catch(e => console.log('phones off: ' + e.message));
 } else $('join').hidden = true;
+function heardFrom(t) {
+      if (t.startsWith('A ')) { const x = parseFloat(t.slice(2)); if (Number.isFinite(x)) { input.phone = clamp(x, -1, 1); input.phoneAt = performance.now(); } return; }
+      if (t.startsWith('Y ')) { const y = parseFloat(t.slice(2)); if (Number.isFinite(y)) { input.lift = clamp(y, -1, 1); input.liftAt = performance.now(); } return; }
+      if (t === 'S pad button' || t === 'S pad swipe') { if (!seat.n) setPad(t.slice(6)); return; } // the phone's own style switch
+      const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
+      if (m) press(m[1], m[2] === '1');
+}
 showJoin();
 
 // ---------- Camera and frame ----------
@@ -1171,9 +1224,11 @@ const camOf = () => CAMS[settings.cam] || CAMS.close;
 const CAMS_P = { close: { back: 5.8, up: 3, ahead: 14, look: 0 }, medium: { back: 7.6, up: 3.9, ahead: 15, look: .2 }, far: { back: 12, up: 6, ahead: 17, look: .5 } };
 // how far each portrait view moves the picture up (share of half the screen), to clear the screen's panels
 const PORT_SHIFT = { run: 0, ready: 0, title: .15, garage: .56, end: 0 };
-const portrait = () => !TV && canvas.height > canvas.width * 1.05;
+// (a lane of a split TV screen is tall and narrow too, so it gets the same camera)
+let viewW = 1, viewH = 1; // the view being drawn, in pixels
+const portrait = () => (!TV || seats.length > 1) && viewH > viewW * 1.05;
 // the view's height (radians) for a portrait screen of this shape: tall enough to show about a road's width near the car
-const portraitFov = () => clamp(2 * Math.atan(.48 * canvas.height / canvas.width), 1, 1.6);
+const portraitFov = () => clamp(2 * Math.atan(.48 * viewH / viewW), 1, 1.6);
 // seat.camD: the car's d the camera last followed
 const mCar = M4.make(), mBase = M4.make(), mTmp = M4.make(), mTmp2 = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
 // seat.wing: how open the glider's wings are, 0 to 1
@@ -1182,23 +1237,46 @@ let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0, fpsN = 0, fps
 const hud = { track: $('track'), dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
 let shown = { dist: -1, speed: -1, coins: -1, flagW: -1, power: -1, parts: -1 };
 addEventListener('resize', () => { shown.flagW = shown.dist = -1; }); // turned sideways or upright: the road bar's width changed
-function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
-  if (lost || document.hidden) return;
-  if (S.mode !== 'pause') { acc += dt; let n = 0; while (acc >= DT && n++ < 6) { step(); acc -= DT; } if (acc > DT) acc = DT; }
-  // Steps come 60 a second, frames whenever the screen wants them (120 on some tablets): the car is drawn between its
-  // last two steps, so it glides rather than judders. (al: how far between, 0 to 1.)
-  const al = S.mode === 'pause' ? 1 : clamp(acc / DT, 0, 1), mix = (a, b) => a + (b - a) * al;
-  tellPower();
-  // slow frames during a run: draw fewer pixels
-  frameCount++;
-  if (S.mode === 'run' && dt > .024) slowFrames++; else if (dt < .02) slowFrames = Math.max(0, slowFrames - 1);
-  if (slowFrames > 90 && scale > .6 && !window.rrFixedScale) { scale = Math.round((scale - .1) * 10) / 10; slowFrames = fastFrames = 0; resize(); console.log('Drawing at ' + scale); }
-  if (scale < 1 && dt < .018 && !window.rrFixedScale) { if (++fastFrames > 600) { scale = Math.min(1, Math.round((scale + .1) * 10) / 10); fastFrames = 0; resize(); console.log('Drawing at ' + scale); } } else fastFrames = 0;
-  // the frame rate goes to the TV's log every 10 seconds of driving, for tuning
-  if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, tris: visTris(), d: Math.round(S.d) })); fpsN = fpsT = 0; } }
+// Where player i of n draws, in pixels from the bottom left: lanes side by side, or quarters for four (Settings).
+function laneRect(i, n) {
+  const W = canvas.width, H = canvas.height;
+  if (n === 4 && settings.split === 'quads') { const w = W >> 1, h = H >> 1; return [(i & 1) * w, i < 2 ? h : 0, w, h]; }
+  const w = Math.floor(W / n); return [i * w, 0, i === n - 1 ? W - i * w : w, H];
+}
+// Each lane's own label, over its top: the player's colour, pattern and name, distance, speed, and what to do now.
+const laneTags = [];
+function laneTag(i, s, x, y, w, h) {
+  let el = laneTags[i];
+  if (!el) { el = laneTags[i] = document.createElement('div'); el.className = 'lane'; el.innerHTML = '<div class="tag"><i></i><span></span><b></b></div><p class="say"></p><div class="pow"><i></i></div>'; document.body.append(el); }
+  const L = SEAT_LOOK[s.n], W = canvas.width, H = canvas.height, st = s.S;
+  const key = [x, y, w, h, W, H].join();
+  if (el.dataset.at !== key) { el.dataset.at = key; Object.assign(el.style, { left: x / W * 100 + '%', width: w / W * 100 + '%', top: (H - y - h) / H * 100 + '%', height: h / H * 100 + '%' }); }
+  if (el.dataset.n !== String(s.n)) { el.dataset.n = s.n; el.style.setProperty('--me', L.color); el.querySelector('.tag i').className = 'pat-' + L.pattern; el.querySelector('.tag span').textContent = L.name; }
+  const d = fmt(distOf(Math.max(0, st.d))) + ' ' + distUnit(), b = el.querySelector('.tag b'); if (b.textContent !== d) b.textContent = d;
+  const toast = performance.now() - s.toastAt < 1500 ? s.toast : '';
+  const say = toast || { ready: (s.n ? 'Hold' : HOLD) + ' to pull back', pull: 'Let go to launch!', wait: 'Next round soon', end: s.result?.best ? 'New best! ★' : 'Done' }[st.mode] || '';
+  const p = el.querySelector('.say'); if (p.textContent !== say) p.textContent = say; p.hidden = !say;
+  const pw = el.querySelector('.pow'); pw.hidden = st.mode !== 'pull'; if (!pw.hidden) pw.firstElementChild.style.transform = `scaleY(${st.power})`;
+}
+function laneTagsOff() { if (laneTags.length) for (const l of laneTags.splice(0)) l.remove(); }
 
+// Another player's car in this view, at its place on the road (only within 90 m: further off it's a speck).
+const mOB = M4.make(), mOC = M4.make();
+function drawOther(o, mix, myD) {
+  const s = o.S, P = o.PREV, d = mix(P.d, s.d);
+  if (Math.abs(d - myD) > 90 || !['pull', 'run', 'stop', 'end', 'ready'].includes(s.mode)) return;
+  const u = mix(P.u, s.u), off = Math.abs(u) > RW, under = off ? groundAt(-u, d) + .02 : surf(roadY, d) + .02;
+  let y = s.air ? (P.air ? mix(P.y, s.y) : s.y) : under; if (s.ramp) { const r = s.ramp; y += clamp((d - (r.d - r.hl)) / (2 * r.hl), 0, 1) * r.h; }
+  const yaw = Math.atan2(curveDX(d), 1) + mix(P.hd, s.hd) + mix(P.hk, s.hk), pitch = s.air ? (P.air ? mix(P.ap, s.ap) : s.ap) : groundPitch(d);
+  M4.place(mOB, surf(curveX, d) - u, y, d, yaw, pitch, 0);
+  M4.mul(mOC, mOB, M4.mul(mTmp2, M4.place(mTmp, 0, .5 + mix(P.bh, s.bh), 0, 0, mix(P.bp, s.bp), mix(P.br, s.br)), M4.place(mWheel, 0, -.5, 0)));
+  gfx.draw(carModel.body, mOC);
+  const spin = mix(P.spin, s.spin), ws = mix(P.ws, s.ws);
+  for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], w[2] > 0 ? -ws : 0, -spin); gfx.draw(wheelMesh, M4.mul(mWheel, mOB, mTmp)); }
+}
+
+// One player's view of the road, into part of the screen (x, y from the bottom left, as WebGL counts).
+function drawView(dt, now, mix, vx, vy, vw, vh) {
   const d = mix(PREV.d, S.d), u = mix(PREV.u, S.u), cx = surf(curveX, d), cy = surf(roadY, d) + .02, yaw = Math.atan2(curveDX(d), 1) + mix(PREV.hd, S.hd) + mix(PREV.hk, S.hk);
   const offRoad = Math.abs(u) > RW, carX = cx - u, under = offRoad ? groundAt(-u, d) + .02 : cy;
   let carY = S.air ? (PREV.air ? mix(PREV.y, S.y) : S.y) : under, pitch = groundPitch(d);
@@ -1239,13 +1317,13 @@ function frame(now) {
   }
   if (S.shake > 0) { const j = S.shake * .6; ex += (Math.random() - .5) * j; ey += (Math.random() - .5) * j; }
   // ride along with the car before easing toward the new spot, so at speed the camera doesn't trail metres behind
-  if (seat.camD !== null && !snap) { const dz = d - seat.camD; cam.z += dz; cam.az += dz; } seat.camD = d;
-  const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); snap = false;
+  if (seat.camD !== null && !seat.snap) { const dz = d - seat.camD; cam.z += dz; cam.az += dz; } seat.camD = d;
+  const k = seat.snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); seat.snap = false;
   cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k; cam.shift += (shift - cam.shift) * k;
   { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }
 
   const [first, last2] = keepPieces(cam.z, frameCount < 3);
-  gfx.begin(canvas.width, canvas.height, cam.x, cam.y, cam.z, cam.ax, cam.ay, cam.az, cam.fov, cam.shift);
+  gfx.begin(vw, vh, cam.x, cam.y, cam.z, cam.ax, cam.ay, cam.az, cam.fov, cam.shift, vx, vy);
   for (let p = first; p <= last2; p++) gfx.draw(pieces.get(p), mI);
   gfx.multiply(true); for (let p = first; p <= last2; p++) gfx.draw(shades.get(p), mI); gfx.multiply(false); // the trees' and rocks' shadows
   // the launcher's moving parts
@@ -1296,6 +1374,8 @@ function frame(now) {
   gfx.draw(carModel.body, mCar);
   { const spin = mix(PREV.spin, S.spin), ws = mix(PREV.ws, S.ws), hang = S.air ? .06 : 0; // the front wheels steer; in the air they hang a little
     for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1] - hang, w[2], w[2] > 0 ? -ws : 0, -spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mBase, mTmp)); } }
+  // the other players' cars, when they're near this one
+  for (const o of seats) if (o !== seat) drawOther(o, mix, d);
   // the glider: its wings open while gliding; it grows a little with each level
   seat.wing += (S.gliding - seat.wing) * Math.min(1, dt * 7);
   if (seat.wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * seat.wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * seat.wing, .8 + .2 * seat.wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
@@ -1303,6 +1383,30 @@ function frame(now) {
   if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
   gfx.end();
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
+  if (lost || document.hidden) return;
+  if (S.mode !== 'pause') { acc += dt; let n = 0; while (acc >= DT && n++ < 6) { for (const s of seats) { useSeat(s); step(); } useSeat(seats[0]); acc -= DT; } if (acc > DT) acc = DT; }
+  // Steps come 60 a second, frames whenever the screen wants them (120 on some tablets): the car is drawn between its
+  // last two steps, so it glides rather than judders. (al: how far between, 0 to 1.)
+  const al = S.mode === 'pause' ? 1 : clamp(acc / DT, 0, 1), mix = (a, b) => a + (b - a) * al;
+  tellPower();
+  // slow frames during a run: draw fewer pixels
+  frameCount++;
+  if (S.mode === 'run' && dt > .024) slowFrames++; else if (dt < .02) slowFrames = Math.max(0, slowFrames - 1);
+  if (slowFrames > 90 && scale > .6 && !window.rrFixedScale) { scale = Math.round((scale - .1) * 10) / 10; slowFrames = fastFrames = 0; resize(); console.log('Drawing at ' + scale); }
+  if (scale < 1 && dt < .018 && !window.rrFixedScale) { if (++fastFrames > 600) { scale = Math.min(1, Math.round((scale + .1) * 10) / 10); fastFrames = 0; resize(); console.log('Drawing at ' + scale); } } else fastFrames = 0;
+  // the frame rate goes to the TV's log every 10 seconds of driving, for tuning
+  if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, tris: visTris(), d: Math.round(S.d) })); fpsN = fpsT = 0; } }
+
+  // one view per player: the whole screen, or a lane each (quarters for four, with that setting)
+  const split = seats.length > 1 && !['title', 'garage', 'slots', 'settings'].includes(S.mode);
+  document.body.classList.toggle('split', split);
+  if (!split) { viewW = canvas.width; viewH = canvas.height; drawView(dt, now, mix, 0, 0, canvas.width, canvas.height); laneTagsOff(); }
+  else { for (let i = 0; i < seats.length; i++) { const [x, y, w, h] = laneRect(i, seats.length); viewW = w; viewH = h; useSeat(seats[i]); drawView(dt, now, mix, x, y, w, h); laneTag(i, seats[i], x, y, w, h); } useSeat(seats[0]); }
+  const d = mix(PREV.d, S.d);
 
   // the numbers, changed only when they change
   const dist = distOf(d), kmh = speedOf(S.v), R = ROAD, total = R.flags[R.flags.length - 1];
@@ -1363,7 +1467,7 @@ reset(); setMode('title'); // (reset gives the extras their per-run state: witho
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { get S() { return S; }, get seats() { return seats; }, useSeat, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
+window.rrDebug = { get S() { return S; }, get seats() { return seats; }, useSeat, phones: { ...phoneLink, sent: n => sentTo.get(n) || [], fake() { host = { send: (n, t) => { const a = sentTo.get(n) || []; a.push(t); if (a.length > 60) a.shift(); sentTo.set(n, a); } }; } }, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
   save, stats, canGlide, setMode, action, press, visTris, hasPart: i => RREcon.hasPart(save, ROAD.extra, i), get extra() { return extraOf(); }, econ: RREcon,
   get things() { return things; }, get road() { return roadNow; }, roads: ROADS,
   setRoad: i => { reset(); loadRoad(i); setCar(); }, // the bots pick a road between runs, like the title's picker

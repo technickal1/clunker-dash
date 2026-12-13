@@ -27,6 +27,8 @@ jobs:
         run: npm install && npx playwright install --with-deps chromium
       - name: Smoke test and frame times
         run: node tools/smoke.mjs --slow 4
+      - name: Players on one TV, with pretend phones
+        run: node tools/party.mjs
       - name: Keep screenshots and numbers
         if: always()
         uses: actions/upload-artifact@v4
