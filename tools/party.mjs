@@ -86,7 +86,11 @@ for (const layout of ['lanes', 'quads']) {
   await R(() => rrDebug.phones.open(16));
   check((await modes()).at(-1) === 'wait', 'a phone that joins mid-run waits for the next round');
   // the round ends only when every car has stopped
-  for (let i = 0; i < 90; i++) { const m = await modes(); if (m[0] === 'end' && m.slice(1).some(x => x !== 'end' && x !== 'wait')) { await R(() => rrDebug.action()); check((await modes())[0] === 'end', "OK on the end card waits while other cars still drive"); break; } if (!m.some(x => ['run', 'stop', 'pull'].includes(x))) break; await wait(500); }
+  for (let i = 0; i < 90; i++) { const m = await modes(); if (m[0] === 'end' && m.slice(1).some(x => x !== 'end' && x !== 'wait')) { await R(() => rrDebug.action()); check((await modes())[0] === 'end', "OK on the end card waits while other cars still drive");
+      const mid = await R(() => ({ wait: document.body.classList.contains('waitCars'), card: getComputedStyle(document.getElementById('end')).visibility, fin: !document.querySelector('.lane .fin').hidden }));
+      check(mid.wait && mid.card === 'hidden' && mid.fin, `while others still drive, the big card stays out of the way and the lane shows its own finish (${JSON.stringify(mid)})`);
+      await pg.screenshot({ path: path.join(ROOT, `tools/out/party-${layout}-waiting.png`) });
+      break; } if (!m.some(x => ['run', 'stop', 'pull'].includes(x))) break; await wait(500); }
   for (let i = 0; i < 90 && (await modes()).some(x => ['run', 'stop', 'pull'].includes(x)); i++) await wait(500);
   if (layout === 'lanes') {
     const g = await R(() => { const S = rrDebug.seats; return { own: S[1].result?.earned, kept: JSON.parse(localStorage.getItem('rr-person-2'))?.coins, tv: rrDebug.save.coins, shared: S.filter(s => s.key === 'rr-save' && s.result).reduce((n, s) => n + s.result.earned, 0) }; });
@@ -94,6 +98,7 @@ for (const layout of ['lanes', 'quads']) {
   }
   const card = await R(() => ({ title: document.getElementById('endTitle').textContent, rows: document.querySelectorAll('#endParty li').length }));
   if (layout === 'lanes') check(await R(() => !document.querySelector('#endParty b b') && /<b>x/.test(document.getElementById('endParty').textContent)), "a name is shown as typed, never as page code");
+  check(!(await R(() => document.body.classList.contains('waitCars'))), 'once every car has stopped, the big card shows everyone');
   check(card.title === 'Round over!' && card.rows === 3, `the end card lists everyone who drove (${card.title}, ${card.rows} rows)`);
   await pg.screenshot({ path: path.join(ROOT, `tools/out/party-${layout}-end.png`) });
   await wait(1000); await R(() => rrDebug.action()); await wait(300);

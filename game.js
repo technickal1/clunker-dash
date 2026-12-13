@@ -1048,7 +1048,8 @@ function buttonNow() {
 }
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
-function pop(text, kind) { if (seat.n) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
+// (with others playing, a driving player's words go in their own lane, not over everyone's)
+function pop(text, kind) { if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
 const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
@@ -1305,7 +1306,7 @@ function seatFor(n) {
   asSeat(s, () => { reset(); S.mode = seats[0].S.mode === 'ready' ? 'ready' : 'wait'; }); // joining mid-run: in from the next round
   return s;
 }
-function leave(s) { const i = seats.indexOf(s); famVer++; if (i > 0) seats.splice(i, 1); for (const l of laneTags.splice(0)) l.remove(); }
+function leave(s) { const i = seats.indexOf(s); famVer++; if (i > 0) seats.splice(i, 1); for (const l of laneTags.splice(0)) l.remove(); if (seats[0].S.mode === 'end') asSeat(seats[0], showParty); } // (the car the end card waited on may be this one)
 // The first player moved on: everyone else gets ready too (or waits while the garage or the title is open).
 function guestsTo(m) { for (const s of seats) if (s.n) asSeat(s, () => { fitSeat(s); reset(); S.mode = m; seat.modeAt = performance.now(); seat.result = null; tellPhones(seat); }); }
 // how many other cars are still on the road (the round ends when every car has stopped)
@@ -1313,10 +1314,11 @@ const stillDriving = () => seats.filter(s => s.n && ['pull', 'run', 'stop'].incl
 // The end card with everyone on it: each player's distance, longest first, and a star for a new best.
 function showParty() {
   const el = $('endParty'); if (!el) return;
-  el.hidden = seats.length < 2; if (el.hidden) return;
+  el.hidden = seats.length < 2; if (el.hidden) { document.body.classList.remove('waitCars'); return; }
   const rows = seats.filter(s => s.result || s.S.mode !== 'wait').map(s => ({ s, r: s.result })).sort((a, b) => (b.r?.m ?? -1) - (a.r?.m ?? -1));
   const left = stillDriving(), coins = rows.reduce((n, { r }) => n + (r?.earned || 0), 0);
   $('endTitle').textContent = left ? 'Waiting for ' + left + (left > 1 ? ' cars…' : ' car…') : 'Round over!';
+  document.body.classList.toggle('waitCars', !!left); // (until then each lane shows its own finish card)
   $('endCoins').textContent = '+' + fmt(coins);
   el.innerHTML = rows.map(({ s, r }) => { const L = lookOf(s); return `<li style="--me:${L.color}"><i class="pat-${L.pattern}">${L.face}</i><span>${esc(L.name)}</span><b>${r ? fmt(distOf(r.m)) + ' ' + distUnit() + (r.best ? ' ★' : '') : '…'}</b></li>`; }).join('');
 }
@@ -1415,15 +1417,18 @@ function laneRect(i, n) {
 const laneTags = [];
 function laneTag(i, s, x, y, w, h) {
   let el = laneTags[i];
-  if (!el) { el = laneTags[i] = document.createElement('div'); el.className = 'lane'; el.innerHTML = '<div class="tag"><i></i><span></span><b></b></div><p class="say"></p><div class="pow"><i></i></div>'; document.body.append(el); }
+  if (!el) { el = laneTags[i] = document.createElement('div'); el.className = 'lane'; el.innerHTML = '<div class="tag"><i></i><span></span><b></b></div><p class="say"></p><div class="fin" hidden></div><div class="pow"><i></i></div>'; document.body.append(el); }
   const L = lookOf(s), W = canvas.width, H = canvas.height, st = s.S;
   const key = [x, y, w, h, W, H].join();
   if (el.dataset.at !== key) { el.dataset.at = key; Object.assign(el.style, { left: x / W * 100 + '%', width: w / W * 100 + '%', top: (H - y - h) / H * 100 + '%', height: h / H * 100 + '%' }); }
   const who = s.n + ':' + famVer; if (el.dataset.n !== who) { el.dataset.n = who; el.style.setProperty('--me', L.color); const i = el.querySelector('.tag i'); i.className = 'pat-' + L.pattern; i.textContent = L.face; el.querySelector('.tag span').textContent = L.name; }
   const d = fmt(distOf(Math.max(0, st.d))) + ' ' + distUnit(), b = el.querySelector('.tag b'); if (b.textContent !== d) b.textContent = d;
   const toast = performance.now() - s.toastAt < 1500 ? s.toast : '';
-  const say = toast || { ready: (s.n ? 'Hold' : HOLD) + ' to pull back', pull: 'Let go to launch!', wait: 'Next round soon', end: s.result?.best ? 'New best! ★' : 'Done' }[st.mode] || '';
+  const say = toast || st.mode === 'end' ? toast : { ready: (s.n ? 'Hold' : HOLD) + ' to pull back', pull: 'Let go to launch!', wait: 'Next round soon' }[st.mode] || '';
   const p = el.querySelector('.say'); if (p.textContent !== say) p.textContent = say; p.hidden = !say;
+  // this player's own finish card, in their lane (the big card with everyone waits until every car has stopped)
+  const r = st.mode === 'end' && s.result, f = el.querySelector('.fin'), fk = r ? [r.m, r.earned, r.best, r.finished, r.time].join() : '';
+  if (f.dataset.k !== fk) { f.dataset.k = fk; f.hidden = !r; if (r) f.innerHTML = `<b>${r.finished ? '⏱ ' + r.time.toFixed(1) + ' s' : fmt(distOf(r.m)) + ' ' + distUnit()}</b><span>${COIN} +${fmt(r.earned)}</span>${r.best ? '<em>★ New best!</em>' : ''}`; }
   const pw = el.querySelector('.pow'); pw.hidden = st.mode !== 'pull'; if (!pw.hidden) pw.firstElementChild.style.transform = `scaleY(${st.power})`;
   // a face over each other player's ghost car in this lane (moved with a transform, so the page isn't laid out again)
   for (const o of seats) {
@@ -1511,6 +1516,8 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
     if (moving && port) shift = PORT_SHIFT.run;
   }
   if (S.shake > 0) { const j = S.shake * .6; ex += (Math.random() - .5) * j; ey += (Math.random() - .5) * j; }
+  // with others playing, a player who has finished watches their car from a camera slowly circling it (Nick)
+  if (seats.length > 1 && S.mode === 'end') { const a = Math.PI + (performance.now() - (seat.n ? seat.modeAt : modeAt)) / 1000 * .35; ex = carX + Math.sin(a) * 6.5; ez = d + Math.cos(a) * 6.5; ey = Math.max(carY + 2.6, groundY(curveX(ez) - ex, ez) + 1.6); lx = carX; ly = carY + .7; lz = d; fov = pf; shift = 0; }
   // ride along with the car before easing toward the new spot, so at speed the camera doesn't trail metres behind
   if (seat.camD !== null && !seat.snap) { const dz = d - seat.camD; cam.z += dz; cam.az += dz; } seat.camD = d;
   const k = seat.snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); seat.snap = false;
