@@ -151,6 +151,9 @@ body.menu #pad{grid-template-rows:auto auto minmax(0,1fr)} /* (the TV's screen b
 .card .buy.no{background:#ffffff14;color:#c4d2ee}.card.done .buy{background:none}
 .card .sub{font-size:calc(14*var(--u));color:#ffe39a;text-align:center}
 .cx .list{display:grid;gap:calc(8*var(--u))}
+.cx .mode{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:calc(12*var(--u));text-align:left;align-items:center;padding:calc(14*var(--u))}
+.cx .mode i{grid-row:1/3;font:normal calc(46*var(--u))/1 sans-serif;font-style:normal}.cx .mode b{font-size:calc(30*var(--u))}.cx .mode span{font-size:calc(16*var(--u));font-weight:700;color:#cfe0ff}
+.cx .mode.on{background:linear-gradient(150deg,#ff9e61,#e8683a 55%,#b8461f)}.cx .mode.on span{color:#fff}
 .cx .res{display:grid;gap:calc(4*var(--u));text-align:center;padding:calc(12*var(--u));border-radius:calc(20*var(--u));background:linear-gradient(155deg,#3a5288,#22345c 55%,#182746);box-shadow:inset 1px 1px 0 #ffffff26,5px 6px 12px #070d1a}
 .cx .res .d{font-size:calc(40*var(--u))}.cx .res .c{font-size:calc(26*var(--u));color:#ffe39a}.cx .res .x{font-size:calc(16*var(--u));color:#cfe0ff}
 body.menu #touch{min-height:calc(110*var(--u))}body.menu #big{font-size:calc(26*var(--u))}
@@ -257,6 +260,7 @@ function show(o) {
   $('back').hidden = !!(o.player && o.player.n > 1); // (only the first player moves the TV's menus)
   const me = o.player; document.body.style.setProperty('--me', me && /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : 'transparent'); document.body.classList.toggle('player', !!me);
   if (me) $('small').dataset.who = me.name; else delete $('small').dataset.who;
+  if (o.play && ws && ws.readyState === 1) $('status').textContent = '✓ ' + (tv ? tv.name : 'the TV') + (me ? ' · ' + (o.play === 'Rivals' ? '🏁 ' : '🤝 ') + o.play : '');
   if (o.full) { $('big').textContent = 'All four cars are taken'; $('small').textContent = 'You can join when someone leaves'; return; }
   if (mode === 'wait') { $('big').textContent = 'Next round soon'; $('small').textContent = 'Your car joins when the next round starts'; return; }
   const [big, small] = !mode ? ['Waiting…', ''] : LAUNCH.test(mode) ? [o.label || 'Hold to pull back', 'Hold anywhere here, let go to launch']
@@ -307,6 +311,8 @@ function screen(o) {
         + `<div class="pic">${PIC[c.k] || '✨'}</div><div class="pips">${pips}</div><div class="st">${st}</div>${c.sub ? `<div class="sub">${esc(c.sub)}</div>` : ''}`
         + `<div class="buy${c.short ? ' short' : ''}${c.locked || c.buy === 'Next road' ? ' no' : ''}" style="--f:${(+c.f || 0).toFixed(3)}">${buy}</div></button>`;
     }).join('') + `</div>` + btn('card ' + m.cards.length, 'Go! ▶', 'big' + (m.at === m.cards.length ? ' on' : ''));
+  } else if (m.k === 'pick') {
+    h = `<h3>How do you want to play?</h3><div class="list">` + (m.modes || []).map((o, i) => `<button data-m="i ${i}" class="mode${m.at === i ? ' on' : ''}"><i>${esc(o.icon)}</i><b>${esc(o.name)}</b><span>${esc(o.line)}</span></button>`).join('') + '</div>';
   } else if (m.k === 'end') {
     h = `<div class="res"><h3>${esc(m.title)}</h3><div class="d">${esc(m.dist)}</div><div class="c">🪙 ${esc(m.coins)}</div><div class="x">${esc(m.best)}</div>${m.extra ? `<div class="x">${esc(m.extra)}</div>` : ''}</div>`
       + (m.wait ? `<div class="res"><div class="x">Waiting for ${m.wait} ${m.wait > 1 ? 'cars' : 'car'} to stop…</div></div>` : `<div class="row">${btn('back', 'Title')}${btn('next', 'Next ▶', 'big')}</div>`);
@@ -372,7 +378,7 @@ function garage(o) {
 }
 function drawShop() {
   const g = shopNow; $('shopTitle').textContent = 'Your garage · ' + g.road; $('shopCoins').textContent = '🪙 ' + num(g.coins);
-  $('shopNote').textContent = g.borrow ? "You're driving the TV game's car on this road. Your coins still come here." : '';
+  $('shopNote').textContent = g.borrow ? "You haven't reached " + g.road + " in your own garage yet, so you're driving the TV game's car here. Your coins still come to your garage." : '';
   $('items').innerHTML = g.items.map(i => `<div class="it"><i>${esc(i.icon)}</i><div><b>${esc(i.name)}</b><div class="bar">${Array.from({ length: i.max }, (_, n) => `<u${n < i.lv ? ' class="on"' : ''}></u>`).join('')}</div></div>`
     + `<button data-k="${esc(i.k)}"${i.can ? '' : ' disabled'}>${i.lv >= i.max ? '★ Maxed' : i.locked ? 'Find parts' : '🪙 ' + num(i.price)}</button></div>`).join('');
 }

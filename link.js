@@ -160,6 +160,19 @@
     })().catch(() => finish(null));
   });
 
+  /** Party kit standard (Nick, 2026-12-13): every couch game offers these two ways to play, picked before a round
+   * with more than one player, Teamwork first. Teamwork: one shared game (coins, garage, goal), anyone can buy, and
+   * the players' results add up to a team total with a team best. Rivals: each person's own progress, and the best
+   * result wins. The TV and the phones show the same pick, with these names and words. See kit/README.md. */
+  window.hhModes = {
+    def: 'team',
+    list: [
+      { id: 'team', name: 'Teamwork', icon: '🤝', line: 'One garage, coins together. Beat your team best!' },
+      { id: 'rivals', name: 'Rivals', icon: '🏁', line: 'Your own garage. The longest run wins!' },
+    ],
+    of: id => window.hhModes.list.find(m => m.id === id) || window.hhModes.list[0],
+  };
+
   /** The phone's side: looks like a WebSocket to the page. onsaved gets the TV's secret and name for next time. */
   window.hhDial = (words, id, onsaved) => {
     // stage, for the page to say what went wrong: 'start', 'relay' (a message relay reached), 'answered' (the TV

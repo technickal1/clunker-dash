@@ -35,6 +35,8 @@ jobs:
         run: node tools/companion.mjs
       - name: Phone link through the relay when the direct link fails
         run: node tools/relaylink.mjs
+      - name: Teamwork or Rivals (the party kit's mode pick)
+        run: node tools/teamwork.mjs
       - name: Keep screenshots and numbers
         if: always()
         uses: actions/upload-artifact@v4

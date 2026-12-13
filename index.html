@@ -290,6 +290,12 @@ body.split #end{z-index:3}
 .lane .fin{position:absolute;left:50%;bottom:calc(36*var(--u));transform:translateX(-50%);display:grid;justify-items:center;gap:calc(2*var(--u));padding:calc(10*var(--u)) calc(22*var(--u));border-radius:calc(22*var(--u));background:#1d2b4ae6;border:calc(4*var(--u)) solid var(--me);white-space:nowrap;max-width:94%}
 .lane .fin b{font-size:calc(40*var(--u));font-weight:800}.lane .fin span{font-size:calc(30*var(--u));color:#ffe39a;display:flex;align-items:center;gap:calc(6*var(--u))}.lane .fin em{font-style:normal;font-size:calc(30*var(--u));color:#ffc83d;font-weight:800}
 body.waitCars #end{visibility:hidden}
+/* Teamwork or Rivals, picked before a round with more than one player (the phones show the same two) */
+#pickList{display:flex;gap:calc(28*var(--u));margin-top:calc(10*var(--u))}
+#pickList button{width:calc(400*var(--u));padding:calc(26*var(--u));border-radius:calc(28*var(--u));border:calc(6*var(--u)) solid transparent;background:linear-gradient(155deg,#3d5791,#24365f 55%,#17233f);color:#fff;display:grid;gap:calc(8*var(--u));justify-items:center;cursor:pointer;font:800 calc(30*var(--u)) B,system-ui,sans-serif;box-shadow:0 calc(10*var(--u)) calc(24*var(--u)) #0008}
+#pickList button i{font:normal calc(90*var(--u))/1 sans-serif;font-style:normal}#pickList button b{font-size:calc(52*var(--u))}#pickList button span{font-size:calc(26*var(--u));font-weight:700;color:#cfe0ff}
+#pickList button.on{border-color:#ffc83d;transform:scale(1.05);background:linear-gradient(155deg,#ff9e61,#e8683a 55%,#b8461f)}#pickList button.on span{color:#fff}
+#endParty li.win b::after{content:" 👑"}
 /* With others playing, once every car has stopped: a slim strip along the bottom with everyone's distance (longest
    first), so the circling cameras and each lane's own finish card stay in view (Nick, 2026-12-13) */
 body.split #end{top:auto;bottom:calc(8*var(--u));transform:translateX(-50%);min-width:0;max-width:98%;padding:calc(8*var(--u)) calc(20*var(--u));display:flex;align-items:center;gap:calc(16*var(--u));flex-wrap:nowrap;white-space:nowrap}
@@ -340,6 +346,7 @@ body.split .lane .fin{bottom:calc(84*var(--u))}
   <div id="cards"></div>
   <button id="garageGo" class="panel">Go! ▶</button>
 </div>
+<div id="pick" class="card panel" hidden><h2>How do you want to play?</h2><div id="pickList"></div></div>
 <div id="pause" class="card panel" hidden>
   <h2>Paused</h2>
   <button data-do="resume">Keep going</button><button data-do="restart">Start the run again</button><button data-do="settings">Settings</button><button data-do="title">Title screen</button><button data-do="quit" id="quitBtn">Leave the game</button>
@@ -351,7 +358,7 @@ body.split .lane .fin{bottom:calc(84*var(--u))}
   <button data-do="units">Units: <span id="setUnits">Miles and feet</span></button>
   <button data-do="cam">Camera: <span id="setCam">Close</span></button>
   <button data-do="split">Four players: <span id="setSplit">Lanes</span></button>
-  <button data-do="garages">Players: <span id="setGarages">Own garages</span></button>
+  <button data-do="play2">Players: <span id="setPlay">Teamwork</span></button>
   <button data-do="music">Music: <span id="setMusic">On</span></button>
   <button data-do="pad">Phone: <span id="setPad">Swipe pad</span></button>
   <button data-do="boosters">Boosters: <span id="setBoost">Automatic</span></button>
