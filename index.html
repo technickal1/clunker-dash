@@ -62,6 +62,10 @@ body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;trans
 #logo{display:grid;gap:calc(14*var(--u));justify-items:start}
 /* the title: Kanit Black Italic with speed cuts through the letters; "Car Evolution" in Faster One, smaller */
 #logo h1{margin:0;line-height:.9;font-weight:400}
+/* the road picker under the menu: Left and Right on the remote, or tap an arrow */
+#titleRoad{display:flex;align-items:center;gap:calc(14*var(--u));font-size:calc(38*var(--u));font-weight:800;min-height:calc(56*var(--u))}
+#titleRoad button{font:inherit;color:#ffc83d;background:none;border:0;padding:0 calc(6*var(--u));cursor:pointer}#titleRoad button[hidden]{display:inline;visibility:hidden}
+#titleRoad.nope{animation:nope .3s}
 #logo h1 span,#logo h1 b{display:block;font:calc(118*var(--u))/.9 Title,B,sans-serif;text-transform:uppercase;letter-spacing:-.01em;--c:#fff;
 background:linear-gradient(180deg,var(--c) 0 30%,transparent 30% 34%,var(--c) 34% 56%,transparent 56% 60%,var(--c) 60%);-webkit-background-clip:text;background-clip:text;color:transparent;
 filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0 0 #1d2b4a) drop-shadow(0 calc(3*var(--u)) 0 #1d2b4a) drop-shadow(0 calc(-3*var(--u)) 0 #1d2b4a) drop-shadow(calc(5*var(--u)) calc(5*var(--u)) 0 #1d2b4a);text-shadow:none;padding-right:.1em}
@@ -150,7 +154,7 @@ body[data-mode=garage] #pop{top:14%}
 <div id="pop" class="out" hidden></div>
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
-  <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel">Settings</button></div><div id="titleBest"></div></div>
+  <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel">Settings</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div></div>
   <div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
 </div>
 <div id="end" class="card panel" hidden>
@@ -176,5 +180,5 @@ body[data-mode=garage] #pop{top:14%}
 </div>
 <div id="nogl" hidden>This device can't draw the game (WebGL is off).</div>
 <script>if(window.rrTV)document.body.classList.add('tv')</script>
-<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="game.js"></script>
+<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="roads.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="game.js"></script>
 </body></html>
