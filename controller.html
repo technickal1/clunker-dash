@@ -144,7 +144,7 @@ function show(o) {
     : DRIVE.test(mode) ? (act ? [act + '!', 'Tap to use it', 'extra'] : fly ? ['Gliding', 'Steer it up and down above', ''] : o.auto ? [o.auto, o.manual ? 'Lights up when it\'s ready' : 'Works by itself', ''] : ['—', 'Find this road\'s extra to use it here', ''])
     : !mode ? ['…', '', ''] : [o.label === 'OK' || !o.label ? 'OK' : o.label, '', 'on'];
   $('actBig').textContent = ab; $('actSmall').textContent = as; $('act').className = look;
-  $('back').textContent = mode === 'title' ? '—' : mode === 'pause' || mode === 'settings' ? 'Back' : /^(ready|end|garage)$/.test(mode) ? 'Title' : 'Pause';
+  $('back').textContent = mode === 'title' ? '—' : mode === 'pause' || mode === 'settings' ? 'Back' : mode === 'ready' ? 'Garage' : /^(end|garage)$/.test(mode) ? 'Title' : 'Pause';
 }
 
 // ---- the touchpad ----

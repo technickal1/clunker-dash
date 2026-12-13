@@ -38,37 +38,37 @@ function RRGarage(o) {
     const later = !max && kind !== 'car' && E.price(kind, lv, s) === Infinity && !(kind in E.EXTRAS);
     if (kind === 'launcher') {
       const [a, u] = num(o.speed(now.launch)), [b] = num(o.speed(next.launch));
-      return { was: a, will: max || later ? null : b, unit: u, sub: max ? 'As strong as it gets!' : later ? 'More on the next road' : 'launch speed', art: RRArt.launcher(nx.launcher, o.springLook(nx.launcher)) };
+      return { icon: 'launch', was: a, will: max || later ? null : b, unit: u, sub: later ? 'More on the next road' : '', art: RRArt.launcher(nx.launcher, o.springLook(nx.launcher)) };
     }
     if (kind in E.EXTRAS) {
       const of = E.EXTRAS[kind].parts, f = E.found(s, kind), have = [...Array(of)].map((_, i) => E.hasPart(s, kind, i));
-      if (!lv) return { was: f, will: null, unit: 'of ' + of + ' parts', sub: f ? 'Keep an eye on the road!' : 'Find them on the road', gold: f > 0, art: RRArt.extra(kind, 1, have) };
-      const [a, b, unit, sub, done] = EXTRA_STAT[kind](now, next);
-      return { was: a, will: max ? null : b, unit, sub: max ? done : sub, art: RRArt.extra(kind, nx[kind], have.map(() => true)) };
+      // not built yet: its picture with the parts found drawn in, and the bar is one slot a part
+      if (!lv) return { icon: 'part', was: f + '/' + of, will: null, unit: '', sub: '', parts: [f, of], art: RRArt.extra(kind, 1, have) };
+      const [a, b, unit, icon] = EXTRA_STAT[kind](now, next);
+      return { icon, was: a, will: max ? null : b, unit, sub: '', art: RRArt.extra(kind, nx[kind], have.map(() => true)) };
     }
-    if (kind === 'income') return { was: '×' + fmt(now.income), will: max || later ? null : '×' + fmt(next.income), unit: '', sub: max ? 'As rich as it gets!' : later ? 'More on the next road' : 'coins for every meter', art: RRArt.income(nx.income) };
+    if (kind === 'income') return { icon: 'coin', was: '×' + fmt(now.income), will: max || later ? null : '×' + fmt(next.income), unit: '', sub: later ? 'More on the next road' : '', art: RRArt.income(nx.income) };
     // the Car: 10 parts a road. The car on screen fills in part by part; when it's built, the road's finish opens the
     // next road and its bare new car.
-    const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top)), car = E.carOf(s), name = o.carName(car.tier);
+    const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top)), car = E.carOf(s);
     const cost = E.price('car', lv, s), road = o.roadName || (r => 'the next road');
     if (cost === Infinity) {
       const need = E.toUnlock(s), nextHere = need && need.road - 1 === (s.road | 0); // only this road's finish opens the next one
-      return { was: a, will: null, unit: u, gold: !!nextHere, art: RRArt.car(car.tier, 5, true),
-        sub: !nextHere ? 'Fully built!' : need.finished ? 'Built! ' + road(need.road) + ' opens next' : 'Built! Reach the finish to open ' + road(need.road) };
+      // built: the one line kept, because it says what to do next (the finish opens the next road)
+      return { icon: 'top', was: a, will: null, unit: u, gold: !!nextHere, art: RRArt.car(car.tier, 5, true),
+        sub: !nextHere ? '' : need.finished ? road(need.road) + ' is open!' : '🏁 Finish to open ' + road(need.road) };
     }
-    const left = E.PER_ROAD - car.stage;
-    return { was: a, will: b, unit: u, gold: left === 1, art: RRArt.car(car.tier, (car.stage + 1) / 2),
-      sub: left === 1 ? 'Last part: the ' + name + ' is done!' : 'top speed · ' + left + ' parts to build the ' + name };
+    return { icon: 'top', was: a, will: b, unit: u, sub: '', art: RRArt.car(car.tier, (car.stage + 1) / 2) };
   }
-  // Each extra's card: [now, next, unit, what it is, the line once it's maxed]
+  // Each extra's card: [now, next, unit, the stat's icon]
   const pct = v => Math.round(v * 100) + '%', mph = v => num(o.speed(v));
   const EXTRA_STAT = {
-    glider: (a, b) => [a.glide.time.toFixed(1).replace(/\.0$/, ''), b.glide.time.toFixed(1).replace(/\.0$/, ''), 's', 'glide time', 'As floaty as it gets!'],
-    turbo: (a, b) => ['+' + mph(a.turbo.push * a.turbo.time)[0], '+' + mph(b.turbo.push * b.turbo.time)[0], mph(1)[1], 'a burst · ' + b.turbo.charges + (b.turbo.charges > 1 ? ' bursts' : ' burst') + ' a run', 'As punchy as it gets!'],
-    plow: (a, b) => [pct(1 - a.plow.drag), pct(1 - b.plow.drag), '', 'less drag off the road', 'Plows through anything!'],
-    bounce: (a, b) => [(2 * a.bounce.hop / 9.8).toFixed(1), (2 * b.bounce.hop / 9.8).toFixed(1), 's', 'hop after every landing', 'As bouncy as it gets!'],
-    chute: (a, b) => ['+' + mph(a.chute.boost)[0], '+' + mph(b.chute.boost)[0], mph(1)[1], 'push when it lands', 'As soft as it gets!'],
-    shield: (a, b) => [pct(a.shield.keep), pct(b.shield.keep), '', 'speed kept in a crash', 'Unstoppable!'],
+    glider: (a, b) => [a.glide.time.toFixed(1).replace(/\.0$/, ''), b.glide.time.toFixed(1).replace(/\.0$/, ''), 's', 'time'],
+    turbo: (a, b) => ['+' + mph(a.turbo.push * a.turbo.time)[0], '+' + mph(b.turbo.push * b.turbo.time)[0], mph(1)[1], 'boost'],
+    plow: (a, b) => [pct(1 - a.plow.drag), pct(1 - b.plow.drag), '', 'launch'],
+    bounce: (a, b) => [(2 * a.bounce.hop / 9.8).toFixed(1), (2 * b.bounce.hop / 9.8).toFixed(1), 's', 'time'],
+    chute: (a, b) => ['+' + mph(a.chute.boost)[0], '+' + mph(b.chute.boost)[0], mph(1)[1], 'boost'],
+    shield: (a, b) => [pct(a.shield.keep), pct(b.shield.keep), '', 'shield'],
   };
   const fmt = v => (Math.round(v * 100) / 100).toString();
   const coinsText = n => n >= 100000 ? Math.round(n / 1000) + 'k' : n.toLocaleString('en-US');
@@ -81,20 +81,26 @@ function RRGarage(o) {
       const lv = s[c.kind] | 0, cost = E.price(c.kind, lv, s), d = describe(c.kind, s), can = s.coins >= cost;
       c.q('.upLv').textContent = c.extra && !lv ? '🔒' : c.kind === 'car' ? E.carOf(s).stage + '/' + E.PER_ROAD : 'Lv ' + lv;
       // one block a level: the road's own levels for the Launcher, Coins and Car (8, 5 and 10), 5 for an extra
-      const per = E.perRoad ? E.perRoad(c.kind) : 5, got = E.perRoad ? Math.min(per, c.kind === 'car' ? E.carOf(s).stage : lv) : lv >= E.MAX[c.kind] ? per : lv % per;
+      let per = E.perRoad ? E.perRoad(c.kind) : 5, got = E.perRoad ? Math.min(per, c.kind === 'car' ? E.carOf(s).stage : lv) : lv >= E.MAX[c.kind] ? per : lv % per;
+      if (d.parts) [got, per] = d.parts; // an extra not built yet: one slot a part
       c.q('.upBar i').style.transform = `scaleX(${got / per})`;
       c.q('.upBar').style.setProperty('--n', per);
       c.q('.upBar').classList.add('pips');
       if (c.art !== d.art) c.q('.upPic').innerHTML = c.art = d.art;
-      c.q('.upStat').innerHTML = d.will == null ? `<b class="will">${d.was}</b><small>${d.unit}</small>`
-        : `<span class="was">${d.was}</span><i class="arrow"></i><b class="will">${d.will}</b><small>${d.unit}</small>`;
+      const ic = `<i class="ic ic-${d.icon}"></i>`; // what the number is, as a picture: gauge = top speed, chevrons = launch, coin = coins a meter...
+      c.q('.upStat').innerHTML = d.will == null ? `${ic}<b class="will">${d.was}</b><small>${d.unit}</small>`
+        : `${ic}<span class="was">${d.was}</span><i class="arrow"></i><b class="will">${d.will}</b><small>${d.unit}</small>`;
       const n = c.q('.upSub'); n.textContent = d.sub; n.classList.toggle('gold', !!d.gold);
       const b = c.q('.upBuy');
       const locked = !!c.extra && !lv;
       c.el.classList.toggle('locked', locked);
       // Fully upgraded: the whole card turns gold, with a sheen that sweeps across it and sparkles on the picture
       const done = !locked && cost === Infinity && lv >= E.MAX[c.kind];
-      b.innerHTML = locked ? 'Not found yet' : done ? '<i class="star"></i>Maxed out<i class="star"></i>' : cost === Infinity ? 'Next road' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
+      // the button: Buy and the price; too dear: the price greyed with a lock, filled as far as the coins reach;
+      // an extra still to find: just a lock
+      const short = !locked && !done && cost < Infinity && !can;
+      b.innerHTML = locked ? '<i class="lock"></i>' : done ? '<i class="star"></i>Maxed out<i class="star"></i>' : cost === Infinity ? 'Next road' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : '<i class="lock"></i>' + COIN + ' ' + coinsText(cost);
+      b.classList.toggle('short', short); if (short) b.style.setProperty('--f', Math.max(.04, (s.coins | 0) / cost).toFixed(3));
       c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity && !locked); c.el.classList.toggle('done', done);
     }
   }

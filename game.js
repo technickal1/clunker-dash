@@ -983,6 +983,7 @@ function showSlots() {
   menuAt = 0; focusMenu();
 }
 $('quitBtn').hidden = !window.rrApp?.quit;
+$('toGarage').addEventListener('click', e => { e.stopPropagation(); if (S.mode === 'ready') setMode('garage'); }); // (on the TV the remote's Back does it)
 $('titleRoad').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); pickRoad(b.classList.contains('r') ? 1 : -1); } });
 
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
@@ -1011,7 +1012,8 @@ function back() {
   else if (S.mode === 'slots') choose('slotsBack');
   else if (S.mode === 'title') {}
   else if (S.mode === 'garage') garage.key('Back');
-  else if (S.mode === 'ready' || S.mode === 'end') { reset(); setMode('title'); }
+  else if (S.mode === 'ready') setMode('garage'); // skipped past the upgrades: back to the garage (its own Back goes to the title)
+  else if (S.mode === 'end') { reset(); setMode('title'); }
   else setMode('pause');
 }
 function press(key, down) {
@@ -1307,12 +1309,12 @@ function frame(now) {
   // the numbers, changed only when they change
   const dist = distOf(d), kmh = speedOf(S.v), R = ROAD, total = R.flags[R.flags.length - 1];
   if (dist !== shown.dist) { hud.dist.textContent = fmt(dist); shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
-  if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
+  if (kmh !== shown.speed) { if (shown.speed < 0) $('speedUnit').textContent = settings.units === 'mph' ? 'mph' : 'km/h'; hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * payOf(roadNow) * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
   if (S.mode === 'run' || S.mode === 'stop') { const b = buttonNow(); prompt(!b ? (flyNow() ? PITCH_PROMPT : '') : b === 'Drop' ? DROP_PROMPT : PRESS + ' for ' + b); }
   tellButton();
-  // the parts of this road's extra, while it is still to be built: one icon per part in the extra's shape, filled when found, and "1/3"
-  { const n = !hasExtra() || save[ROAD.extra] ? -2 : RREcon.found(save, ROAD.extra), k = ROAD.extra + n; if (k !== shown.parts) { shown.parts = k; const el = $('parts'); el.hidden = n < 0; el.dataset.x = ROAD.extra || ''; if (n >= 0) { const of = RREcon.EXTRAS[ROAD.extra].parts; el.innerHTML = Array.from({ length: of }, (_, i) => `<i class="part${i < n ? ' got' : ''}"></i>`).join('') + `<span>${n}/${of}</span>`; } } }
+  // the parts of this road's extra, while it is still to be built: its garage picture (parts found drawn in, the rest dashed) and "1/3"
+  { const n = !hasExtra() || save[ROAD.extra] ? -2 : RREcon.found(save, ROAD.extra), k = ROAD.extra + n; if (k !== shown.parts) { shown.parts = k; const el = $('parts'); el.hidden = n < 0; el.dataset.x = ROAD.extra || ''; if (n >= 0) { const of = RREcon.EXTRAS[ROAD.extra].parts; el.innerHTML = RRArt.extra(ROAD.extra, 1, Array.from({ length: of }, (_, i) => RREcon.hasPart(save, ROAD.extra, i))) + `<span>${n}/${of}</span>`; } } }
   if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleY(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
 }
 

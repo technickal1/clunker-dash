@@ -10,6 +10,12 @@ const RRArt = (() => {
   const rgb = c => `rgb(${c.map(v => Math.round(Math.max(0, Math.min(255, v)))).join()})`;
   const shade = (c, k) => c.map(v => v * k);
   const ground = '<rect x="6" y="94" width="188" height="8" rx="4" fill="#ffffff22"/>';
+  // Low-poly shading for the extras' parts: each part gets a light facet and a dark facet (a hard diagonal split) and a
+  // thin dark edge, so they read as solid pieces rather than flat stickers. One gradient for the whole page.
+  if (typeof document !== 'undefined' && document.body && document.body.insertAdjacentHTML && !document.getElementById('rrFacet')) document.body.insertAdjacentHTML('beforeend',
+    '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="rrFacet" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".46" stop-color="#fff" stop-opacity=".1"/><stop offset=".46" stop-color="#000" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient></defs></svg>');
+  const facet = d => `<path d="${d}" fill="url(#rrFacet)" stroke="#1d2b4a" stroke-opacity=".55" stroke-width="2.5" stroke-linejoin="round"/>`;
 
   // A coil spring on its peg, pushing a hazard-striped plate. look = springLook(L) from game.js: r, t, col.
   function launcher(L, look) {
@@ -79,7 +85,7 @@ const RRArt = (() => {
   // The hang glider seen from the front and below: left wing, right wing, frame. Parts not found are dashed outlines.
   function glider(G, found) {
     const span = 150 + 8 * Math.max(0, G - 1), l = 100 - span / 2, r = 100 + span / 2;
-    const part = (have, d, fill) => have ? `<path d="${d}" fill="${fill}"/>` : `<path d="${d}" fill="none" stroke="#cfe0ff" stroke-width="2.5" stroke-dasharray="6 5"/>`;
+    const part = (have, d, fill) => have ? `<path d="${d}" fill="${fill}"/>` + facet(d) : `<path d="${d}" fill="none" stroke="#cfe0ff" stroke-width="2.5" stroke-dasharray="6 5"/>`;
     const L = `M100,18L${l},64L100,52z`, R = `M100,18L${r},64L100,52z`;
     let s = part(found[0], L, '#5fd3e8') + part(found[1], R, '#5fd3e8');
     if (found[0]) s += `<path d="M100,18L${l + 30},58L${l + 48},56z" fill="#f06046"/><path d="M100,18L${l + 60},55L${l + 70},54z" fill="#fff"/>`;
@@ -90,7 +96,7 @@ const RRArt = (() => {
   }
   // The road extras, three parts each; parts not found yet are dashed outlines. X is the level the picture is drawn for.
   const dash = d => `<path d="${d}" fill="none" stroke="#cfe0ff" stroke-width="2.5" stroke-dasharray="6 5" stroke-linejoin="round"/>`;
-  const piece = (have, d, fill, extra = '') => have ? `<path d="${d}" fill="${fill}"/>${extra}` : dash(d);
+  const piece = (have, d, fill, extra = '') => have ? `<path d="${d}" fill="${fill}"/>${facet(d)}${extra}` : dash(d);
   const ART = {
     // a tank, its nozzle and the spark plug; the flame grows with each level
     turbo(X, f) {
@@ -125,7 +131,7 @@ const RRArt = (() => {
       const glow = ['#ff9a2c', '#ffb23c', '#ffc83d', '#ffdc5e', '#fff07a'][Math.max(0, Math.min(4, X - 1))];
       return piece(f[1], 'M48,20h104v34q0,34 -52,50q-52,-16 -52,-50z', '#c45a2a') +
         piece(f[0], 'M100,26l30,0v28q0,24 -30,38q-30,-14 -30,-38v-28z', glow) +
-        piece(f[2], 'M86,44h28M86,54h28M86,64h28', '#5fd3e8').replace('fill="#5fd3e8"', 'stroke="#5fd3e8" stroke-width="5" fill="none"');
+        (f[2] ? '<path d="M86,44h28M86,54h28M86,64h28" stroke="#5fd3e8" stroke-width="5" stroke-linecap="round"/>' : dash('M86,44h28M86,54h28M86,64h28'));
     },
   };
   // RRArt.extra(kind, X, found[]): the glider or any road extra.

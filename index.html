@@ -23,24 +23,21 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 #hud{position:fixed;inset:0;pointer-events:none}
 #left{position:absolute;left:var(--pad);top:var(--top)}
 #dist{font-size:calc(64*var(--u));font-weight:800;line-height:1;will-change:contents}
-#coins{display:flex;align-items:center;gap:calc(8*var(--u));margin-top:calc(10*var(--u));font-size:calc(30*var(--u));font-weight:700;color:#ffe39a}
+/* the coins earned so far, big (what a run is after), with a coin that keeps spinning; the parts found under them */
+#coins{display:flex;align-items:center;gap:calc(14*var(--u));font-size:calc(64*var(--u));font-weight:800;line-height:1;color:#ffd75e}
+.coin.spin{animation:coinSpin 2.4s linear infinite;box-shadow:inset 0 0 0 .09em #c98a22,inset 0 0 0 .2em #ffe28a,0 calc(3*var(--u)) 0 #1d2b4a}
+@keyframes coinSpin{0%{transform:perspective(4em) rotateY(0)}100%{transform:perspective(4em) rotateY(360deg)}}
 .label{font-size:calc(28*var(--u));font-weight:700;color:#d6e4ff;line-height:1;letter-spacing:.03em}
-/* glider parts found: little wings, gold when found, outlined when not, and the count beside them */
-#parts{display:flex;align-items:center;gap:calc(6*var(--u));margin-top:calc(8*var(--u));font-size:calc(34*var(--u));color:#ffe39a}
-#parts .part{display:inline-block;width:1.4em;height:.85em;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%);background:#1d2b4ab3}
-#parts .part.got{background:#ffc83d}
-#parts[data-x=turbo] .part{width:.75em;height:1em;clip-path:polygon(60% 0,10% 58%,45% 58%,32% 100%,92% 38%,56% 38%,78% 0)}
-#parts[data-x=plow] .part{width:1.2em;height:.8em;clip-path:polygon(0 0,100% 0,88% 100%,12% 100%)}
-#parts[data-x=bounce] .part{width:.8em;height:1em;clip-path:none;background:repeating-linear-gradient(165deg,#1d2b4ab3 0 18%,#0000 18% 33%)}
-#parts[data-x=bounce] .part.got{background:repeating-linear-gradient(165deg,#ffc83d 0 18%,#0000 18% 33%)}
-#parts[data-x=chute] .part{width:1.2em;height:1em;clip-path:polygon(0 55%,8% 28%,28% 6%,50% 0,72% 6%,92% 28%,100% 55%,50% 100%)}
-#parts[data-x=shield] .part{width:.85em;height:1em;clip-path:polygon(50% 0,100% 14%,94% 58%,50% 100%,6% 58%,0 14%)}
+/* the road extra's parts: one picture each (garage-art.js partIcon), gold when found, a dark outline when not, and the count */
+#parts{display:flex;align-items:center;gap:calc(6*var(--u));margin-top:calc(12*var(--u));font-size:calc(40*var(--u));font-weight:800;color:#ffe39a}
+#parts svg{width:calc(150*var(--u));height:calc(82*var(--u));flex:none;border-radius:calc(14*var(--u));background:#1d2b4a99}
 #parts span{margin-left:calc(4*var(--u))}
 .coin{display:inline-block;flex:none;width:.82em;height:.82em;border-radius:50%;background:#ffc83d;box-shadow:inset 0 0 0 .09em #c98a22,inset 0 0 0 .2em #ffe28a;vertical-align:-.1em}
 .pin{display:inline-block;flex:none;width:.72em;height:.96em;vertical-align:-.14em;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Cpath d='M12 1C6 1 1.5 5.6 1.5 11.4 1.5 19 12 31 12 31s10.5-12 10.5-19.6C22.5 5.6 18 1 12 1z' fill='%23ff5a4a' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='12' cy='11.5' r='4' fill='%23fff'/%3E%3C/svg%3E")}
 #bestPin{position:absolute;top:calc(-40*var(--u));left:0;font-size:calc(34*var(--u));transform:translateX(-50%)}#bestPin.high{transform:translateX(-140%)}
-#speedo{position:absolute;right:var(--pad);top:var(--top);width:calc(128*var(--u));height:calc(128*var(--u));border-radius:50%;display:grid;place-content:center;text-align:center;line-height:.9}
-#speed{font-size:calc(56*var(--u));font-weight:800}#speedo small{font-size:calc(28*var(--u));color:#cfe0ff}
+/* speed: small and quiet in the corner (it still shows an upgrade working) */
+#speedo{position:absolute;right:var(--pad);top:var(--top);display:flex;align-items:baseline;gap:calc(6*var(--u));line-height:1;opacity:.85}
+#speed{font-size:calc(36*var(--u));font-weight:800;min-width:1.6em;text-align:right}#speedo small{font-size:calc(22*var(--u));color:#d6e4ff;font-weight:700}
 #roadbar{position:absolute;left:50%;top:calc(var(--top) + 26*var(--u));width:calc(560*var(--u));margin-left:calc(-280*var(--u))}
 #roadName{text-align:center;font-size:calc(28*var(--u));margin-top:calc(8*var(--u))}
 #track{position:relative;height:calc(18*var(--u));border-radius:calc(9*var(--u));background:#ffffff55;border:calc(3*var(--u)) solid #fff}
@@ -168,6 +165,25 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 .upBuy{margin-top:calc(4*var(--u));padding:calc(8*var(--u)) 0;display:flex;justify-content:center;align-items:center;gap:calc(6*var(--u));border-radius:calc(18*var(--u));background:#34466e;color:#cfe0ff;font-size:calc(30*var(--u));font-weight:800;white-space:pre}
 .up.can .upBuy{background:#e8683a;color:#fff}
 .up.max .upBuy{background:none;color:#ffd75e}
+
+/* The cards say it with pictures: an icon in front of the stat (gauge = top speed, chevrons = launch speed, coin = coins
+   a meter, stopwatch = time, flame = boost, shield, puzzle piece = parts found), no lines of explanation; a price you
+   can't pay yet is greyed with a lock and filled as far as your coins reach. */
+.up{display:flex;flex-direction:column}.upBuy{margin-top:auto}.upSub:empty{display:none}
+.ic{flex:none;align-self:center;width:calc(34*var(--u));height:calc(34*var(--u));margin-right:calc(2*var(--u));background:no-repeat center/contain}
+.ic-coin{background:#ffc83d;border-radius:50%;box-shadow:inset 0 0 0 calc(3*var(--u)) #c98a22,inset 0 0 0 calc(7*var(--u)) #ffe28a;width:calc(30*var(--u));height:calc(30*var(--u))}
+.ic-top{background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M3 17a9 9 0 0 1 18 0%27 fill=%27none%27 stroke=%27%23cfe0ff%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M12 17l5-6%27 stroke=%27%23cfe0ff%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3Ccircle cx=%2712%27 cy=%2717%27 r=%272.4%27 fill=%27%23cfe0ff%27/%3E%3C/svg%3E")}
+.ic-launch{background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M4 5l7 7-7 7M12 5l7 7-7 7%27 fill=%27none%27 stroke=%27%23cfe0ff%27 stroke-width=%273.2%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27/%3E%3C/svg%3E")}
+.ic-time{background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Ccircle cx=%2712%27 cy=%2713.5%27 r=%278%27 fill=%27none%27 stroke=%27%23cfe0ff%27 stroke-width=%273%27/%3E%3Cpath d=%27M12 13.5V9M9 2.5h6%27 stroke=%27%23cfe0ff%27 stroke-width=%273%27 stroke-linecap=%27round%27/%3E%3C/svg%3E")}
+.ic-boost{background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z%27 fill=%27%23cfe0ff%27/%3E%3C/svg%3E")}
+.ic-shield{background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z%27 fill=%27%23cfe0ff%27/%3E%3C/svg%3E")}
+.ic-part{background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M10 3h4v3a2 2 0 0 0 4 0V5h3v6h-2a2 2 0 0 0 0 4h2v6h-6v-2a2 2 0 0 0-4 0v2H5v-6h2a2 2 0 0 0 0-4H3V5h7z%27 fill=%27%23cfe0ff%27/%3E%3C/svg%3E")}
+.up.done .ic:not(.ic-coin){filter:sepia(1) saturate(4) brightness(1.1)}
+.lock{display:inline-block;width:calc(26*var(--u));height:calc(26*var(--u));margin-right:calc(8*var(--u));background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M7 10V7a5 5 0 0 1 10 0v3%27 fill=%27none%27 stroke=%27%23cfe0ff%27 stroke-width=%273%27/%3E%3Crect x=%274%27 y=%2710%27 width=%2716%27 height=%2712%27 rx=%273%27 fill=%27%23cfe0ff%27/%3E%3C/svg%3E")}
+.upBuy.short{background:linear-gradient(90deg,#4a5d87 calc(var(--f,0)*100%),#26334f 0);color:#a9b8d6}
+.upBuy.short .coin{filter:saturate(.3) brightness(.85)}
+.up.locked .upBuy .lock{width:calc(34*var(--u));height:calc(34*var(--u));margin:0}
+.upSub{font-weight:700}
 /* Fully upgraded ("Maxed out"): the card turns gold all over, a sheen sweeps across it every few seconds, the picture
    sparkles and the bar fills gold. Only transform and opacity move, so it costs the TV next to nothing. */
 .upArt{position:relative}.upPic{height:100%}.upArt .sp{display:none}
@@ -193,6 +209,22 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 .up.done .upArt .sp:nth-of-type(4){left:26%;top:64%;animation-delay:1.35s;width:calc(20*var(--u));height:calc(20*var(--u))}
 @keyframes twinkle{0%,100%{transform:scale(0) rotate(0)}30%{transform:scale(1) rotate(15deg)}60%{transform:scale(0) rotate(30deg)}}
 .up.on{border-color:#fff;transform:scale(1.06)}
+/* On the TV, what the remote is on must be unmistakable: the focused card or Go gets a glowing gold ring and gently
+   pulses; the other cards' Buy buttons go quiet (on touch screens there's no cursor, so they all stay bright). */
+.up{position:relative}
+body.tv .up.on,body.tv #garageGo.on{outline:calc(7*var(--u)) solid #ffd75e;outline-offset:calc(5*var(--u))}
+body.tv .up.on{animation:focusCard 1.1s ease-in-out infinite alternate}
+body.tv #garageGo.on{animation:focusGo 1.1s ease-in-out infinite alternate}
+@keyframes focusCard{from{transform:scale(1.05)}to{transform:scale(1.09)}}
+@keyframes focusGo{from{transform:translateX(-50%) scale(1.04)}to{transform:translateX(-50%) scale(1.09)}}
+body.tv .up.can:not(.on) .upBuy{background:none;color:#ffb48f;box-shadow:inset 0 0 0 calc(3*var(--u)) #e8683a99}
+body.tv .up:not(.on){opacity:.86}
+body.tv #garageGo:not(.on){background:#1d2b4ae6}
+#toGarage{display:none}body[data-mode=ready] #toGarage{display:block}
+#toGarage{position:fixed;right:var(--pad);bottom:calc(44*var(--u));padding:calc(8*var(--u)) calc(28*var(--u));font:800 calc(32*var(--u)) B,system-ui,sans-serif;color:#fff;cursor:pointer}
+#toGarage::before{content:'\25C0  ';font-size:.8em}
+body.tv #toGarage{pointer-events:none;border-color:#ffffff66;background:#1d2b4ab3;font-size:calc(28*var(--u))}
+body.tv #toGarage::before{content:'\21A9  '}
 .up.bought{animation:bought .45s ease-out}
 @keyframes bought{30%{transform:scale(1.14)}}
 .up.nope{animation:nope .3s}
@@ -212,7 +244,7 @@ body:not(.tv){--u:min(calc(100vw / 720),calc(100vh / 1280));--bot:max(calc(36 * 
 /* the HUD: distance top left, speed top right, the road's progress bar across under them, pause beside the speed */
 body:not(.tv) #roadbar{left:var(--pad);right:var(--pad);width:auto;margin-left:0;top:calc(var(--top) + 236*var(--u))}
 body:not(.tv) #touchMenu{top:calc(var(--top) + 22*var(--u));right:calc(var(--pad) + 148*var(--u))}
-body:not(.tv) #prompt{bottom:calc(var(--bot) + 30*var(--u))}
+body:not(.tv) #prompt{bottom:calc(var(--bot) + 30*var(--u))}body:not(.tv) #toGarage{bottom:calc(var(--bot) + 130*var(--u))}
 body:not(.tv) #power{bottom:calc(var(--bot) + 190*var(--u));height:calc(420*var(--u))}
 body:not(.tv) #pop{top:34%;font-size:calc(56*var(--u))}
 /* the title: the name at the top, the car turning in the middle, the menu and road picker at the bottom */
@@ -243,12 +275,12 @@ body:not(.tv) #garageGo{bottom:var(--bot);min-width:calc(560*var(--u))}
 </style></head><body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
-  <div id="left" class="out"><div id="dist">0</div><div class="label">distance</div><div id="coins"><i class="coin"></i><span id="coinCount">0</span></div><div id="parts" hidden></div></div>
+  <div id="left" class="out"><div id="coins"><i class="coin spin"></i><span id="coinCount">0</span></div><div id="parts" hidden></div><div id="dist" hidden>0</div></div>
   <div id="roadbar" class="out"><div id="track"><div id="flags"></div><i id="bestPin" class="pin" hidden></i><div id="markerRun"><div id="marker"></div></div></div><div id="roadName"></div></div>
-  <div id="speedo" class="panel"><span id="speed">0</span><small>speed</small></div>
+  <div id="speedo" class="out"><span id="speed">0</span><small id="speedUnit">mph</small></div>
 </div>
 <div id="power" hidden><div id="powerGold"></div><div id="powerFill"></div></div>
-<div id="prompt" class="panel" hidden></div>
+<div id="prompt" class="panel" hidden></div><button id="toGarage" class="panel">Garage</button>
 <div id="pop" class="out" hidden></div>
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
