@@ -6,6 +6,8 @@
 <title>Clunker Dash: Car Evolution</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
 @font-face{font-family:B;src:url(fonts/baloo2.woff2) format("woff2");font-weight:500 800;font-display:block}
+@font-face{font-family:Title;src:url(fonts/kanit-title.woff2) format("woff2");font-display:block}
+@font-face{font-family:Faster;src:url(fonts/FasterOne-Regular.ttf) format("truetype");font-display:block}
 /* Everything is laid out for a 1280x720 screen and scaled to fit; on the TV 1u is one CSS pixel. No text under 28u. */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;background:#1d2b4a}
@@ -58,9 +60,17 @@ body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;trans
 /* Title */
 #title{position:fixed;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 calc(64*var(--u))}
 #logo{display:grid;gap:calc(14*var(--u));justify-items:start}
-#logo h1{margin:0;font-size:calc(124*var(--u));line-height:.85;font-weight:800}
-#logo h1 b{display:block;color:#ffc83d}
-#logo h1 small{display:block;margin-top:calc(10*var(--u));font-size:calc(38*var(--u));line-height:1;letter-spacing:.06em;color:#d6e4ff}
+/* the title: Kanit Black Italic with speed cuts through the letters; "Car Evolution" in Faster One, smaller */
+#logo h1{margin:0;line-height:.9;font-weight:400}
+/* the road picker under the menu: Left and Right on the remote, or tap an arrow */
+#titleRoad{display:flex;align-items:center;gap:calc(14*var(--u));font-size:calc(38*var(--u));font-weight:800;min-height:calc(56*var(--u))}
+#titleRoad button{font:inherit;color:#ffc83d;background:none;border:0;padding:0 calc(6*var(--u));cursor:pointer}#titleRoad button[hidden]{display:inline;visibility:hidden}
+#titleRoad.nope{animation:nope .3s}
+#logo h1 span,#logo h1 b{display:block;font:calc(118*var(--u))/.9 Title,B,sans-serif;text-transform:uppercase;letter-spacing:-.01em;--c:#fff;
+background:linear-gradient(180deg,var(--c) 0 30%,transparent 30% 34%,var(--c) 34% 56%,transparent 56% 60%,var(--c) 60%);-webkit-background-clip:text;background-clip:text;color:transparent;
+filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0 0 #1d2b4a) drop-shadow(0 calc(3*var(--u)) 0 #1d2b4a) drop-shadow(0 calc(-3*var(--u)) 0 #1d2b4a) drop-shadow(calc(5*var(--u)) calc(5*var(--u)) 0 #1d2b4a);text-shadow:none;padding-right:.1em}
+#logo h1 b{--c:#ffc83d}
+#logo h1 small{display:block;margin-top:calc(12*var(--u));font:calc(40*var(--u))/1 Faster,B,sans-serif;color:#d6e4ff;-webkit-text-stroke:calc(1.5*var(--u)) #1d2b4a;paint-order:stroke fill}
 #titleMenu{display:grid;gap:calc(14*var(--u));justify-items:start}
 #titleMenu button{min-width:calc(330*var(--u));padding:calc(10*var(--u)) calc(36*var(--u));font:800 calc(42*var(--u)) B,system-ui,sans-serif;color:#fff;background:#34466e;border-color:transparent;cursor:pointer}
 #titleMenu button.on{background:#e8683a;border-color:#fff;animation:breathe2 1.4s ease-in-out infinite}
@@ -144,7 +154,7 @@ body[data-mode=garage] #pop{top:14%}
 <div id="pop" class="out" hidden></div>
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
-  <div id="logo" class="out"><h1>Clunker<b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel">Settings</button></div><div id="titleBest"></div></div>
+  <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel">Settings</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div></div>
   <div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
 </div>
 <div id="end" class="card panel" hidden>
@@ -170,5 +180,5 @@ body[data-mode=garage] #pop{top:14%}
 </div>
 <div id="nogl" hidden>This device can't draw the game (WebGL is off).</div>
 <script>if(window.rrTV)document.body.classList.add('tv')</script>
-<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="game.js"></script>
+<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="roads.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="game.js"></script>
 </body></html>

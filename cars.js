@@ -2,12 +2,15 @@
 // Clunker, Family Wagon, Trail Truck, Hot Hatch, Thunder GT and Rocket.
 // Each is a few side profiles pushed out sideways (hulls), with paint, glass and lights laid on them as thin decals,
 // which costs two triangles each. That keeps the look simple and toy-like while staying cheap for the Chromecast.
-// Load after gfx.js. Sets window.RR_CARS = [{ name, look, make }] in rebuild order. make() returns
+// Each car is built up part by part on its road: make(stage) for stage 0 (a rusty frame and wheels) to 10 (finished,
+// the same as make()). Load after gfx.js. Sets window.RR_PARTS, the 11 stage names, and window.RR_CARS =
+// [{ name, look, finish, parts, make }] in road order. make(stage) returns
 //   body:  Mesh, the car facing +z with its wheels on the ground at y = 0
 //   wheel: { r, w, at } radius, width and the four wheel centers
 //   tire:  Mesh, this car's own wheel (round tire, colored rim, spokes so you can see it roll), turning around x
 //   flame: { mesh, at } the Rocket only: a flame to draw at 'at' with the body's matrix, flickering in length (z)
 //   len:   body length in meters, for the shadow
+//   stage: the stage it was built at
 'use strict';
 (() => {
 const TAU = Math.PI * 2;
@@ -159,179 +162,281 @@ function arches(h, wheel, bottom, col, pad = .1) {
 }
 const exhaust = (m, x, y, z, r = .07, len = .35, col = [110, 110, 118]) => lathe(m, [[z - len, r], [z, r]], 6, { x, y, col, capA: [25, 25, 28] });
 
+// ---------- Building up a car: 10 stages on its road ----------
+// 0 rusty frame and wheels, 1 seat and steering wheel, 2 hood, 3 doors, 4 bumpers, 5 windows, 6 headlights,
+// 7 tail lights, 8 primer coat, 9 paint job, 10 a finishing touch of its own. Parts hidden inside the body once it is
+// on (the frame, the seat) are left out then, so a finished car costs no more triangles than before.
+const STAGES = ['Rusty frame and wheels', 'Seat and steering wheel', 'Hood', 'Doors', 'Bumpers', 'Windows', 'Headlights', 'Tail lights', 'Primer coat', 'Paint job'];
+const RAW = [176, 100, 62], RAW_DARK = [138, 78, 50], BARE = [160, 158, 152], PRIMER = [174, 172, 168], FRAME = [128, 76, 48], FRAME_DARK = [98, 62, 44];
+/** The body's color at this stage: rust until the primer, grey primer, then the real paint. */
+const coat = (st, paint) => st >= 9 ? paint : st === 8 ? PRIMER : RAW;
+/** Until the primer, panels from the junkyard: a bare metal door on one side and a darker patch on the bonnet. */
+function junk(st, h, door, hood) {
+  if (st >= 8) return;
+  if (st === 2) h.side(door, [28, 28, 32]); // no doors yet: you can see in
+  else h.side(door, BARE, 1);
+  if (hood) h.on(hood, -.6, -.1, .25, .75, RAW_DARK);
+}
+/** The bare chassis: two rails, the axles, an engine at the front and a fuel tank at the back. */
+function chassis(m, wheel, zb, zf, y, st, wide = .42) {
+  const col = st >= 9 ? [70, 70, 78] : FRAME;
+  for (const s of [-1, 1]) m.box(s * wide - .07, y - .07, zb, s * wide + .07, y + .07, zf, col);
+  const ax = wheel.at[1][0] - wheel.w / 2 + .02, zs = [...new Set(wheel.at.map(p => p[2]))];
+  for (const z of zs) m.box(-ax, wheel.at[0][1] - .05, z - .05, ax, wheel.at[0][1] + .05, z + .05, FRAME_DARK);
+  m.box(-wide - .07, y - .06, zf - .14, wide + .07, y + .06, zf, col); m.box(-wide - .07, y - .06, zb, wide + .07, y + .06, zb + .14, col);
+  return zs;
+}
+/** The engine and the fuel tank, which show until the body goes on. */
+function guts(m, zEngine, zTank, y) {
+  m.box(-.34, y, zEngine - .38, .34, y + .42, zEngine + .38, [92, 92, 100], .04, .04);
+  m.box(-.2, y + .42, zEngine - .2, .2, y + .5, zEngine + .25, [200, 70, 50]);
+  m.box(-.4, y - .1, zTank - .22, .4, y + .12, zTank + .22, [110, 120, 90]);
+}
+/** A floor, a seat and a steering wheel; the driver sits on the left (+x). */
+function seat(m, floorY, z, x = .38, zb = -1, zf = 1, w = .8) {
+  m.box(-w, floorY - .05, zb, w, floorY, zf, BARE);
+  m.box(x - .26, floorY, z - .26, x + .26, floorY + .16, z + .24, [126, 52, 40]);
+  m.box(x - .26, floorY + .16, z - .32, x + .26, floorY + .74, z - .18, [126, 52, 40], .03, .02);
+  m.box(x - .04, floorY + .1, z + .52, x + .04, floorY + .55, z + .6, BLACK);
+  lathe(m, [[z + .44, .18], [z + .49, .18]], 8, { x, y: floorY + .6, col: BLACK });
+}
+/** The wheel for this stage: rusty rims until the paint job. */
+const wheelFor = (st, wheel, o) => tire(wheel.r, wheel.w, 16, st >= 9 ? o : { rubber: o.rubber, rim: [150, 120, 98], spoke: [92, 66, 50], spokes: o.spokes });
+
 // ---------- 1. Clunker: boxy, patched, one door from another car ----------
-function rustBucket() {
+function rustBucket(st = 10) {
   const m = new Mesh(), rust = [214, 104, 52], dark = [150, 70, 40], cream = [236, 210, 160], teal = [60, 170, 170], grey = [150, 150, 158], primer = [170, 166, 160];
-  const wheel = { r: .42, w: .32, at: wheelsAt(.95, .42, 1.3, -1.3) };
-  const body = hull(m, [[-2.0, .36], [2.0, .36], [2.08, .55], [2.04, .92], [1.0, 1.02], [-1.3, 1.06], [-1.95, 1.0], [-2.06, .6]], { w: .95, wt: .9, y0: .36, y1: 1.06, col: rust });
-  arches(body, wheel, .36, [52, 40, 36]);
-  const cab = hull(m, [[-1.36, 1.0], [.85, 1.0], [.45, 1.68], [-1.05, 1.72]], { w: .86, wt: .7, y0: 1.0, y1: 1.72, col: cream });
-  cab.on(1, -.82, .82, .1, .92, GLASS); cab.on(3, -.8, .8, .1, .88, GLASS);            // windscreen, back window
-  cab.side([[.72, 1.1], [.4, 1.6], [-.18, 1.62], [-.18, 1.1]], GLASS); cab.side([[-.3, 1.1], [-.3, 1.62], [-.98, 1.64], [-1.2, 1.1]], GLASS);
-  cab.on(2, -.55, -.05, .2, .6, primer);                                                // a primer patch on the roof
-  body.side([[.78, .44], [.78, 1.0], [-.25, 1.02], [-.25, .44]], teal, -1);             // the door from another car
-  body.side([[.78, .44], [.78, 1.0], [.76, 1.0], [.76, .44]], BLACK, 1);                // door seams
-  body.side([[-.25, .44], [-.25, 1.0], [-.27, 1.0], [-.27, .44]], BLACK, 0, .016);
-  body.side([[-1.45, .5], [-1.15, .46], [-1.0, .62], [-1.2, .74], [-1.5, .7]], dark, 1); // rust holes
-  body.side([[1.55, .82], [1.8, .8], [1.85, .9], [1.6, .94]], dark, -1);
-  body.on(3, .15, .7, .25, .7, dark); body.on(3, -.6, -.35, .5, .8, dark);               // rust on the bonnet
-  body.on(5, -.75, -.2, .2, .8, dark);                                                   // and the boot
-  body.on(2, -.86, -.5, .35, .8, LAMP); body.on(2, .5, .86, .35, .8, [170, 160, 120]);   // headlights, one dim
-  body.on(2, -.38, .38, .25, .75, BLACK); for (let i = 0; i < 3; i++) body.on(2, -.3 + i * .25, -.2 + i * .25, .3, .7, CHROME, .02); // grille
-  body.on(6, -.9, -.62, .15, .5, RED); body.on(6, .62, .9, .15, .5, AMBER);              // tail lights: one taped over
-  body.on(6, .72, .8, .1, .55, [235, 225, 200], .02);                                    // the tape
-  body.on(6, -.25, .25, .4, .75, PLATE);
-  m.box(-1.02, .3, 1.98, 1.02, .5, 2.14, grey); m.box(-1.0, .3, -2.14, .7, .48, -2.0, grey); // bumpers, the back one short
-  exhaust(m, .55, .3, -2.06, .07, .3);
-  for (const s of [-1, 1]) m.box(s * .9 - .12, 1.14, .5, s * .9 + .12, 1.32, .64, rust); // mirrors
-  m.box(-.98, 1.0, .5, -1.06, 1.1, .6, cream);                                            // one held on with tape
-  for (const x of [-.55, .55]) m.box(x - .04, 1.72, -.95, x + .04, 1.82, .4, BLACK);     // roof rack
-  m.box(-.36, 1.82, -.6, .36, 2.08, .1, [140, 100, 60], .04, .04);                         // a crate on it
-  m.box(-.4, 1.9, -.3, .4, 1.94, -.24, [200, 60, 40]);                                     // tied down with a strap
-  m.box(.7, 1.0, -1.85, .74, 1.65, -1.81, BLACK);                                           // a bent aerial
-  return { body: m, wheel, tire: tire(wheel.r, wheel.w, 16, { rim: [180, 176, 168], spokes: 4 }), len: 4.3 };
+  const wheel = { r: .42, w: .32, at: wheelsAt(.95, .42, 1.3, -1.3) }, body = coat(st, rust);
+  if (st < 2) { chassis(m, wheel, -1.95, 1.95, .42, st); guts(m, 1.45, -1.55, .42); }
+  if (st === 1) seat(m, .5, -.35, .38, -1.2, 1.0);
+  if (st >= 2 && st < 5) seat(m, .5, -.35, .38, -1.2, 1.0, 0);
+  if (st >= 2) {
+    const h = hull(m, [[-2.0, .36], [2.0, .36], [2.08, .55], [2.04, .92], [1.0, 1.02], [-1.3, 1.06], [-1.95, 1.0], [-2.06, .6]], { w: .95, wt: .9, y0: .36, y1: 1.06, col: body });
+    arches(h, wheel, .36, [52, 40, 36]);
+    junk(st, h, [[.78, .44], [.78, 1.0], [-.25, 1.02], [-.25, .44]], 3);
+    if (st >= 9) {
+      h.side([[.78, .44], [.78, 1.0], [-.25, 1.02], [-.25, .44]], teal, -1);             // the door from another car
+      h.side([[-1.45, .5], [-1.15, .46], [-1.0, .62], [-1.2, .74], [-1.5, .7]], dark, 1); // rust holes
+      h.side([[1.55, .82], [1.8, .8], [1.85, .9], [1.6, .94]], dark, -1);
+      h.on(3, .15, .7, .25, .7, dark); h.on(3, -.6, -.35, .5, .8, dark); h.on(5, -.75, -.2, .2, .8, dark);
+    }
+    h.side([[.78, .44], [.78, 1.0], [.76, 1.0], [.76, .44]], BLACK, 1);                   // door seams
+    h.side([[-.25, .44], [-.25, 1.0], [-.27, 1.0], [-.27, .44]], BLACK, 0, .016);
+    if (st >= 3) for (const s of [-1, 1]) m.box(s * .9 - .12, 1.14, .5, s * .9 + .12, 1.32, .64, body); // mirrors
+    if (st >= 6) { h.on(2, -.86, -.5, .35, .8, LAMP); h.on(2, .5, .86, .35, .8, [170, 160, 120]); h.on(2, -.38, .38, .25, .75, BLACK); for (let i = 0; i < 3; i++) h.on(2, -.3 + i * .25, -.2 + i * .25, .3, .7, CHROME, .02); }
+    if (st >= 7) { h.on(6, -.9, -.62, .15, .5, RED); h.on(6, .62, .9, .15, .5, AMBER); h.on(6, .72, .8, .1, .55, [235, 225, 200], .02); h.on(6, -.25, .25, .4, .75, PLATE); exhaust(m, .55, .3, -2.06, .07, .3); }
+  }
+  if (st >= 4) { m.box(-1.02, .3, 1.98, 1.02, .5, 2.14, grey); m.box(-1.0, .3, -2.14, .7, .48, -2.0, grey); }
+  if (st >= 5) {
+    const cab = hull(m, [[-1.36, 1.0], [.85, 1.0], [.45, 1.68], [-1.05, 1.72]], { w: .86, wt: .7, y0: 1.0, y1: 1.72, col: coat(st, cream) });
+    cab.on(1, -.82, .82, .1, .92, GLASS); cab.on(3, -.8, .8, .1, .88, GLASS);
+    cab.side([[.72, 1.1], [.4, 1.6], [-.18, 1.62], [-.18, 1.1]], GLASS); cab.side([[-.3, 1.1], [-.3, 1.62], [-.98, 1.64], [-1.2, 1.1]], GLASS);
+    if (st >= 9) { cab.on(2, -.55, -.05, .2, .6, primer); m.box(-.98, 1.0, .5, -1.06, 1.1, .6, cream); }
+  }
+  if (st >= 10) {
+    for (const x of [-.55, .55]) m.box(x - .04, 1.72, -.95, x + .04, 1.82, .4, BLACK);     // roof rack
+    m.box(-.36, 1.82, -.6, .36, 2.08, .1, [140, 100, 60], .04, .04);                         // a crate on it
+    m.box(-.4, 1.9, -.3, .4, 1.94, -.24, [200, 60, 40]);
+    m.box(.7, 1.0, -1.85, .74, 1.65, -1.81, BLACK);                                           // a bent aerial
+  }
+  return { body: m, wheel, tire: wheelFor(st, wheel, { rim: [180, 176, 168], spokes: 4 }), len: 4.3, stage: st };
 }
 
 // ---------- 2. Family Wagon: long roof, wood side panels, luggage on the rack, whitewall tires ----------
-function familyWagon() {
+function familyWagon(st = 10) {
   const m = new Mesh(), blue = [108, 172, 226], white = [246, 246, 240], wood = [156, 98, 54], trim = [236, 214, 168];
-  const wheel = { r: .4, w: .3, at: wheelsAt(.97, .4, 1.4, -1.45) };
-  const body = hull(m, [[-2.22, .34], [2.16, .34], [2.26, .54], [2.2, .88], [1.15, .99], [-2.18, 1.0], [-2.3, .6]], { w: .97, wt: .93, y0: .34, y1: 1.0, col: blue });
-  body.side([[1.95, .46], [1.95, .9], [-2.05, .92], [-2.05, .46]], trim);                 // wood panels in a cream frame
-  body.side([[1.88, .5], [1.88, .86], [-1.98, .88], [-1.98, .5]], wood, 0, .02);
-  body.side([[.25, .5], [.25, .86], [.22, .86], [.22, .5]], trim, 0, .026); body.side([[-.95, .5], [-.95, .86], [-.98, .86], [-.98, .5]], trim, 0, .026);
-  arches(body, wheel, .34, [44, 44, 52]);
-  const cab = hull(m, [[-2.16, .98], [1.12, .98], [.62, 1.64], [-1.98, 1.68]], { w: .9, wt: .76, y0: .98, y1: 1.68, col: white });
-  cab.on(1, -.84, .84, .1, .92, GLASS); cab.on(3, -.82, .82, .1, .9, GLASS);
-  cab.side([[.95, 1.08], [.52, 1.58], [.05, 1.6], [.05, 1.08]], GLASS); cab.side([[-.08, 1.08], [-.08, 1.6], [-1.0, 1.61], [-1.0, 1.08]], GLASS);
-  cab.side([[-1.12, 1.08], [-1.12, 1.61], [-1.88, 1.62], [-2.05, 1.08]], GLASS);
-  body.on(2, -.88, -.55, .35, .8, LAMP); body.on(2, .55, .88, .35, .8, LAMP); body.on(2, -.48, .48, .3, .75, CHROME);
-  for (let i = 0; i < 4; i++) body.on(2, -.44, .44, .38 + i * .1, .42 + i * .1, BLACK, .02);
-  body.on(5, -.94, -.72, .2, .95, RED); body.on(5, .72, .94, .2, .95, RED); body.on(5, -.3, .3, .2, .6, PLATE);
-  body.on(5, -.6, .6, .7, .78, CHROME, .016);                                                // tailgate handle
-  m.box(-1.02, .3, 2.14, 1.02, .46, 2.3, CHROME); m.box(-1.02, .3, -2.36, 1.02, .46, -2.2, CHROME);
-  exhaust(m, -.55, .3, -2.2, .07, .2);
-  for (const s of [-1, 1]) m.box(s * .92 - .1, 1.1, .7, s * .92 + .1, 1.26, .82, white);
-  for (const x of [-.62, .62]) m.box(x - .04, 1.68, -1.8, x + .04, 1.78, .45, BLACK);         // roof rails and bars
-  for (const z of [-1.5, .1]) m.box(-.66, 1.76, z - .04, .66, 1.8, z + .04, BLACK);
-  m.box(-.5, 1.8, -1.35, .3, 2.16, -.55, [228, 80, 70], .03, .03);                            // a red suitcase
-  m.box(-.48, 2.0, -1.36, .28, 2.03, -.54, [250, 210, 80]);                                   // with a yellow band
-  lathe(m, [[-.4, .2], [.35, .2]], 8, { x: .35, y: 2.0, col: [80, 160, 90] });                // a rolled-up tent
-  m.box(.2, 2.0, -.15, .5, 2.22, .38, [120, 90, 160], .02, .02);                              // and a bag
-  return { body: m, wheel, tire: tire(wheel.r, wheel.w, 16, { rim: CHROME, wall: [236, 236, 230], spokes: 8 }), len: 4.6 };
+  const wheel = { r: .4, w: .3, at: wheelsAt(.97, .4, 1.4, -1.45) }, body = coat(st, blue);
+  if (st < 2) { chassis(m, wheel, -2.1, 2.1, .4, st); guts(m, 1.55, -1.75, .4); }
+  if (st === 1) seat(m, .48, -.25, .38, -1.4, 1.1);
+  if (st >= 2 && st < 5) seat(m, .48, -.25, .38, -1.4, 1.1, 0);
+  if (st >= 2) {
+    const h = hull(m, [[-2.22, .34], [2.16, .34], [2.26, .54], [2.2, .88], [1.15, .99], [-2.18, 1.0], [-2.3, .6]], { w: .97, wt: .93, y0: .34, y1: 1.0, col: body });
+    if (st >= 9) {
+      h.side([[1.95, .46], [1.95, .9], [-2.05, .92], [-2.05, .46]], trim);                 // wood panels in a cream frame
+      h.side([[1.88, .5], [1.88, .86], [-1.98, .88], [-1.98, .5]], wood, 0, .02);
+      h.side([[.25, .5], [.25, .86], [.22, .86], [.22, .5]], trim, 0, .026); h.side([[-.95, .5], [-.95, .86], [-.98, .86], [-.98, .5]], trim, 0, .026);
+    } else {
+      junk(st, h, [[1.0, .44], [1.0, .94], [.25, .95], [.25, .44]], 3);
+      h.side([[.25, .44], [.25, .95], [.23, .95], [.23, .44]], BLACK, 0, .016); h.side([[-.95, .44], [-.95, .96], [-.97, .96], [-.97, .44]], BLACK, 0, .016);
+    }
+    arches(h, wheel, .34, [44, 44, 52]);
+    if (st >= 3) for (const s of [-1, 1]) m.box(s * .92 - .1, 1.1, .7, s * .92 + .1, 1.26, .82, coat(st, white));
+    if (st >= 6) { h.on(2, -.88, -.55, .35, .8, LAMP); h.on(2, .55, .88, .35, .8, LAMP); h.on(2, -.48, .48, .3, .75, CHROME); for (let i = 0; i < 4; i++) h.on(2, -.44, .44, .38 + i * .1, .42 + i * .1, BLACK, .02); }
+    if (st >= 7) { h.on(5, -.94, -.72, .2, .95, RED); h.on(5, .72, .94, .2, .95, RED); h.on(5, -.3, .3, .2, .6, PLATE); h.on(5, -.6, .6, .7, .78, CHROME, .016); exhaust(m, -.55, .3, -2.2, .07, .2); }
+  }
+  if (st >= 4) { m.box(-1.02, .3, 2.14, 1.02, .46, 2.3, CHROME); m.box(-1.02, .3, -2.36, 1.02, .46, -2.2, CHROME); }
+  if (st >= 5) {
+    const cab = hull(m, [[-2.16, .98], [1.12, .98], [.62, 1.64], [-1.98, 1.68]], { w: .9, wt: .76, y0: .98, y1: 1.68, col: coat(st, white) });
+    cab.on(1, -.84, .84, .1, .92, GLASS); cab.on(3, -.82, .82, .1, .9, GLASS);
+    cab.side([[.95, 1.08], [.52, 1.58], [.05, 1.6], [.05, 1.08]], GLASS); cab.side([[-.08, 1.08], [-.08, 1.6], [-1.0, 1.61], [-1.0, 1.08]], GLASS);
+    cab.side([[-1.12, 1.08], [-1.12, 1.61], [-1.88, 1.62], [-2.05, 1.08]], GLASS);
+  }
+  if (st >= 10) {
+    for (const x of [-.62, .62]) m.box(x - .04, 1.68, -1.8, x + .04, 1.78, .45, BLACK);         // roof rails and bars
+    for (const z of [-1.5, .1]) m.box(-.66, 1.76, z - .04, .66, 1.8, z + .04, BLACK);
+    m.box(-.5, 1.8, -1.35, .3, 2.16, -.55, [228, 80, 70], .03, .03);                            // a red suitcase
+    m.box(-.48, 2.0, -1.36, .28, 2.03, -.54, [250, 210, 80]);
+    lathe(m, [[-.4, .2], [.35, .2]], 8, { x: .35, y: 2.0, col: [80, 160, 90] });                // a rolled-up tent
+    m.box(.2, 2.0, -.15, .5, 2.22, .38, [120, 90, 160], .02, .02);                              // and a bag
+  }
+  return { body: m, wheel, tire: wheelFor(st, wheel, { rim: CHROME, wall: [236, 236, 230], spokes: 8 }), len: 4.6, stage: st };
 }
 
 // ---------- 3. Trail Truck: a lifted pickup with big tires, a light bar and a snorkel ----------
-function trailTruck() {
-  const m = new Mesh(), red = [222, 60, 48], darkRed = [168, 40, 34], flare = [44, 44, 50], frame = [60, 60, 66];
-  const wheel = { r: .58, w: .44, at: wheelsAt(1.0, .58, 1.45, -1.4) };
-  m.box(-.6, .5, -2.1, .6, .86, 2.1, frame);                                                  // the chassis under it all
-  for (const [x, , z] of wheel.at) m.box(Math.sign(x) * .5 - .08, .45, z - .08, Math.sign(x) * .5 + .08, .9, z + .08, [255, 200, 40]); // springs
-  const body = hull(m, [[-2.32, .86], [2.24, .86], [2.34, 1.12], [2.26, 1.46], [.95, 1.56], [-.62, 1.56], [-.62, 1.2], [-2.32, 1.2]], { w: .96, col: red });
-  arches(body, wheel, .86, flare, .14);
-  const cab = hull(m, [[-.62, 1.5], [.95, 1.5], [.6, 2.14], [-.55, 2.16]], { w: .92, wt: .82, y0: 1.5, y1: 2.16, col: red });
-  cab.on(1, -.86, .86, .1, .9, GLASS); cab.on(3, -.82, .82, .12, .85, GLASS);
-  cab.side([[.78, 1.6], [.5, 2.06], [-.42, 2.08], [-.42, 1.6]], GLASS);
-  for (const s of [-1, 1]) {                                                                   // the bed's walls and tailgate
-    m.box(s > 0 ? .84 : -.96, 1.2, -2.32, s > 0 ? .96 : -.84, 1.62, -.62, red);
-    m.box(s > 0 ? .82 : -.98, 1.62, -2.34, s > 0 ? .98 : -.82, 1.68, -.62, darkRed);
+function trailTruck(st = 10) {
+  const m = new Mesh(), red = [222, 60, 48], darkRed = [168, 40, 34], flare = [44, 44, 50];
+  const wheel = { r: .58, w: .44, at: wheelsAt(1.0, .58, 1.45, -1.4) }, body = coat(st, red), rim = coat(st, darkRed);
+  chassis(m, wheel, -2.1, 2.1, .74, st, .5);                                                    // the lifted frame always shows
+  for (const [x, , z] of wheel.at) m.box(Math.sign(x) * .62 - .08, .5, z - .08, Math.sign(x) * .62 + .08, .82, z + .08, st >= 9 ? [255, 200, 40] : FRAME_DARK); // springs
+  if (st < 2) guts(m, 1.5, -1.6, .81);
+  if (st === 1) seat(m, .88, .05, .38, -.6, .95);
+  if (st >= 2 && st < 5) seat(m, 1.2, .05, .38, -.6, .95, 0);
+  if (st >= 2) {
+    const h = hull(m, [[-2.32, .86], [2.24, .86], [2.34, 1.12], [2.26, 1.46], [.95, 1.56], [-.62, 1.56], [-.62, 1.2], [-2.32, 1.2]], { w: .96, col: body });
+    arches(h, wheel, .86, flare, .14);
+    junk(st, h, [[.9, .94], [.9, 1.5], [-.5, 1.5], [-.5, .94]], 3);
+    h.side([[.9, .94], [.9, 1.5], [.88, 1.5], [.88, .94]], BLACK, 0, .016); h.side([[-.5, .94], [-.5, 1.5], [-.52, 1.5], [-.52, .94]], BLACK, 0, .016);
+    for (const s of [-1, 1]) {                                                                 // the bed's walls and tailgate
+      m.box(s > 0 ? .84 : -.96, 1.2, -2.32, s > 0 ? .96 : -.84, 1.62, -.62, body);
+      m.box(s > 0 ? .82 : -.98, 1.62, -2.34, s > 0 ? .98 : -.82, 1.68, -.62, rim);
+    }
+    m.box(-.96, 1.2, -2.34, .96, 1.64, -2.22, body);
+    m.box(-.8, 1.4, -2.36, .8, 1.5, -2.34, BLACK);
+    m.cyl(-.3, 1.2, -1.5, .46, 1.42, .46, 10, BLACK); m.cyl(-.3, 1.42, -1.5, .2, 1.45, .2, 6, [180, 180, 186]); // spare tire in the bed
+    if (st >= 6) { h.on(2, -.88, -.58, .35, .8, LAMP); h.on(2, .58, .88, .35, .8, LAMP); h.on(2, -.5, .5, .25, .8, BLACK); for (let i = 0; i < 3; i++) h.on(2, -.45, .45, .34 + i * .17, .4 + i * .17, [110, 110, 118], .02); }
+    if (st >= 7) for (const s of [-1, 1]) m.box(s * .78 - .14, 1.26, -2.37, s * .78 + .14, 1.56, -2.33, RED);
+    if (st >= 9) m.box(.15, 1.2, -1.15, .85, 1.5, -.75, [60, 120, 200]);                       // a toolbox
   }
-  m.box(-.96, 1.2, -2.34, .96, 1.64, -2.22, red);
-  m.box(-.8, 1.4, -2.36, .8, 1.5, -2.34, BLACK);                                                // tailgate handle
-  for (const s of [-1, 1]) m.box(s * .78 - .14, 1.26, -2.37, s * .78 + .14, 1.56, -2.33, RED);  // tail lights
-  m.cyl(-.3, 1.2, -1.5, .46, 1.42, .46, 10, BLACK); m.cyl(-.3, 1.42, -1.5, .2, 1.45, .2, 6, [180, 180, 186]); // spare tire in the bed
-  m.box(.15, 1.2, -1.15, .85, 1.5, -.75, [60, 120, 200]);                                       // a toolbox
-  for (const s of [-1, 1]) m.box(s * .7 - .06, 1.66, -.78, s * .7 + .06, 2.45, -.66, BLACK);    // roll bar
-  m.box(-.76, 2.35, -.8, .76, 2.47, -.64, BLACK);
-  m.box(-.62, 2.16, .2, .62, 2.3, .4, BLACK);                                                    // light bar
-  for (let i = 0; i < 4; i++) m.box(-.55 + i * .29, 2.18, .4, -.35 + i * .29, 2.28, .42, LAMP);
-  body.on(2, -.88, -.58, .35, .8, LAMP); body.on(2, .58, .88, .35, .8, LAMP); body.on(2, -.5, .5, .25, .8, BLACK);
-  for (let i = 0; i < 3; i++) body.on(2, -.45, .45, .34 + i * .17, .4 + i * .17, [110, 110, 118], .02);
-  m.box(-1.0, .9, 2.3, 1.0, 1.0, 2.42, BLACK); for (const x of [-.6, .6]) m.box(x - .06, .9, 2.3, x + .06, 1.5, 2.42, BLACK); // bull bar
-  m.box(-.66, 1.36, 2.36, .66, 1.44, 2.44, BLACK);
-  for (const [x, , z] of wheel.at) m.box(x > 0 ? .9 : -1.24, 1.1, z - .74, x > 0 ? 1.24 : -.9, 1.22, z + .74, flare, 0, .22); // fender flares
-  for (const s of [-1, 1]) slab(m, [[s * 1.0, .45, -2.05], [s * 1.0, 1.0, -2.05], [s * 1.0, 1.0, -2.15], [s * 1.0, .45, -2.15]], .3, BLACK); // mud flaps
-  m.cyl(.98, 1.3, .8, .08, 2.12, .08, 6, BLACK); m.box(.92, 2.08, .74, 1.04, 2.18, .95, BLACK); // snorkel
-  return { body: m, wheel, tire: tire(wheel.r, wheel.w, 16, { rim: [240, 240, 236], spoke: [70, 70, 78], spokes: 8, rubber: [36, 36, 40] }), len: 4.8 };
+  if (st >= 4) {
+    m.box(-1.0, .9, 2.3, 1.0, 1.0, 2.42, BLACK); for (const x of [-.6, .6]) m.box(x - .06, .9, 2.3, x + .06, 1.5, 2.42, BLACK); // bull bar
+    m.box(-.66, 1.36, 2.36, .66, 1.44, 2.44, BLACK);
+    for (const [x, , z] of wheel.at) m.box(x > 0 ? .9 : -1.24, 1.1, z - .74, x > 0 ? 1.24 : -.9, 1.22, z + .74, flare, 0, .22); // fender flares
+    for (const s of [-1, 1]) slab(m, [[s * 1.0, .45, -2.05], [s * 1.0, 1.0, -2.05], [s * 1.0, 1.0, -2.15], [s * 1.0, .45, -2.15]], .3, BLACK); // mud flaps
+  }
+  if (st >= 5) {
+    const cab = hull(m, [[-.62, 1.5], [.95, 1.5], [.6, 2.14], [-.55, 2.16]], { w: .92, wt: .82, y0: 1.5, y1: 2.16, col: body });
+    cab.on(1, -.86, .86, .1, .9, GLASS); cab.on(3, -.82, .82, .12, .85, GLASS);
+    cab.side([[.78, 1.6], [.5, 2.06], [-.42, 2.08], [-.42, 1.6]], GLASS);
+    for (const s of [-1, 1]) m.box(s * .7 - .06, 1.66, -.78, s * .7 + .06, 2.45, -.66, BLACK);   // roll bar
+    m.box(-.76, 2.35, -.8, .76, 2.47, -.64, BLACK);
+  }
+  if (st >= 10) {
+    m.box(-.62, 2.16, .2, .62, 2.3, .4, BLACK);                                                  // light bar
+    for (let i = 0; i < 4; i++) m.box(-.55 + i * .29, 2.18, .4, -.35 + i * .29, 2.28, .42, LAMP);
+    m.cyl(.98, 1.3, .8, .08, 2.12, .08, 6, BLACK); m.box(.92, 2.08, .74, 1.04, 2.18, .95, BLACK);  // snorkel
+  }
+  return { body: m, wheel, tire: wheelFor(st, wheel, { rim: [240, 240, 236], spoke: [70, 70, 78], spokes: 8, rubber: [36, 36, 40] }), len: 4.8, stage: st };
 }
 
 // ---------- 4. Hot Hatch: short and sporty, racing stripes, a roof spoiler ----------
-function hotHatch() {
+function hotHatch(st = 10) {
   const m = new Mesh(), yellow = [252, 206, 44], stripe = [34, 34, 40];
-  const wheel = { r: .4, w: .34, at: wheelsAt(.96, .4, 1.22, -1.2) };
-  const body = hull(m, [[-1.86, .3], [1.9, .3], [1.99, .48], [1.93, .76], [.95, .9], [-1.6, .96], [-1.86, .9], [-1.92, .52]], { w: .96, wt: .92, y0: .3, y1: .96, col: yellow });
-  arches(body, wheel, .3, [40, 40, 46]);
-  const cab = hull(m, [[-1.7, .92], [.86, .9], [.28, 1.48], [-1.2, 1.5]], { w: .88, wt: .7, y0: .9, y1: 1.5, col: yellow });
-  cab.on(1, -.84, .84, .1, .92, GLASS); cab.on(3, -.8, .8, .12, .88, GLASS);
-  cab.side([[.72, .98], [.24, 1.42], [-.32, 1.43], [-.32, .98]], GLASS); cab.side([[-.44, .98], [-.44, 1.43], [-1.12, 1.44], [-1.5, .98]], GLASS);
-  for (const [h, i] of [[body, 3], [cab, 2], [body, 5]]) h.pair(i, .1, .34, 0, 1, stripe); // the stripes run nose to tail
-  body.pair(2, .1, .34, 0, 1, stripe);
-  body.side([[1.6, .36], [-1.55, .36], [-1.55, .44], [1.6, .44]], stripe);                    // side skirts
-  body.side([[1.85, .68], [.1, .7], [-.2, .86], [-.3, .86], [0, .66], [1.85, .62]], stripe);   // a swoosh along the side
-  body.on(2, -.92, -.6, .45, .82, LAMP); body.on(2, .6, .92, .45, .82, LAMP); body.on(2, -.46, .46, .4, .7, BLACK);
-  body.on(1, -.96, .96, 0, .5, BLACK);                                                          // splitter
-  body.on(6, -.92, -.62, .05, .45, RED); body.on(6, .62, .92, .05, .45, RED); body.on(6, -.3, .3, .5, .85, PLATE); body.pair(6, .1, .34, 0, .4, stripe);
-  body.on(7, -.6, .6, .1, .9, BLACK);                                                           // diffuser
-  slab(m, [[-.84, 1.5, -1.12], [.84, 1.5, -1.12], [.86, 1.52, -1.45], [-.86, 1.52, -1.45]], .05, BLACK); // roof spoiler
-  for (const x of [-.22, .22]) exhaust(m, x, .32, -1.86, .085, .25, CHROME);
-  for (const s of [-1, 1]) m.box(s * .9 - .1, 1.0, .62, s * .9 + .1, 1.14, .74, stripe);
-  m.box(-.22, .9, .4, .22, .94, .8, BLACK);                                                     // bonnet scoop
-  return { body: m, wheel, tire: tire(wheel.r, wheel.w, 16, { rim: [245, 245, 245], spoke: [40, 40, 46], spokes: 4 }), len: 3.9 };
+  const wheel = { r: .4, w: .34, at: wheelsAt(.96, .4, 1.22, -1.2) }, body = coat(st, yellow);
+  if (st < 2) { chassis(m, wheel, -1.75, 1.8, .38, st); guts(m, 1.35, -1.45, .38); }
+  if (st === 1) seat(m, .44, -.4, .38, -1.2, .9);
+  if (st >= 2 && st < 5) seat(m, .44, -.4, .38, -1.2, .9, 0);
+  let h = null, cab = null;
+  if (st >= 2) {
+    h = hull(m, [[-1.86, .3], [1.9, .3], [1.99, .48], [1.93, .76], [.95, .9], [-1.6, .96], [-1.86, .9], [-1.92, .52]], { w: .96, wt: .92, y0: .3, y1: .96, col: body });
+    arches(h, wheel, .3, [40, 40, 46]);
+    junk(st, h, [[.85, .38], [.85, .9], [-.4, .93], [-.4, .38]], 3);
+    h.side([[.85, .38], [.85, .9], [.83, .9], [.83, .38]], BLACK, 0, .016); h.side([[-.4, .38], [-.4, .93], [-.42, .93], [-.42, .38]], BLACK, 0, .016);
+    if (st >= 3) for (const s of [-1, 1]) m.box(s * .9 - .1, 1.0, .62, s * .9 + .1, 1.14, .74, st >= 9 ? stripe : body);
+    if (st >= 6) { h.on(2, -.92, -.6, .45, .82, LAMP); h.on(2, .6, .92, .45, .82, LAMP); h.on(2, -.46, .46, .4, .7, BLACK); }
+    if (st >= 7) { h.on(6, -.92, -.62, .05, .45, RED); h.on(6, .62, .92, .05, .45, RED); h.on(6, -.3, .3, .5, .85, PLATE, .02); for (const x of [-.22, .22]) exhaust(m, x, .32, -1.86, .085, .25, CHROME); }
+    if (st >= 9) h.side([[1.85, .68], [.1, .7], [-.2, .86], [-.3, .86], [0, .66], [1.85, .62]], stripe); // a swoosh along the side
+  }
+  if (st >= 4 && h) { h.on(1, -.96, .96, 0, .5, BLACK); h.side([[1.6, .36], [-1.55, .36], [-1.55, .44], [1.6, .44]], stripe); h.on(7, -.6, .6, .1, .9, BLACK); } // splitter, skirts, diffuser
+  if (st >= 5) {
+    cab = hull(m, [[-1.7, .92], [.86, .9], [.28, 1.48], [-1.2, 1.5]], { w: .88, wt: .7, y0: .9, y1: 1.5, col: body });
+    cab.on(1, -.84, .84, .1, .92, GLASS); cab.on(3, -.8, .8, .12, .88, GLASS);
+    cab.side([[.72, .98], [.24, 1.42], [-.32, 1.43], [-.32, .98]], GLASS); cab.side([[-.44, .98], [-.44, 1.43], [-1.12, 1.44], [-1.5, .98]], GLASS);
+  }
+  if (st >= 10) {
+    for (const [hh, i] of [[h, 3], [cab, 2], [h, 5], [h, 2]]) hh.pair(i, .1, .34, 0, 1, stripe); // the stripes run nose to tail
+    h.pair(6, .1, .34, 0, .4, stripe);
+    slab(m, [[-.84, 1.5, -1.12], [.84, 1.5, -1.12], [.86, 1.52, -1.45], [-.86, 1.52, -1.45]], .05, BLACK); // roof spoiler
+    m.box(-.22, .9, .4, .22, .94, .8, BLACK);                                                     // bonnet scoop
+  }
+  return { body: m, wheel, tire: wheelFor(st, wheel, { rim: [245, 245, 245], spoke: [40, 40, 46], spokes: 4 }), len: 3.9, stage: st };
 }
 
 // ---------- 5. Thunder GT: long and low, a lightning bolt down each side, a big rear wing ----------
-function thunderGT() {
+function thunderGT(st = 10) {
   const m = new Mesh(), paint = [84, 70, 214], bolt = [255, 214, 44], carbon = [44, 44, 52], gold = [236, 186, 56];
-  const wheel = { r: .4, w: .38, at: wheelsAt(1.0, .4, 1.5, -1.45) };
-  const body = hull(m, [[-2.36, .28], [2.3, .28], [2.44, .4], [2.28, .6], [1.0, .82], [-1.4, .9], [-2.3, .88], [-2.42, .5]], { w: 1.0, wt: .94, y0: .28, y1: .9, col: paint });
-  arches(body, wheel, .28, [30, 30, 36]);
-  const cab = hull(m, [[-1.62, .86], [.72, .82], [-.1, 1.26], [-.92, 1.26]], { w: .9, wt: .64, y0: .82, y1: 1.26, col: paint });
-  cab.on(1, -.82, .82, .08, .95, GLASS); cab.on(3, -.78, .78, .1, .9, GLASS); cab.on(2, -.8, .8, 0, 1, carbon, .008);
-  cab.side([[.55, .9], [-.12, 1.2], [-.88, 1.2], [-1.3, .9]], GLASS);
-  body.side([[1.7, .62], [.8, .7], [.95, .52], [-.1, .6], [.05, .4], [-1.2, .56], [-.2, .5], [-.35, .68], [.55, .62], [.45, .75]], bolt); // the bolt
-  body.side([[-.95, .45], [-1.45, .48], [-1.45, .78], [-1.15, .78]], BLACK);                     // side intakes
-  body.pair(3, .2, .45, .3, .7, carbon);                                                         // bonnet vents
-  body.on(2, -.9, -.45, .25, .6, LAMP); body.on(2, .45, .9, .25, .6, LAMP); body.on(2, -.35, .35, .5, .9, BLACK);
-  for (const x of [-.85, -.55, .35, .65]) body.on(6, x, x + .2, .08, .4, RED);                   // four tail lights
-  body.on(6, -.22, .22, .45, .8, PLATE);
-  body.on(7, -.9, .9, .05, .95, carbon); for (let i = 0; i < 5; i++) body.on(7, -.6 + i * .3, -.56 + i * .3, .1, .9, [80, 80, 90], .02); // diffuser
-  for (const x of [-.36, .36]) exhaust(m, x, .34, -2.38, .09, .25, CHROME);
-  for (const s of [-1, 1]) m.box(s * .55 - .04, .88, -2.2, s * .55 + .04, 1.25, -2.0, carbon);   // the wing on its stands
-  slab(m, [[-1.0, 1.28, -1.95], [1.0, 1.28, -1.95], [1.0, 1.34, -2.45], [-1.0, 1.34, -2.45]], .07, carbon);
-  for (const s of [-1, 1]) slab(m, [[s * 1.02, 1.12, -1.95], [s * 1.02, 1.44, -2.05], [s * 1.02, 1.44, -2.5], [s * 1.02, 1.12, -2.45]], .04, bolt);
-  for (const s of [-1, 1]) m.box(s * .88 - .1, .92, .5, s * .88 + .1, 1.04, .62, paint);
-  return { body: m, wheel, tire: tire(wheel.r, wheel.w, 16, { rim: gold, spoke: [40, 40, 46], spokes: 8 }), len: 4.9 };
+  const wheel = { r: .4, w: .38, at: wheelsAt(1.0, .4, 1.5, -1.45) }, body = coat(st, paint);
+  if (st < 2) { chassis(m, wheel, -2.2, 2.2, .36, st); guts(m, -1.6, 1.7, .36); }               // the engine is in the middle
+  if (st === 1) seat(m, .4, -.5, .36, -1.2, 1.0);
+  if (st >= 2 && st < 5) seat(m, .4, -.5, .36, -1.2, 1.0, 0);
+  if (st >= 2) {
+    const h = hull(m, [[-2.36, .28], [2.3, .28], [2.44, .4], [2.28, .6], [1.0, .82], [-1.4, .9], [-2.3, .88], [-2.42, .5]], { w: 1.0, wt: .94, y0: .28, y1: .9, col: body });
+    arches(h, wheel, .28, [30, 30, 36]);
+    junk(st, h, [[.7, .36], [.7, .8], [-.6, .86], [-.6, .36]], 3);
+    h.side([[.7, .36], [.7, .8], [.68, .8], [.68, .36]], BLACK, 0, .016);
+    if (st >= 3) for (const s of [-1, 1]) m.box(s * .88 - .1, .92, .5, s * .88 + .1, 1.04, .62, body);
+    if (st >= 6) { h.on(2, -.9, -.45, .25, .6, LAMP); h.on(2, .45, .9, .25, .6, LAMP); h.on(2, -.35, .35, .5, .9, BLACK); }
+    if (st >= 7) { for (const x of [-.85, -.55, .35, .65]) h.on(6, x, x + .2, .08, .4, RED); h.on(6, -.22, .22, .45, .8, PLATE); for (const x of [-.36, .36]) exhaust(m, x, .34, -2.38, .09, .25, CHROME); }
+    if (st >= 4) { h.side([[-.95, .45], [-1.45, .48], [-1.45, .78], [-1.15, .78]], BLACK); h.on(7, -.9, .9, .05, .95, carbon); for (let i = 0; i < 5; i++) h.on(7, -.6 + i * .3, -.56 + i * .3, .1, .9, [80, 80, 90], .02); }
+    if (st >= 9) { h.side([[1.7, .62], [.8, .7], [.95, .52], [-.1, .6], [.05, .4], [-1.2, .56], [-.2, .5], [-.35, .68], [.55, .62], [.45, .75]], bolt); h.pair(3, .2, .45, .3, .7, carbon); }
+  }
+  if (st >= 5) {
+    const cab = hull(m, [[-1.62, .86], [.72, .82], [-.1, 1.26], [-.92, 1.26]], { w: .9, wt: .64, y0: .82, y1: 1.26, col: body });
+    cab.on(1, -.82, .82, .08, .95, GLASS); cab.on(3, -.78, .78, .1, .9, GLASS);
+    cab.side([[.55, .9], [-.12, 1.2], [-.88, 1.2], [-1.3, .9]], GLASS);
+    if (st >= 9) cab.on(2, -.8, .8, 0, 1, carbon, .008);
+  }
+  if (st >= 10) {
+    for (const s of [-1, 1]) m.box(s * .55 - .04, .88, -2.2, s * .55 + .04, 1.25, -2.0, carbon);  // the wing on its stands
+    slab(m, [[-1.0, 1.28, -1.95], [1.0, 1.28, -1.95], [1.0, 1.34, -2.45], [-1.0, 1.34, -2.45]], .07, carbon);
+    for (const s of [-1, 1]) slab(m, [[s * 1.02, 1.12, -1.95], [s * 1.02, 1.44, -2.05], [s * 1.02, 1.44, -2.5], [s * 1.02, 1.12, -2.45]], .04, bolt);
+  }
+  return { body: m, wheel, tire: wheelFor(st, wheel, { rim: gold, spoke: [40, 40, 46], spokes: 8 }), len: 4.9, stage: st };
 }
 
 // ---------- 6. Rocket: fins, a cockpit bubble and a flame ----------
-function rocket() {
+function rocket(st = 10) {
   const m = new Mesh(), white = [246, 246, 250], red = [228, 52, 46], yellow = [255, 204, 44], steel = [96, 98, 110];
-  const wheel = { r: .36, w: .3, at: wheelsAt(.98, .36, 1.35, -1.5) }, Y = .82;
-  lathe(m, [[-2.2, .5, white], [-1.95, .64, red], [-1.7, .66, white], [.6, .64, red], [.85, .6, white], [1.75, .44, red], [2.35, .2, red], [2.62, 0]], 12, { y: Y, sy: .86, col: white, capA: steel });
-  lathe(m, [[-2.72, .44], [-2.45, .34], [-2.2, .3]], 12, { y: Y, sy: .86, col: steel, capA: [255, 170, 60] }); // the nozzle, glowing inside
-  lathe(m, [[-.55, 0], [-.42, .26], [-.1, .38], [.35, .36], [.75, .22], [.92, 0]], 10, { y: Y + .5, sx: 1.2, sy: .9, col: [120, 200, 240] }); // cockpit bubble
-  m.box(-.05, Y + .52, .15, .05, Y + .86, .45, [210, 236, 250]);                              // a shine on the glass
-  slab(m, [[0, Y + .45, -1.2], [0, Y + 1.45, -2.25], [0, Y + 1.5, -2.6], [0, Y + .4, -2.3]], .08, yellow); // fins
-  for (const s of [-1, 1]) slab(m, [[s * .5, Y - .1, -1.2], [s * 1.35, Y - .45, -2.3], [s * 1.38, Y - .45, -2.62], [s * .5, Y - .15, -2.3]], .08, yellow);
-  for (const s of [-1, 1]) lathe(m, [[-2.15, .13], [-2.0, .16, red], [-.6, .16], [-.35, 0]], 8, { x: s * .64, y: Y + .18, col: white, capA: [255, 170, 60] }); // booster pods
-  for (const [x, , z] of wheel.at) {                                                         // struts and wheel covers
-    const s = Math.sign(x);
-    m.box(s * .4, .3, z - .08, s * .86, .42, z + .08, steel);
-    m.box(s * .8 - .17, .7, z - .46, s * .8 + .17, .8, z + .46, red, 0, .12);
+  const wheel = { r: .36, w: .3, at: wheelsAt(.98, .36, 1.35, -1.5) }, Y = .82, W = coat(st, white), R = coat(st, red), glow = [255, 170, 60];
+  if (st < 2) { chassis(m, wheel, -2.0, 2.0, .5, st, .34); guts(m, -1.4, 1.2, .5); }
+  if (st === 1) seat(m, .62, .15, 0, -.8, .9, .5);
+  for (const [x, , z] of wheel.at) m.box(Math.sign(x) * .3, .3, z - .08, Math.sign(x) * .86, .42, z + .08, steel); // struts
+  if (st >= 2) {
+    const hull = [[-2.2, .5, W], [-1.95, .64, R], [-1.7, .66, W], [.6, .64, R], [.85, .6, W], [1.75, .44, R]];
+    if (st >= 3) hull.push([2.35, .2, R], [2.62, 0]);                                         // the nose cone goes on with the doors
+    lathe(m, hull, 12, { y: Y, sy: .86, col: W, capA: steel, capB: FRAME_DARK });
+    lathe(m, [[-2.72, .44], [-2.45, .34], [-2.2, .3]], 12, { y: Y, sy: .86, col: steel, capA: st >= 7 ? glow : [40, 40, 44] }); // the nozzle
   }
-  lathe(m, [[2.5, .07], [2.66, .05]], 6, { y: Y, col: LAMP });                                // nose light
-  const flame = new Mesh();                                                                    // flat colors: it glows
-  const cone = (len, r, col) => { for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, b = (i + 1) / 8 * TAU; flame.tri([Math.cos(a) * r, Math.sin(a) * r, 0], [Math.cos(b) * r, Math.sin(b) * r, 0], [0, 0, -len], col, 'flat'); } };
-  cone(1.1, .32, [255, 214, 70]); cone(1.9, .2, [255, 120, 40]);
-  return { body: m, wheel, tire: tire(wheel.r, wheel.w, 16, { rim: white, spoke: red, spokes: 4 }), flame: { mesh: flame, at: [0, Y, -2.72] }, len: 5.3 };
+  if (st >= 4) {
+    const fin = coat(st, yellow);
+    slab(m, [[0, Y + .45, -1.2], [0, Y + 1.45, -2.25], [0, Y + 1.5, -2.6], [0, Y + .4, -2.3]], .08, fin); // fins
+    for (const s of [-1, 1]) slab(m, [[s * .5, Y - .1, -1.2], [s * 1.35, Y - .45, -2.3], [s * 1.38, Y - .45, -2.62], [s * .5, Y - .15, -2.3]], .08, fin);
+    for (const [x, , z] of wheel.at) m.box(Math.sign(x) * .8 - .17, .7, z - .46, Math.sign(x) * .8 + .17, .8, z + .46, R, 0, .12); // wheel covers
+  }
+  if (st >= 5) {
+    lathe(m, [[-.55, 0], [-.42, .26], [-.1, .38], [.35, .36], [.75, .22], [.92, 0]], 10, { y: Y + .5, sx: 1.2, sy: .9, col: [120, 200, 240] }); // cockpit bubble
+    m.box(-.05, Y + .52, .15, .05, Y + .86, .45, [210, 236, 250]);
+  }
+  if (st >= 6) lathe(m, [[2.5, .07], [2.66, .05]], 6, { y: Y, col: LAMP });                    // nose light
+  if (st >= 7) for (const s of [-1, 1]) lathe(m, [[-2.15, .13], [-2.0, .16, R], [-.6, .16], [-.35, 0]], 8, { x: s * .64, y: Y + .18, col: W, capA: glow }); // booster pods
+  const out = { body: m, wheel, tire: wheelFor(st, wheel, { rim: white, spoke: red, spokes: 4 }), len: 5.3, stage: st };
+  if (st >= 10) {
+    const flame = new Mesh();                                                                  // flat colors: it glows
+    const cone = (len, r, col) => { for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, b = (i + 1) / 8 * TAU; flame.tri([Math.cos(a) * r, Math.sin(a) * r, 0], [Math.cos(b) * r, Math.sin(b) * r, 0], [0, 0, -len], col, 'flat'); } };
+    cone(1.1, .32, [255, 214, 70]); cone(1.9, .2, [255, 120, 40]);
+    out.flame = { mesh: flame, at: [0, Y, -2.72] };
+  }
+  return out;
 }
 
+// make(stage) builds the car at a stage from 0 to 10; make() is the finished car. parts[i] names the part stage i adds.
+const car = (name, look, finish, make) => ({ name, look, finish, parts: [...STAGES, finish], make: (st = 10) => make(Math.max(0, Math.min(10, st | 0))) });
+window.RR_PARTS = [...STAGES, 'Finishing touch'];
 window.RR_CARS = [
-  { name: 'Clunker', look: 'Boxy, patched, one door from another car', make: rustBucket },
-  { name: 'Family Wagon', look: 'Long roof, wood side panels, luggage on the rack', make: familyWagon },
-  { name: 'Trail Truck', look: 'Lifted pickup, big tires, light bar and snorkel', make: trailTruck },
-  { name: 'Hot Hatch', look: 'Short and sporty, racing stripes nose to tail', make: hotHatch },
-  { name: 'Thunder GT', look: 'Long and low, a lightning bolt and a big wing', make: thunderGT },
-  { name: 'Rocket', look: 'Fins, a cockpit bubble and a flame', make: rocket },
+  car('Clunker', 'Boxy, patched, one door from another car', 'Roof rack and crate', rustBucket),
+  car('Family Wagon', 'Long roof, wood side panels, luggage on the rack', 'Roof rack and luggage', familyWagon),
+  car('Trail Truck', 'Lifted pickup, big tires, light bar and snorkel', 'Light bar and snorkel', trailTruck),
+  car('Hot Hatch', 'Short and sporty, racing stripes nose to tail', 'Racing stripes and spoiler', hotHatch),
+  car('Thunder GT', 'Long and low, a lightning bolt and a big wing', 'Big rear wing', thunderGT),
+  car('Rocket', 'Fins, a cockpit bubble and a flame', 'Rocket flame', rocket),
 ];
 })();
