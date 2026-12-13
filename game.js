@@ -11,11 +11,16 @@ const TV = !!window.rrTV;
 const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.hostname) ? new URL('.', location.href).href : 'https://technickal1.github.io/clunker-dash/';
 
 // ---------- Save ----------
-const SAVE_KEY = 'rr-save';
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
+// Three games (save slots), picked on the title's Games card; rr-slot says which one is being played. Game 1 keeps
+// the old key, so a save from before the slots is simply Game 1. Switching games reloads the page.
+const SLOT_KEYS = ['rr-save', 'rr-save-2', 'rr-save-3'];
+const SLOT = Math.min(2, Math.max(0, parseInt(ls('rr-slot'), 10) || 0));
+const SAVE_KEY = SLOT_KEYS[SLOT];
 const RAW = ls(SAVE_KEY); // the save as stored, before any move below changes it
 const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {}, road: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
-const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
+let saveOff = false; // set while this game is being erased, so nothing writes it back
+const store = () => { if (saveOff) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
 // Every road keeps its own best (m), best time (s, 0 = not finished yet) and whether it's done. save.best is the
 // loaded road's best, kept in step for the code that only knows one road.
 // A save from before the roads: its one best becomes Meadow Hills', and Car levels bought past a finished Clunker
@@ -34,7 +39,8 @@ if (!Array.isArray(save.roads)) save.roads = [{ best: save.best || 0, time: 0, d
 const roadSave = i => save.roads[i] || (save.roads[i] = { best: 0, time: 0, done: false });
 // pad: the phone's controls ('swipe' touchpad, or 'button': a steering strip and an action button). boosters: 'auto', or
 // 'button' (the turbo and parachute wait for Down / the phone's button). pitch: the glider steers up and down too (a trial).
-const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+// cam: how close the camera rides behind the car while driving (CAMS).
+const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -442,7 +448,9 @@ function step() {
   const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
   S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
-  const want = steerInput() * (S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1); // a jump barely steers; a glide does; on ice or oil the wheels barely grip
+  // a jump barely steers; a glide does; on ice or oil the wheels barely grip. The side speed tops out at 8 m/s, so at
+  // rocket speeds a short wobble moves the car a lane, not off the road (the kid bot flew off Volcano at 250 m/s).
+  const want = steerInput() * Math.min(8, S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1);
   if (S.slide > 0) S.slide -= DT;
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
   // on a bend the car runs wide a little, so steering matters
@@ -675,6 +683,8 @@ function setMode(m) {
   $('end').hidden = m !== 'end';
   $('pause').hidden = m !== 'pause';
   $('settings').hidden = m !== 'settings';
+  $('slots').hidden = m !== 'slots';
+  if (m === 'slots') showSlots();
   $('garage').hidden = m !== 'garage';
   if (m === 'garage') garage.open();
   $('power').hidden = m !== 'pull';
@@ -703,11 +713,11 @@ function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textConte
 let popTimer = 0;
 function pop(text, kind) { const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
-const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu' };
+const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
 function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i === menuAt)); }
 let settingsFrom = 'title';
-function choose(what, step = 1) {
+function choose(what, step = 1, btn = null) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
   else if (what === 'play') { if (save.moved && !save.movedSeen || save.perRoadSeen === false) { save.movedSeen = true; save.perRoadSeen = true; store(); showBest(); } }
   if (what === 'play') setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready');
@@ -715,16 +725,45 @@ function choose(what, step = 1) {
   else if (what === 'title') { reset(); setMode('title'); }
   else if (what === 'quit') window.rrApp?.quit?.();
   else if (what === 'settings') { settingsFrom = S.mode; setMode('settings'); }
+  else if (what === 'slots') { slotsAt = 'pick'; setMode('slots'); }
+  else if (what === 'slot') { const i = +btn.dataset.i; if (i === SLOT) setMode('title'); else { store(); ls('rr-slot', String(i)); location.reload(); } }
+  else if (what === 'eraseMode') { slotsAt = 'erase'; showSlots(); }
+  else if (what === 'erase') { eraseI = +btn.dataset.i; slotsAt = 'confirm'; showSlots(); }
+  else if (what === 'eraseNo') { slotsAt = 'pick'; showSlots(); }
+  else if (what === 'eraseYes') {
+    try { localStorage.removeItem(SLOT_KEYS[eraseI]); } catch {}
+    if (eraseI === SLOT) { saveOff = true; location.reload(); } else { slotsAt = 'pick'; showSlots(); pop('Game ' + (eraseI + 1) + ' erased', ''); }
+  }
+  else if (what === 'slotsBack') { if (slotsAt === 'pick') setMode('title'); else { slotsAt = 'pick'; showSlots(); } }
   else if (what === 'done') setMode(settingsFrom === 'pause' ? 'pause' : 'title');
   else if (what === 'units') { settings.units = settings.units === 'mph' ? 'km/h' : 'mph'; keepSettings(); showSettings(); shown.speed = shown.dist = -1; showBest(); }
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
   else if (what === 'pad') setPad(settings.pad === 'button' ? 'swipe' : 'button');
   else if (what === 'boosters') { settings.boosters = settings.boosters === 'button' ? 'auto' : 'button'; RRPlay.setManual(settings.boosters === 'button'); keepSettings(); showSettings(); tellPhones(); }
+  else if (what === 'cam') { const k = Object.keys(CAMS), i = k.indexOf(settings.cam); settings.cam = k[((i < 0 ? 0 : i) + (step < 0 ? k.length - 1 : 1)) % k.length]; keepSettings(); showSettings(); }
   else if (what === 'pitch') { settings.pitch = !settings.pitch; keepSettings(); showSettings(); tellPhones(); }
 }
 function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
-function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; }
-for (const id of ['pause', 'settings', 'titleMenu']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do); } });
+function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
+for (const id of ['pause', 'settings', 'titleMenu', 'slots']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do, 1, b); } });
+// The Games card: pick one of the three games (an empty one starts a new game), or erase one (asks first).
+let slotsAt = 'pick', eraseI = 0;
+function slotInfo(i) {
+  let s = null; try { s = JSON.parse(ls(SLOT_KEYS[i])); } catch {}
+  if (!s || !(s.runs > 0 || s.coins > 0)) return null;
+  const r = Math.min(ROADS.length - 1, Math.max(0, Math.min(s.road | 0, s.open | 0)));
+  return ROADS[r].name + ' · ' + fmt(s.coins | 0) + ' coins · ' + fmt(s.runs | 0) + (s.runs === 1 ? ' run' : ' runs');
+}
+function showSlots() {
+  const info = SLOT_KEYS.map((_, i) => i === SLOT ? slotInfo(i) || 'Just started' : slotInfo(i));
+  const game = (i, act) => `<button data-do="${act}" data-i="${i}">Game ${i + 1}${i === SLOT ? ' <em>playing</em>' : ''}<small>${info[i] || 'New game'}</small></button>`;
+  let head = 'Games', note = '', html = '';
+  if (slotsAt === 'pick') { html = [0, 1, 2].map(i => game(i, 'slot')).join('') + (info.some(Boolean) ? '<button data-do="eraseMode">Erase a game</button>' : '') + '<button data-do="slotsBack">Back</button>'; note = 'Pick an empty one to start a new game.'; }
+  else if (slotsAt === 'erase') { head = 'Erase which game?'; html = [0, 1, 2].filter(i => info[i]).map(i => game(i, 'erase')).join('') + '<button data-do="slotsBack">Back</button>'; }
+  else { head = 'Erase Game ' + (eraseI + 1) + '?'; note = 'Its roads, cars and coins are gone for good.'; html = '<button data-do="eraseNo">No, keep it</button><button data-do="eraseYes" class="warn">Yes, erase it</button>'; }
+  $('slotsHead').textContent = head; $('slotNote').textContent = note; $('slotList').innerHTML = html;
+  menuAt = 0; focusMenu();
+}
 $('quitBtn').hidden = !window.rrApp?.quit;
 $('titleRoad').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); pickRoad(b.classList.contains('r') ? 1 : -1); } });
 
@@ -740,7 +779,7 @@ function action() {
   if (S.mode === 'end' && since < 900 || (S.mode === 'ready' || S.mode === 'pull') && since < 300) return;
   switch (S.mode) {
     case 'title': menuItems()[menuAt]?.click(); break;
-    case 'settings': menuItems()[menuAt]?.click(); break;
+    case 'settings': case 'slots': menuItems()[menuAt]?.click(); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
     case 'pull': break; // letting go launches, in press()
     case 'end': reset(); goNewRoad(); setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
@@ -751,12 +790,14 @@ function action() {
 function back() {
   if (S.mode === 'pause') choose('resume');
   else if (S.mode === 'settings') choose('done');
+  else if (S.mode === 'slots') choose('slotsBack');
   else if (S.mode === 'title') {}
   else if (S.mode === 'garage') garage.key('Back');
   else if (S.mode === 'ready' || S.mode === 'end') { reset(); setMode('title'); }
   else setMode('pause');
 }
 function press(key, down) {
+  if (!$('update').hidden && $('update').classList.contains('done')) { if (down) $('update').hidden = true; return; } // any key closes "Updated!"
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
@@ -772,6 +813,21 @@ function press(key, down) {
   if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
   if (items.length && S.mode === 'settings' && (key === 'ArrowLeft' || key === 'ArrowRight')) { const b = items[menuAt]; if (b && b.dataset.do !== 'done') choose(b.dataset.do); }
 }
+// The TV's update screen. install.sh asks the running app to show it (with the update's top three changes) just
+// before it installs the new version, so the game doesn't just vanish, and opens the new one with ?updated, which shows
+// "Updated!" and the same list (update.txt, from tv/update-notes.txt) until a key is pressed or 10 s pass.
+function showUpdate(done, notes) {
+  $('updHead').textContent = done ? 'Updated!' : 'Updating…';
+  $('updSub').textContent = done ? 'What\'s new:' : 'Back in a moment! What\'s new:';
+  $('updList').innerHTML = notes.slice(0, 3).map(n => `<li>${n.replace(/[<>&]/g, '')}</li>`).join('');
+  $('update').hidden = false; $('update').classList.toggle('done', done);
+  if (done) { // the 10 s only count while it's on screen (the TV may be asleep when the update lands)
+    const hideLater = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', hideLater); setTimeout(() => { $('update').hidden = true; }, 10000); };
+    if (document.hidden) document.addEventListener('visibilitychange', hideLater); else hideLater();
+  }
+}
+window.rrUpdating = notes => showUpdate(false, String(notes || '').split('|').map(s => s.trim()).filter(Boolean));
+if (/[?&]updated\b/.test(location.search)) fetch('update.txt').then(r => r.ok ? r.text() : '').then(t => { const n = t.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#')); if (n.length) showUpdate(true, n); }).catch(() => {});
 // The TV app: every remote and game controller.
 window.onRemoteKey = (player, key, down) => press(key, down);
 const KEYS = { ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown', Enter: 'Enter', ' ': 'Enter', Escape: 'Back', Backspace: 'Back', p: 'Back' };
@@ -880,6 +936,11 @@ showJoin();
 
 // ---------- Camera and frame ----------
 const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
+// The driving camera, by the Camera setting: how far behind (m), how high, how far ahead it looks and how high there.
+// Close (Nick, 2026-12-13) sits low right behind the car so it fills the bottom of the screen; Far is about the old view.
+const CAMS = { close: { back: 3.6, up: 1.9, ahead: 12, look: 1, name: 'Close' }, medium: { back: 5.4, up: 2.6, ahead: 12, look: 1, name: 'Medium' }, far: { back: 11.5, up: 5, ahead: 14, look: 1.1, name: 'Far' } };
+const camOf = () => CAMS[settings.cam] || CAMS.close;
+let camD = null; // the car's d the camera last followed
 const mCar = M4.make(), mTmp = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
 let wing = 0; // how open the glider's wings are, 0 to 1
 const inCar = (x, y, z, yaw, pitch, roll, sx, sy, sz) => M4.mul(mWheel, mCar, M4.place(mTmp, x, y, z, yaw, pitch, roll, sx, sy, sz)); // a place on the car
@@ -922,16 +983,18 @@ function frame(now) {
     // high behind and to one side, above any flag banner the car stopped under
     ex = carX + 4; ey = carY + 9.5; ez = d - 7; lx = carX; ly = carY + .5; lz = d + 2;
   } else {
-    const moving = S.mode === 'run' || S.mode === 'stop', back = moving ? 9 : 10.5, b = d - back;
-    const follow = Math.abs(S.u) > RW ? .9 : .6; // off the road, the camera follows the car out
-    ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? 4.2 : 5.6) + air * .75 + wing * 2.2; ez = b; // up with it when it flies
+    const C = camOf(), moving = S.mode === 'run' || S.mode === 'stop', back = moving ? C.back : 10.5, b = d - back;
+    const follow = Math.abs(S.u) > RW ? .9 : C.back < 6 ? .75 : .6; // off the road (or riding close), the camera follows the car out
+    ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? C.up : 5.6) + air * .75 + wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
     // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
-    const ah = d + (moving ? 14 : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? 1.1 : .2) + air * .6; lz = ah;
+    const ah = d + (moving ? C.ahead : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? C.look : .2) + air * .6; lz = ah;
     if (S.fall) { ly = Math.min(ly, carY) - 2; lz = d + 6; } // falling: look down after it
     if (!moving) { ex = carX - 5.5; ey = roadY(d) + 3.6; ez = d - 7.5; lx = carX - .5; ly = roadY(d) + .5; lz = d - 1.8; } // before the launch: from the side and behind, so the spring and plate show
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
   if (S.shake > 0) { const j = S.shake * .6; ex += (Math.random() - .5) * j; ey += (Math.random() - .5) * j; }
+  // ride along with the car before easing toward the new spot, so at speed the camera doesn't trail metres behind
+  if (camD !== null && !snap) { const dz = d - camD; cam.z += dz; cam.az += dz; } camD = d;
   const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); snap = false;
   cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k;
   { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }

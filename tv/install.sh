@@ -13,6 +13,7 @@ rm -rf "$assets"; mkdir -p "$assets"
 for f in ../*.html ../*.js ../*.webmanifest ../*.mp3 ../*.txt; do [ -e "$f" ] && cp "$f" "$assets/"; done
 cp -r ../fonts ../icons "$assets/"
 rm -f "$assets/sw.js"
+cp update-notes.txt "$assets/update.txt" 2>/dev/null || true   # the update screen's list (top three changes)
 
 if command -v polite >/dev/null; then polite ./gradlew --no-daemon -q :app:assembleDebug; else nice ./gradlew --no-daemon -q :app:assembleDebug; fi
 
@@ -27,8 +28,15 @@ done
 [ -n "$tv" ] || { echo "TV not found. Is it on, with wireless debugging enabled?" >&2; exit 1; }
 echo "$tv" > build/tv-serial
 
-adb -s "$tv" shell input keyevent KEYCODE_HOME   # so no other game (House Horde) comes to the front and plays music behind ours
+# If the game is open, it shows "Updating…" with this update's top changes for a few seconds first, so it doesn't just vanish.
+notes=$(grep -v '^#' update-notes.txt 2>/dev/null | sed '/^[[:space:]]*$/d' | head -3 | tr -d "'\"\\\\" | paste -sd'|' -)
+if [ -n "$notes" ] && [ -z "$page" ] && adb -s "$tv" shell pidof app.rusttorocket.tv >/dev/null 2>&1; then
+  adb -s "$tv" shell am start -n app.rusttorocket.tv/.MainActivity --es updating "'$notes'" >/dev/null || true
+  sleep 5
+else
+  adb -s "$tv" shell input keyevent KEYCODE_HOME   # so no other game (House Horde) comes to the front and plays music behind ours
+fi
 adb -s "$tv" install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb -s "$tv" shell am force-stop app.rusttorocket.tv
 adb -s "$tv" logcat -c || true
-adb -s "$tv" shell am start -n app.rusttorocket.tv/.MainActivity ${page:+--es page "'$page'"}
+adb -s "$tv" shell am start -n app.rusttorocket.tv/.MainActivity --es page "'${page:-index.html?updated}'"

@@ -46,7 +46,7 @@ const RREcon = (() => {
   // 1/K, so the same levels reach the same share of every road, and a run on Volcano lasts only about a third longer
   // than on Meadow Hills (not four times).
   const K = LENGTH.map(l => l / LENGTH[0]);
-  const SPEED = [1.1, 1.38, 1.32, 1.52, 1.2, 1.52, .86]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
+  const SPEED = [1.1, 1.38, 1.12, 1.52, 1.2, 1.52, .86]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
   const ROLL = K.map(k => 1.15 * Math.sqrt(k));
   // Sky Hop plays slower and rolls farther: its kickers throw the car just over the next gap at the speeds a run has
   // (about 30 m/s bare to 120 m/s built), so a run is a string of hops, and a jump never skips a whole island.
