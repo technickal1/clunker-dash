@@ -31,9 +31,11 @@ function RRGarage(o) {
   const num = t => { const i = t.lastIndexOf(' '); return [t.slice(0, i), t.slice(i + 1)]; }; // '41 mph' -> ['41', 'mph']
   function describe(kind, s) {
     const lv = s[kind] | 0, now = E.stats(s), nx = { ...s, [kind]: Math.min(lv + 1, E.MAX[kind]) }, next = E.stats(nx), max = lv >= E.MAX[kind];
+    // Launcher and Coins have a share of levels on each road: past it, they wait for the next road
+    const later = !max && kind !== 'car' && E.price(kind, lv, s) === Infinity && !(kind in E.EXTRAS);
     if (kind === 'launcher') {
       const [a, u] = num(o.speed(now.launch)), [b] = num(o.speed(next.launch));
-      return { was: a, will: max ? null : b, unit: u, sub: max ? 'As strong as it gets!' : 'launch speed', art: RRArt.launcher(nx.launcher, o.springLook(nx.launcher)) };
+      return { was: a, will: max || later ? null : b, unit: u, sub: max ? 'As strong as it gets!' : later ? 'More on the next road' : 'launch speed', art: RRArt.launcher(nx.launcher, o.springLook(nx.launcher)) };
     }
     if (kind in E.EXTRAS) {
       const of = E.EXTRAS[kind].parts, f = E.found(s, kind), have = [...Array(of)].map((_, i) => E.hasPart(s, kind, i));
@@ -41,7 +43,7 @@ function RRGarage(o) {
       const secs = g => g.time.toFixed(1).replace(/\.0$/, '');
       return { was: secs(now.glide), will: max ? null : secs(next.glide), unit: 's', sub: max ? 'As floaty as it gets!' : 'glide time', art: RRArt.glider(nx[kind], have.map(() => true)) };
     }
-    if (kind === 'income') return { was: '×' + fmt(now.income), will: max ? null : '×' + fmt(next.income), unit: '', sub: max ? 'As rich as it gets!' : 'coins for every meter', art: RRArt.income(nx.income) };
+    if (kind === 'income') return { was: '×' + fmt(now.income), will: max || later ? null : '×' + fmt(next.income), unit: '', sub: max ? 'As rich as it gets!' : later ? 'More on the next road' : 'coins for every meter', art: RRArt.income(nx.income) };
     // the Car: 10 parts a road. The car on screen fills in part by part; when it's built, the road's finish opens the
     // next road and its bare new car.
     const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top)), car = E.carOf(s), name = o.carName(car.tier);
@@ -76,7 +78,7 @@ function RRGarage(o) {
       const b = c.q('.upBuy');
       const locked = !!c.extra && !lv;
       c.el.classList.toggle('locked', locked);
-      b.innerHTML = locked ? 'Not found yet' : cost === Infinity ? 'All done' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
+      b.innerHTML = locked ? 'Not found yet' : cost === Infinity ? (lv < E.MAX[c.kind] ? 'Next road' : 'All done') : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
       c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity && !locked);
     }
   }

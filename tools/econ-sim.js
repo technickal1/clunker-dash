@@ -35,7 +35,7 @@ function career(player, seed) {
     while ((k = shop(s))) { E.buy(s, k); bought++; }
     cur.dry = bought ? 0 : cur.dry + 1; cur.worstDry = Math.max(cur.worstDry, cur.dry); cur.noBuy += !bought;
     if (E.unlocked(s) > road || (road === E.ROADS - 1 && s.roads[road]?.done && s.car >= E.MAX.car)) {
-      per.push({ ...cur, min: cur.sec / 60 }); road++;
+      per.push({ ...cur, min: cur.sec / 60, L: s.launcher, I: s.income, G: s.glider }); road++;
       if (road >= E.ROADS) break;
       cur = { runs: 0, sec: 0, dry: 0, worstDry: 0, noBuy: 0, firstDist: 0, glideFirst: 0, longest: 0 };
     }
@@ -45,7 +45,7 @@ function career(player, seed) {
 // average minutes and the rest per road, over n careers of one player
 function careers(player, n) {
   const all = [...Array(n)].map((_, i) => career(player, i + 1));
-  return [...Array(E.ROADS)].map((_, r) => { const rows = all.map(c => c.per[r]).filter(Boolean); return rows.length ? { min: rows.reduce((a, b) => a + b.min, 0) / rows.length, reached: rows.length / n } : null; });
+  return [...Array(E.ROADS)].map((_, r) => { const rows = all.map(c => c.per[r]).filter(Boolean); const av = f => rows.reduce((a, b) => a + f(b), 0) / rows.length; return rows.length ? { min: av(o => o.min), L: av(o => o.L), I: av(o => o.I), reached: rows.length / n } : null; });
 }
 module.exports = { career, careers };
 if (require.main !== module) return;
@@ -57,6 +57,6 @@ for (const p of Object.keys(PLAYERS)) {
     const rows = all.map(c => c.per[r]).filter(Boolean);
     if (!rows.length) { console.log(`  road ${r + 1}: not reached`); continue; }
     const avg = f => rows.reduce((a, b) => a + f(b), 0) / rows.length, mx = f => Math.max(...rows.map(f));
-    console.log(`  road ${r + 1} (${ROADS[r].len} m): ${avg(o => o.min).toFixed(1)} min, ${avg(o => o.runs).toFixed(0)} runs, no buy ${avg(o => o.noBuy).toFixed(1)}, worst dry ${mx(o => o.worstDry)}, first run ${pct(avg(o => o.firstDist))} / ${pct(avg(o => o.glideFirst))} / ${pct(avg(o => o.noGlideFirst))}, longest ${mx(o => o.longest).toFixed(0)} s${rows.length < all.length ? ` (${rows.length} of ${all.length} got here)` : ''}`);
+    console.log(`  road ${r + 1} (${ROADS[r].len} m): ${avg(o => o.min).toFixed(1)} min, ${avg(o => o.runs).toFixed(0)} runs, no buy ${avg(o => o.noBuy).toFixed(1)}, worst dry ${mx(o => o.worstDry)}, first run ${pct(avg(o => o.firstDist))} / ${pct(avg(o => o.glideFirst))} / ${pct(avg(o => o.noGlideFirst))}, longest ${mx(o => o.longest).toFixed(0)} s, leaves with Launcher ${avg(o => o.L).toFixed(0)} Coins ${avg(o => o.I).toFixed(0)}${rows.length < all.length ? ` (${rows.length} of ${all.length} got here)` : ''}`);
   }
 }

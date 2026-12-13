@@ -1,26 +1,48 @@
 // How far a run goes, without drawing: the car physics copied from game.js's step() (keep in step with it), on a
-// stand-in for each road. Road 0 is Meadow Hills as in game.js; the later ones are made-up hills of the plan's
-// lengths, a bit bigger each road, until roads.js lands and tools/sim.mjs plays the real ones.
+// stand-in for each road (see below).
 // No steering model: a chance per boost, cone, puddle and ramp stands in for how well the player steers.
 'use strict';
 const E = require('../economy.js');
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 function hash(a, b) { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
-const meadowY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (2.8 * (.25 + .75 * smooth((d - 200) / 400)) * Math.sin(d * .0105 - 1.3) + 2.2 * (.4 + .6 * smooth((d - 250) / 300)) * Math.sin(d * .027 + .5)); };
-const ROADS = E.LENGTH.map((len, r) => {
-  const s = Math.sqrt(len / 1000), A = 1 + .25 * r;
-  const y = r === 0 ? meadowY : d => { const k = smooth((d - 30) / 150); return -.015 * Math.max(0, d) + k * A * (2.8 * Math.sin(d * .0105 / s - 1.3 + r) + 2.2 * Math.sin(d * .027 / s + .5 + r)); };
-  const flags = [.08, .3, .6, 1].map(f => Math.round(f * len)), bonus = [20, 50, 100, 250];
-  const things = [];
-  for (let d = 40, n = 0; d < len - 25; n++) {
-    const q = hash(n, 11 + r);
-    things.push({ d, kind: n % 4 === 0 || q < .15 ? 'boost' : q < .6 ? 'cone' : 'puddle' });
-    d += 26 + hash(n, 13 + r) * 20 + Math.min(40, d * .03);
+// The real roads from roads.js where they exist; the rest are stand-ins of the plan's lengths (Desert Canyon's
+// washes, stretched and a bit bigger each road) until the roads thread adds them.
+const REAL = require('../roads.js');
+// cones and puddles each road should have: a few more each road, but not one per 100 m, which would make a long road
+// a lottery (every hit costs a share of speed, so hits multiply)
+const HAZARDS = [8, 10, 12, 14, 16, 18];
+const desert = REAL[1] || REAL[0];
+function standIn(r, len) {
+  const s = len / 1500, A = 1 + .15 * (r - 1);
+  return { flags: [.08, .3, .6, 1].map(f => Math.round(f * len)), bonus: desert.bonus, height: d => A * desert.height(d / s) * s ** .3 - .002 * d,
+    things: desert.things, ramps: [...Array(Math.floor((len - 150) / 260))].map((_, i) => ({ d: 100 + 260 * i })), standIn: true };
+}
+// The road's things as game.js's buildThings() lays them out (boosts, cone rows, puddles, the road's own hazards).
+function lay(def, spacing) {
+  const out = [], end = def.flags[def.flags.length - 1], mix = def.things || { boost: .25, cone: .45, puddle: .3 };
+  const kinds = Object.keys(mix), total = kinds.reduce((t, k) => t + mix[k], 0);
+  for (let d = 40, n = 0; d < end - 25; n++) {
+    let q = hash(n, 11) * total, kind = kinds[kinds.length - 1];
+    for (const k of kinds) { if (q < mix[k]) { kind = k; break; } q -= mix[k]; }
+    if (n % 4 === 0) kind = 'boost';
+    out.push({ d, kind });
+    d += (26 + hash(n, 13) * 20 + Math.min(40, d * .03)) * spacing;
   }
-  for (let d = 70; d < len - 100; d += 240) things.push({ d, kind: 'ramp' });
-  things.sort((a, b) => a.d - b.d);
-  return { len, y, slope: d => y(d + .5) - y(d - .5), flags, bonus, things };
+  for (const r of def.ramps || []) { for (let i = out.length - 1; i >= 0; i--) if (out[i].d > r.d - 16 && out[i].d < r.d + 8) out.splice(i, 1); out.push({ d: r.d, kind: 'ramp' }); }
+  return out.sort((a, b) => a.d - b.d);
+}
+// the spacing that leaves about HAZARDS cones and puddles on the road
+function spacingFor(def, want) {
+  let lo = .3, hi = 6;
+  for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2, n = lay(def, m).filter(t => t.kind !== 'boost' && t.kind !== 'ramp').length; if (n > want) lo = m; else hi = m; }
+  return +((lo + hi) / 2).toFixed(2);
+}
+const ROADS = E.LENGTH.map((len, r) => {
+  const def = REAL[r] || standIn(r, len), spacing = r === 0 ? def.spacing || 1 : spacingFor(def, HAZARDS[r]); // Meadow Hills as it is
+  const y = def.height, things = lay(def, spacing);
+  return { len: def.flags[def.flags.length - 1], name: def.name || 'stand-in ' + (r + 1), y, slope: d => y(d + .5) - y(d - .5), flags: def.flags, bonus: def.bonus, things,
+    spacing, penalty: def.penalty || { cone: .75, puddle: .8 }, standIn: !!def.standIn };
 });
 // skill: power is the launch bar (0 to 1; .86 and up is Perfect), then the chance to hit a boost, dodge a cone or
 // puddle, and take a ramp.
@@ -53,7 +75,7 @@ function run(st, road, { power = .8, boostHit = .5, dodge = .7, rampHit = .5, se
       if (stop || air) continue;
       if (k === 'ramp') { if (rnd() < rampHit && v > 1.6) { air = 1; vy = clamp(v * .32, 3.5, 9); y = 1.1; } }
       else if (k === 'boost') { if (rnd() < boostHit) v += 3; }
-      else if (rnd() > dodge) v *= k === 'cone' ? .75 : .8;
+      else if (rnd() > dodge) v *= R.penalty[k] ?? .8; // cones, puddles and the road's own hazards
     }
     while (flag < R.flags.length && d >= R.flags[flag]) { coins += Math.round(R.bonus[flag] * st.income * st.pay); flag++; if (flag === R.flags.length) stop = true; }
     if (!stop && !air && v < 1.6 && t > 1) stop = true;
@@ -62,11 +84,11 @@ function run(st, road, { power = .8, boostHit = .5, dodge = .7, rampHit = .5, se
   const dist = Math.max(0, Math.round(d));
   return { dist, coins: Math.round(dist * st.pay * st.income) + coins, time: t, finished: flag === R.flags.length, maxGlide };
 }
-module.exports = { run, ROADS };
+module.exports = { run, ROADS, HAZARDS };
 if (require.main === module) {
   // the bare car and the finished car on each road, with a middling Launcher
   for (let r = 0; r < E.ROADS; r++) for (const c of [10 * r, 10 * r + 10]) {
     const s = { launcher: 4 * r + 3, car: c, income: 0, road: r }, res = run(E.stats(s), r, { power: .8 });
-    console.log(`road ${r + 1} (${ROADS[r].len} m) car ${c} L${s.launcher}: ${res.dist} m in ${res.time.toFixed(0)} s${res.finished ? ' (finished)' : ''}`);
+    console.log(`road ${r + 1} ${ROADS[r].name} (${ROADS[r].len} m, spacing ${ROADS[r].spacing}) car ${c} L${s.launcher}: ${res.dist} m in ${res.time.toFixed(0)} s${res.finished ? ' (finished)' : ''}`);
   }
 }

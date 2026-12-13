@@ -276,9 +276,9 @@ function plateMesh() {
   return m;
 }
 // The spring: a coil one unit long along +z, stretched to fit. It grows bigger, thicker and warmer with Launcher levels.
-const springLook = L => { const k = Math.sqrt(clamp(L / 30, 0, 1)); return { r: .3 + .3 * k, t: .05 + .07 * k, col: [200 + 55 * k, 205 - 25 * k, 220 - 170 * k] }; };
+const springLook = L => { const k = Math.sqrt(clamp(L / RREcon.MAX.launcher, 0, 1)); return { r: .3 + .3 * k, t: .05 + .07 * k, col: [200 + 55 * k, 205 - 25 * k, 220 - 170 * k] }; };
 function springMesh(L) {
-  const m = new Mesh(true), { r: R, t, col } = springLook(L), coils = 6 + Math.round(L / 6), N = coils * 12, h = R + .08;
+  const m = new Mesh(true), { r: R, t, col } = springLook(L), coils = 6 + Math.round(L * 5 / RREcon.MAX.launcher), N = coils * 12, h = R + .08;
   for (let i = 0; i < N; i++) {
     const a0 = i / 12 * 6.2832, a1 = (i + 1) / 12 * 6.2832, z0 = i / N, z1 = (i + 1) / N;
     const p = (a, z, r) => [Math.cos(a) * r, h + Math.sin(a) * r, z];
