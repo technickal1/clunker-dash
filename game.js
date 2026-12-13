@@ -1,0 +1,433 @@
+// Rust to Rocket: the game. Uses gfx.js for drawing and link.js for phones.
+// The road runs along +z. d is the distance along the road, u how far the car is from its middle (+ is right).
+// Looking down +z, the screen's right is world -x, so a place on the road is at x = curveX(d) - u.
+'use strict';
+(() => {
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const pick = (a, i) => a[((i % a.length) + a.length) % a.length];
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const TV = !!window.rrTV;
+const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.hostname) ? new URL('.', location.href).href : 'https://technickal1.github.io/rust-to-rocket/';
+
+// ---------- Save ----------
+const SAVE_KEY = 'rr-save';
+const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
+const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
+
+// ---------- The road ----------
+const RW = 6;              // half the road's width
+const EDGE = RW - 1.15;    // furthest the car's middle goes from the road's middle
+const ROAD = {
+  name: 'Meadow Hills',
+  flags: [150, 400, 800, 1300],
+  bonus: [20, 50, 100, 250],
+  sky: [.40, .66, .96], fog: [.80, .90, .97],
+  grass: [[118, 196, 72], [104, 184, 66], [132, 204, 84], [96, 172, 60]],
+  hill: [196, 214, 110], mountain: [124, 168, 156],
+  leaves: [[76, 160, 70], [96, 176, 64], [60, 140, 74]], bark: [122, 86, 54],
+};
+const curveX = d => { const r = smooth((d - 40) / 160); return r * (20 * Math.sin(d * .0043 - .3) + 8 * Math.sin(d * .0121 + 1)); };
+const curveDX = d => (curveX(d + .5) - curveX(d - .5));
+const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (5.5 * Math.sin(d * .0105 - 1.3) + 2.2 * Math.sin(d * .027 + .5)); };
+const slopeAt = d => roadY(d + .5) - roadY(d - .5);
+const groundY = (u, d) => {
+  const a = Math.abs(u); if (a < RW + 1.5) return roadY(d) - .04;
+  const e = a - RW - 1.5;
+  return roadY(d) + Math.pow(e, 1.3) * .1 + Math.max(0, e - 22) * (.7 + .6 * Math.sin(d * .013 + u * .05)) * .55 + (hash(u * 3 | 0, d * 3 | 0) - .5) * Math.min(e, 6) * .22;
+};
+
+// ---------- Cars ----------
+// Each car is built from boxes in its own colors. Only the first is in this version; the others come with upgrades.
+function rustBucket() {
+  const m = new Mesh(), rust = [214, 104, 52], dark = [150, 70, 40], cream = [236, 210, 160], glass = [70, 96, 120], grey = [150, 150, 158], teal = [60, 170, 170];
+  m.box(-.95, .42, -1.95, .95, 1.1, 1.95, rust, .06, .1);            // body
+  m.box(-.82, 1.1, -1.2, .82, 1.72, .75, cream, .12, .2);              // cabin
+  m.box(-.84, 1.2, .55, .84, 1.6, .8, glass, .1, .05);                 // windscreen
+  m.box(-.84, 1.22, -1.24, .84, 1.6, -1.0, glass, .1, .05);            // back window
+  m.box(-.835, 1.22, -.9, .835, 1.58, .45, glass);                     // side windows
+  m.box(-.97, .55, -.2, -.9, 1.05, .8, teal);                          // the door from another car
+  m.box(.3, 1.1, .9, .75, 1.13, 1.5, dark); m.box(-.6, 1.1, -1.8, -.2, 1.13, -1.4, dark); // rust patches
+  m.box(-1, .32, 1.9, 1, .62, 2.1, grey); m.box(-1, .32, -2.1, 1, .62, -1.9, grey);       // bumpers
+  m.box(-.8, .7, 1.94, -.45, .9, 1.98, [255, 236, 140]); m.box(.45, .7, 1.94, .8, .9, 1.98, [255, 236, 140]); // lamps
+  m.box(-.8, .7, -1.98, -.5, .86, -1.94, [220, 50, 40]); m.box(.5, .7, -1.98, .8, .86, -1.94, [220, 50, 40]);
+  m.box(.5, .3, -2.3, .65, .42, -1.9, [90, 90, 96]);                    // exhaust
+  return { body: m, wheel: { r: .42, w: .32, at: [[-.95, .42, 1.25], [.95, .42, 1.25], [-.95, .42, -1.3], [.95, .42, -1.3]] } };
+}
+const CARS = [{ name: 'Rust Bucket', make: rustBucket }];
+
+// ---------- Scenery, built in 60 m pieces as the car goes ----------
+const CH = 60;
+function piece(k) {
+  const m = new Mesh(), d0 = k * CH, STEP = 5, rows = CH / STEP, R = ROAD;
+  const us = [-170, -120, -82, -55, -38, -27, -19, -13, -RW - 1.5, RW + 1.5, 13, 19, 27, 38, 55, 82, 120, 170];
+  for (let i = 0; i < rows; i++) {
+    const da = d0 + i * STEP, db = da + STEP, ca = curveX(da), cb = curveX(db);
+    for (let j = 0; j < us.length - 1; j++) {
+      const u0 = us[j], u1 = us[j + 1];
+      const p00 = [ca + u0, groundY(u0, da), da], p10 = [ca + u1, groundY(u1, da), da], p01 = [cb + u0, groundY(u0, db), db], p11 = [cb + u1, groundY(u1, db), db];
+      if (u0 === -RW - 1.5) { m.quad(p00, p01, p11, p10, [168, 160, 140], 'up'); continue; } // gravel shoulder under the road
+      const col = R.grass[(hash(i + d0, j) * 4) | 0], hi = clamp(((p00[1] + p11[1]) / 2 - roadY(da)) / 34, 0, 1);
+      m.quad(p00, p01, p11, p10, [col[0] + (R.hill[0] - col[0]) * hi, col[1] + (R.hill[1] - col[1]) * hi, col[2] + (R.hill[2] - col[2]) * hi], 'up');
+    }
+    // the road: white edges, grey middle, a dashed yellow line
+    const y0 = roadY(da) + .02, y1 = roadY(db) + .02, E = .32;
+    for (const [a, b, col] of [[-RW, -RW + E, [250, 250, 250]], [RW - E, RW, [250, 250, 250]], [-RW + E, RW - E, [118, 122, 134]]]) m.quad([ca + a, y0, da], [cb + a, y1, db], [cb + b, y1, db], [ca + b, y0, da], col, 'up');
+    if (((da / STEP) | 0) % 2 === 0) m.quad([ca - .14, y0 + .012, da], [cb - .14, y1 + .012, db - 2], [cb + .14, y1 + .012, db - 2], [ca + .14, y0 + .012, da], [255, 210, 70], 'up');
+    // red and white posts along both edges: the soft rails
+    if (((da / STEP) | 0) % 2 === 0) for (const s of [-1, 1]) { const x = ca + s * (RW + .7), y = roadY(da); m.box(x - .14, y, da - .14, x + .14, y + .5, da + .14, [240, 240, 240]); m.box(x - .15, y + .5, da - .15, x + .15, y + .85, da + .15, [222, 60, 50]); }
+  }
+  for (let n = 0; n < 30; n++) { // trees, bushes and rocks
+    const side = n & 1 ? 1 : -1, far = hash(d0, n), u = side * (RW + 4 + far * far * 75), d = d0 + hash(n, d0) * CH, x = curveX(d) + u, y = groundY(u, d), s = .8 + hash(d0 + 1, n) * .7, kind = hash(n, 7 + d0);
+    if (kind < .62) tree(m, x, y, d, s, kind < .3, n + d0);
+    else if (kind < .85) m.blob(x, y + .5 * s, d, 1.1 * s, .7 * s, pick(R.leaves, n), n);
+    else { const c = 150 + hash(n, d) * 40; m.blob(x, y + .25 * s, d, .9 * s, .55 * s, [c, c - 4, c - 12], n); }
+  }
+  for (let n = 0; n < 18; n++) { // grass tufts
+    const u = (n & 1 ? 1 : -1) * (RW + 2 + hash(d0 + 3, n) * 22), d = d0 + hash(n + 9, d0) * CH, x = curveX(d) + u, y = groundY(u, d);
+    m.tri([x - .4, y, d], [x + .4, y, d], [x, y + 1, d + .1], [92, 188, 62], 'flat');
+  }
+  R.flags.forEach((fd, i) => { if (fd >= d0 && fd < d0 + CH) arch(m, fd, i === R.flags.length - 1); });
+  if (k === 0 || k === -1) launchPad(m, k);
+  return m;
+}
+function tree(m, x, y, z, s, round, seed) {
+  const h = (round ? 3 : 2.2) * s, r = .24 * s, R = ROAD;
+  m.cyl(x, y, z, r, y + h, r * .6, 5, R.bark);
+  if (round) { m.blob(x, y + h + .9 * s, z, 1.5 * s, 1.3 * s, pick(R.leaves, seed), seed); m.blob(x, y + h + 2.2 * s, z, 1.05 * s, .9 * s, pick(R.leaves, seed + 1), seed + 1); }
+  else m.blob(x, y + h + .5 * s, z, 2.5 * s, .75 * s, pick(R.leaves, seed + 2), seed);
+}
+// A flag arch over the road; the finish has a checkered banner.
+function arch(m, d, finish) {
+  const c = curveX(d), y = roadY(d), H = 6.2, poleCol = [245, 245, 245];
+  for (const s of [-1, 1]) m.box(c + s * (RW + .6) - .25, y, d - .25, c + s * (RW + .6) + .25, y + H, d + .25, poleCol);
+  if (finish) for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { const x0 = c - RW - .6 + i * (2 * RW + 1.2) / 12; m.box(x0, y + H - 1.6 + j * .8, d - .15, x0 + (2 * RW + 1.2) / 12, y + H - .8 + j * .8, d + .15, (i + j) & 1 ? [30, 30, 36] : [250, 250, 250]); }
+  else { m.box(c - RW - .6, y + H - 1.4, d - .15, c + RW + .6, y + H, d + .15, [255, 196, 50]); for (let i = 0; i < 6; i++) m.box(c - RW + i * 2.1, y + H - 1.15, d - .2, c - RW + i * 2.1 + .9, y + H - .25, d + .2, [240, 110, 40]); }
+}
+// The launcher's base and frame: a hazard-striped slab and two posts with a bar. The spring and plate move, so they are drawn apart.
+function launchPad(m, k) {
+  if (k !== 0) return;
+  const y = roadY(0);
+  m.box(-2.7, y, -9, 2.7, y + .12, 1.2, [92, 96, 108], 0, 0, [92, 96, 108]);
+  for (let i = 0; i < 8; i++) { const z = -9 + i * 1.25; m.box(-2.75, y + .02, z, -2.35, y + .14, z + .62, [255, 200, 40]); m.box(2.35, y + .02, z, 2.75, y + .14, z + .62, [255, 200, 40]); }
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 6; i++) m.box(s * 2.45 - .28, y + i * .6, -1.28, s * 2.45 + .28, y + (i + 1) * .6, -.72, i & 1 ? [36, 36, 42] : [255, 200, 40]);
+  }
+  m.box(-2.75, y + 3.6, -1.32, 2.75, y + 4.2, -.68, [210, 70, 50]);
+  m.box(-1.1, y + .12, -9, 1.1, y + 1.8, -8.4, [80, 84, 96]); // the back stop the spring pushes from
+}
+// The spring: a coil one unit long along +z, stretched to fit.
+function springMesh() {
+  const m = new Mesh(), N = 7 * 12, R = .62, t = .11;
+  for (let i = 0; i < N; i++) {
+    const a0 = i / 12 * 6.2832, a1 = (i + 1) / 12 * 6.2832, z0 = i / N, z1 = (i + 1) / N;
+    const p = (a, z, r) => [Math.cos(a) * r, .95 + Math.sin(a) * r, z];
+    m.quad(p(a0, z0, R - t), p(a1, z1, R - t), p(a1, z1, R + t), p(a0, z0, R + t), [200, 205, 220], [0, .95, (z0 + z1) / 2]);
+    m.quad(p(a0, z0 - .012, R), p(a1, z1 - .012, R), p(a1, z1 + .012, R), p(a0, z0 + .012, R), [170, 176, 196], [0, .95, (z0 + z1) / 2]);
+  }
+  return m;
+}
+function plateMesh() { const m = new Mesh(); m.box(-1.1, .12, -.35, 1.1, 1.8, 0, [228, 70, 52]); m.box(-.9, .3, -.36, .9, .5, -.33, [255, 200, 40]); return m; }
+function shadowMesh() { const m = new Mesh(); m.quad([-1.05, 0, -2.1], [1.05, 0, -2.1], [1.05, 0, 2.1], [-1.05, 0, 2.1], [64, 66, 74], 'flat'); return m; }
+function mountainsMesh() {
+  const m = new Mesh(), R = ROAD.mountain;
+  for (let i = 0; i < 40; i++) {
+    const a = i / 40 * 6.2832, b = (i + 1) / 40 * 6.2832, D = 650, h = 50 + 100 * hash(i, 3), h2 = 50 + 100 * hash((i + 1) % 40, 3), mid = (a + b) / 2, hm = Math.max(h, h2) + 30 * hash(i, 9);
+    m.quad([Math.cos(a) * D, -30, Math.sin(a) * D], [Math.cos(b) * D, -30, Math.sin(b) * D], [Math.cos(b) * D, h2, Math.sin(b) * D], [Math.cos(a) * D, h, Math.sin(a) * D], R, 'flat');
+    m.tri([Math.cos(a) * D, h, Math.sin(a) * D], [Math.cos(b) * D, h2, Math.sin(b) * D], [Math.cos(mid) * D, hm, Math.sin(mid) * D], R.map(v => v * 1.06), 'flat');
+  }
+  return m;
+}
+
+// ---------- Drawing ----------
+const canvas = $('view');
+let gfx = null;
+try { gfx = Gfx(canvas); } catch (e) { console.log('WebGL failed: ' + e.message); }
+if (!gfx) { $('nogl').hidden = false; return; }
+const pieces = new Map(), meshes = {};
+let carModel, wheelMesh;
+function buildModels() {
+  const car = CARS[0].make();
+  carModel = { body: gfx.upload(car.body), wheel: car.wheel };
+  const w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 10, [40, 40, 48], [190, 190, 200]); wheelMesh = gfx.upload(w);
+  meshes.spring = gfx.upload(springMesh()); meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
+  gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
+}
+buildModels();
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
+canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); try { gfx = Gfx(canvas); buildModels(); lost = false; } catch {} });
+let lost = false;
+// Pieces from just behind the camera to the edge of the fog. Building one costs a few ms, so at most one a frame.
+function keepPieces(d, all) {
+  const first = Math.floor((d - 30) / CH), last = Math.floor((d + 360) / CH);
+  for (const [k, p] of pieces) if (k < first || k > last) { p.free(); pieces.delete(k); }
+  for (let k = first; k <= last; k++) if (!pieces.has(k)) { pieces.set(k, gfx.upload(piece(k))); if (!all) break; }
+  return [first, last];
+}
+
+// Drawing resolution: full on the TV unless frames come slowly, then a step down (kept for next time).
+let scale = +localStorage.getItem('rr-scale') || 1;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(innerWidth * dpr * scale), h = Math.round(innerHeight * dpr * scale);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+}
+addEventListener('resize', resize); resize();
+
+// ---------- The car's state ----------
+const S = {
+  mode: 'title',  // title, ready, pull, run, stop, end, pause
+  d: 0, u: 0, v: 0, vu: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
+  flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false,
+  springD: -1.9, // where the plate is
+};
+const stats = () => ({
+  launch: 13 + 2.6 * save.launcher,         // m/s at full power
+  top: 24 + 5 * save.car,                    // m/s
+  roll: Math.max(.2, .45 - .025 * save.car), // m/s² lost to the road
+  income: 1 + .25 * save.income,
+});
+const input = { keys: new Set(), phone: 0, phoneAt: 0, touch: 0 };
+const steerInput = () => {
+  let s = (input.keys.has('ArrowRight') ? 1 : 0) - (input.keys.has('ArrowLeft') ? 1 : 0);
+  if (performance.now() - input.phoneAt < 600) s += input.phone;
+  return clamp(s + input.touch, -1, 1);
+};
+
+// ---------- Game steps, 60 a second whatever the frame rate, so every device pays the same ----------
+const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 3.2;
+function step() {
+  const st = stats();
+  if (S.mode === 'pull') {
+    S.pullT += DT;
+    const t = (S.pullT / PULL_PERIOD) % 1; S.power = t < .5 ? t * 2 : 2 - t * 2; // up, then down
+    S.pull += (S.power * BACK - S.pull) * Math.min(1, DT * 14);
+    S.d = -S.pull; S.springD = S.d - 1.95;
+    if (S.pullT > 9) letGo(); // nobody pressed: off it goes anyway
+    return;
+  }
+  if (S.mode !== 'run' && S.mode !== 'stop') { if (S.springD < -1.95) S.springD = Math.min(-1.95, S.springD + DT * 30); return; }
+  S.runT += DT;
+  const slope = slopeAt(S.d);
+  let a = -9.8 * slope * .92 - st.roll - .0021 * S.v * S.v;
+  if (S.mode === 'stop') a -= 3.5;
+  S.v = clamp(S.v + a * DT, 0, st.top);
+  // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
+  const want = steerInput() * (3.4 + .07 * S.v);
+  S.vu += (want - S.vu) * Math.min(1, DT * 12);
+  S.u += S.vu * DT;
+  if (Math.abs(S.u) > EDGE) { S.u = Math.sign(S.u) * EDGE; S.vu = 0; S.v *= 1 - .5 * DT; S.scrape = .25; }
+  S.scrape = Math.max(0, S.scrape - DT);
+  S.d += S.v * DT;
+  S.spin += S.v * DT / carModel.wheel.r;
+  if (S.springD < S.d - 1.95 && S.springD < -1.95) S.springD = Math.min(-1.95, S.d - 1.95);
+  S.topSpeed = Math.max(S.topSpeed, S.v);
+  const R = ROAD;
+  while (S.flag < R.flags.length && S.d >= R.flags[S.flag]) {
+    const b = Math.round(R.bonus[S.flag] * st.income); S.coins += b;
+    S.flag++;
+    if (S.flag === R.flags.length) { S.finished = true; S.mode = 'stop'; pop('Finish! +' + b + ' 🪙', 'gold'); }
+    else pop('Flag ' + S.flag + '! +' + b + ' 🪙', 'gold');
+  }
+  if (S.mode === 'run' && S.v < 1.6 && S.runT > 1) S.mode = 'stop';
+  if (S.mode === 'stop' && S.v <= 0) finish();
+}
+function letGo() {
+  if (S.mode !== 'pull') return;
+  const p = S.power, st = stats();
+  S.perfect = p >= GOLD;
+  S.v = st.launch * (.6 + .4 * p) * (S.perfect ? 1.15 : 1);
+  S.mode = 'run'; S.runT = 0;
+  pop(S.perfect ? 'Perfect!' : p > .6 ? 'Good launch' : 'Off you go', S.perfect ? 'gold' : '');
+  setMode('run');
+}
+function finish() {
+  const st = stats(), dist = Math.max(0, Math.round(S.d));
+  const earned = Math.round(dist * .5 * st.income) + S.coins;
+  const best = dist > save.best;
+  save.coins += earned; save.best = Math.max(save.best, dist); save.runs++; store();
+  $('endDist').textContent = dist + ' m';
+  $('endCoins').textContent = '+' + earned;
+  $('endBest').textContent = best && save.runs > 1 ? 'New best!' : 'Best: ' + save.best + ' m';
+  $('endTop').textContent = Math.round(S.topSpeed * 3.6) + ' km/h';
+  $('endTitle').textContent = S.finished ? 'Road complete!' : S.perfect ? 'Great launch!' : 'Nice run!';
+  setMode('end');
+}
+function reset() {
+  Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false });
+}
+
+// ---------- Screens ----------
+let before = 'ready', menuAt = 0;
+function setMode(m) {
+  if (m === 'pause') before = S.mode;
+  S.mode = m;
+  document.body.dataset.mode = m;
+  $('title').hidden = m !== 'title';
+  $('end').hidden = m !== 'end';
+  $('pause').hidden = m !== 'pause';
+  $('power').hidden = m !== 'pull';
+  $('hud').hidden = m === 'title';
+  if (m === 'pause') { menuAt = 0; focusMenu(); }
+  prompt(m === 'ready' ? 'Press OK to pull back' : m === 'pull' ? 'Press OK to let go!' : '');
+  if (window.rrApp?.top) rrApp.top(m === 'title');
+  tellPhones();
+}
+function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
+let popTimer = 0;
+function pop(text, kind) { const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
+const menuItems = () => [...$('pause').querySelectorAll('button:not([hidden])')];
+function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i === menuAt)); }
+function choose(what) {
+  if (what === 'resume') setMode(before === 'pause' ? 'ready' : before);
+  else if (what === 'restart') { reset(); setMode('ready'); }
+  else if (what === 'title') { reset(); setMode('title'); }
+  else if (what === 'quit') window.rrApp?.quit?.();
+}
+$('pause').addEventListener('click', e => { const b = e.target.closest('button'); if (b) choose(b.dataset.do); });
+$('quitBtn').hidden = !window.rrApp?.quit;
+
+// One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
+function action() {
+  switch (S.mode) {
+    case 'title': setMode('ready'); break;
+    case 'ready': S.pullT = 0; setMode('pull'); break;
+    case 'pull': letGo(); break;
+    case 'end': reset(); setMode('ready'); break;
+    case 'pause': menuItems()[menuAt]?.click(); break;
+  }
+}
+function back() {
+  if (S.mode === 'pause') choose('resume');
+  else if (S.mode === 'title') {}
+  else if (S.mode === 'ready' || S.mode === 'end') { reset(); setMode('title'); }
+  else setMode('pause');
+}
+function press(key, down) {
+  if (key === 'Enter' || key === ' ') { if (down) action(); return; }
+  if (key === 'Back') { if (down) back(); return; }
+  if (down) input.keys.add(key); else input.keys.delete(key);
+  if (down && S.mode === 'pause' && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = menuItems().length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
+}
+// The TV app: every remote and game controller.
+window.onRemoteKey = (player, key, down) => press(key, down);
+const KEYS = { ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown', Enter: 'Enter', ' ': 'Enter', Escape: 'Back', Backspace: 'Back', p: 'Back' };
+addEventListener('keydown', e => { const k = KEYS[e.key]; if (!k) return; e.preventDefault(); if (!e.repeat) press(k, true); });
+addEventListener('keyup', e => { const k = KEYS[e.key]; if (k) press(k, false); });
+addEventListener('blur', () => input.keys.clear());
+// Touch on this device: during a run, hold left or right of the middle to steer; otherwise a tap is OK.
+const touches = new Map();
+const touchSteer = () => { let s = 0; for (const x of touches.values()) s += clamp((x / innerWidth - .5) * 3.2, -1, 1); input.touch = clamp(s, -1, 1); };
+canvas.addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { touches.set(e.pointerId, e.clientX); touchSteer(); } else action(); });
+canvas.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) { touches.set(e.pointerId, e.clientX); touchSteer(); } });
+const lift = e => { touches.delete(e.pointerId); touchSteer(); };
+canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
+$('touchMenu').addEventListener('click', () => back());
+for (const id of ['title', 'end']) $(id).addEventListener('click', e => { if (!e.target.closest('#join')) action(); });
+
+// ---------- Phones as controllers (link.js) ----------
+// A phone opens controller.html, types the four digits shown here (or scans the code), and from then on finds this
+// screen by itself. It sends "K key 1|0" for buttons and "A x" for steering, x from -1 to 1. We send it {mode, label}.
+const phones = new Map();
+let host = null;
+const roomCode = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
+const secret = (() => { let s = localStorage.getItem('rr-secret'); if (!s) { s = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('rr-secret', s); } return s; })();
+function tellPhones() {
+  if (!host || !phones.size) return;
+  const label = { title: 'Start', ready: 'Pull back', pull: 'Let go!', run: '', stop: '', end: 'Go again', pause: 'OK' }[S.mode];
+  const t = JSON.stringify({ mode: S.mode, label });
+  for (const n of phones.keys()) host.send(n, t);
+}
+function showJoin() {
+  const url = SITE + 'controller.html#' + roomCode;
+  $('joinCode').innerHTML = [...roomCode].map(c => `<b>${c}</b>`).join('');
+  $('joinUrl').textContent = SITE.replace(/^https:\/\//, '') + 'controller.html';
+  if (window.hhQr) { const q = hhQr(url), svg = $('joinQr'); svg.setAttribute('viewBox', `0 0 ${q.s} ${q.s}`); svg.firstElementChild.setAttribute('d', q.d); }
+  $('phoneCount').textContent = phones.size ? phones.size + (phones.size === 1 ? ' phone' : ' phones') + ' connected' : '';
+}
+if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
+  hhHost({
+    code: roomCode, secret, name: window.rrApp?.name?.() || 'Rust to Rocket',
+    address: () => window.rrApp?.address?.() || '',
+    open: n => { phones.set(n, true); showJoin(); tellPhones(); pop('Phone connected', ''); },
+    heard: (n, t) => {
+      if (t.startsWith('A ')) { const x = parseFloat(t.slice(2)); if (Number.isFinite(x)) { input.phone = clamp(x, -1, 1); input.phoneAt = performance.now(); } return; }
+      const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
+      if (m) press(m[1], m[2] === '1');
+    },
+    gone: n => { phones.delete(n); input.phone = 0; showJoin(); },
+  }).then(h => { host = h; }).catch(e => console.log('phones off: ' + e.message));
+} else $('join').hidden = true;
+showJoin();
+
+// ---------- Camera and frame ----------
+const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
+const mCar = M4.make(), mTmp = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
+let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0;
+const hud = { dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
+let shown = { dist: -1, speed: -1, coins: -1, flagW: -1, power: -1 };
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
+  if (lost || document.hidden) return;
+  if (S.mode !== 'pause') { acc += dt; let n = 0; while (acc >= DT && n++ < 6) { step(); acc -= DT; } if (acc > DT) acc = 0; }
+  // slow frames during a run: draw fewer pixels
+  frameCount++;
+  if (S.mode === 'run' && dt > .024) slowFrames++; else if (dt < .02) slowFrames = Math.max(0, slowFrames - 1);
+  if (slowFrames > 90 && scale > .6) { scale = Math.round((scale - .1) * 10) / 10; slowFrames = 0; localStorage.setItem('rr-scale', scale); resize(); console.log('Drawing at ' + scale); }
+
+  const d = S.d, cx = curveX(d), cy = roadY(d), yaw = Math.atan2(curveDX(d), 1) + clamp(-S.vu * .05, -.3, .3), pitch = Math.atan(slopeAt(d) * 2) * .5;
+  const carX = cx - S.u, carY = cy;
+  // where the camera wants to be
+  let ex, ey, ez, lx, ly, lz, fov = 1;
+  if (S.mode === 'title') {
+    titleT += dt;
+    const a = .6 + Math.sin(titleT * .25) * .5;
+    ex = carX + Math.sin(a) * 7.5; ey = carY + 2.6; ez = d + Math.cos(a) * 7.5; lx = carX; ly = carY + 1; lz = d + .5;
+  } else {
+    const back = S.mode === 'run' || S.mode === 'stop' ? 9 : 10.5, b = d - back;
+    ex = curveX(b) - S.u * .6; ey = roadY(b) + (S.mode === 'run' || S.mode === 'stop' ? 4.2 : 4.8); ez = b;
+    const ah = d + 14; lx = curveX(ah) - S.u * .5; ly = roadY(ah) + 1.1; lz = ah;
+    fov = 1 + clamp(S.v / 60, 0, .2);
+  }
+  const k = 1 - Math.exp(-dt * (S.mode === 'title' ? 2 : 5));
+  cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k;
+  { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }
+
+  const [first, last2] = keepPieces(cam.z, frameCount < 3);
+  gfx.begin(canvas.width, canvas.height, cam.x, cam.y, cam.z, cam.ax, cam.ay, cam.az, cam.fov);
+  for (let p = first; p <= last2; p++) gfx.draw(pieces.get(p), mI);
+  // the launcher's moving parts
+  if (cam.z < 60) {
+    const y0 = roadY(0), len = Math.max(.6, S.springD - -8.4);
+    gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, -8.4, 0, 0, 0, 1, 1, len));
+    gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, S.springD + .05));
+  }
+  // the car, its shadow and wheels
+  gfx.draw(meshes.shadow, M4.place(mTmp, carX, carY + .05, d, yaw, pitch));
+  const bounce = S.mode === 'run' ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = clamp(-S.vu * .02, -.08, .08);
+  M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
+  gfx.draw(carModel.body, mCar);
+  for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, S.spin); gfx.draw(wheelMesh, M4.mul(mWheel, mCar, mTmp)); }
+  gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
+  gfx.end();
+
+  // the numbers, changed only when they change
+  const dist = Math.max(0, Math.round(d)), kmh = Math.round(S.v * 3.6), R = ROAD, total = R.flags[R.flags.length - 1];
+  if (dist !== shown.dist) { hud.dist.textContent = dist + ' m'; shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.left = w + '%'; shown.flagW = w; } }
+  if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
+  const coins = S.mode === 'end' ? save.coins : save.coins + S.coins; if (coins !== shown.coins) { hud.coins.textContent = coins; shown.coins = coins; }
+  if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleX(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
+}
+
+// ---------- Start ----------
+$('roadName').textContent = ROAD.name;
+const flagMarks = $('flags');
+ROAD.flags.forEach((f, i) => { const e = document.createElement('i'); e.style.left = (f / ROAD.flags[ROAD.flags.length - 1] * 100) + '%'; e.textContent = i === ROAD.flags.length - 1 ? '🏁' : '⚑'; flagMarks.append(e); });
+$('coinCount').textContent = save.coins;
+$('titleBest').textContent = save.best ? 'Best ' + save.best + ' m · ' + save.coins + ' coins' : '';
+setMode('title');
+keepPieces(0, true);
+requestAnimationFrame(frame);
+if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+window.rrDebug = { S, save, stats, setMode, action, press };
+})();

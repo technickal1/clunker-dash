@@ -1,3 +1,95 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rust to Rocket</title><style>body{margin:0;height:100vh;display:grid;place-content:center;background:#1d2b4a;color:#fff;font:800 48px system-ui;text-align:center}a{color:#ffc83d}</style></head>
-<body><div>Rust to Rocket<br><small style="font-size:28px">Being built. <a href="bench.html?auto">Frame-rate test</a></small></div></body></html>
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d2b4a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Rust to Rocket">
+<title>Rust to Rocket</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+@font-face{font-family:B;src:url(fonts/baloo2.woff2) format("woff2");font-weight:500 800;font-display:block}
+/* Everything is laid out for a 1280x720 screen and scaled to fit; on the TV 1u is one CSS pixel. No text under 28u. */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;background:#1d2b4a}
+body{--u:min(calc(100vw / 1280),calc(100vh / 720));--pad:calc(40 * var(--u));color:#fff;font:700 calc(30*var(--u))/1.15 B,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+[hidden]{display:none!important}
+.out{text-shadow:0 calc(3*var(--u)) 0 #1d2b4a,0 0 calc(8*var(--u)) #1d2b4a99}
+.panel{background:#1d2b4ae6;border-radius:calc(28*var(--u));border:calc(5*var(--u)) solid #fff;box-shadow:0 calc(10*var(--u)) 0 #0005}
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none}
+#left{position:absolute;left:var(--pad);top:calc(28*var(--u))}
+#dist{font-size:calc(64*var(--u));font-weight:800;line-height:1}
+#coins{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(34*var(--u));font-weight:800;color:#ffd75e}
+#speedo{position:absolute;right:var(--pad);top:calc(24*var(--u));width:calc(128*var(--u));height:calc(128*var(--u));border-radius:50%;display:grid;place-content:center;text-align:center;line-height:.9}
+#speed{font-size:calc(56*var(--u));font-weight:800}#speedo small{font-size:calc(28*var(--u));color:#cfe0ff}
+#roadbar{position:absolute;left:50%;top:calc(30*var(--u));width:calc(560*var(--u));margin-left:calc(-280*var(--u))}
+#roadName{text-align:center;font-size:calc(28*var(--u));margin-bottom:calc(6*var(--u))}
+#track{position:relative;height:calc(18*var(--u));border-radius:calc(9*var(--u));background:#ffffff55;border:calc(3*var(--u)) solid #fff}
+#flags i{position:absolute;top:calc(-26*var(--u));transform:translateX(-50%);font-style:normal;font-size:calc(34*var(--u));line-height:1}
+#marker{position:absolute;top:50%;width:calc(34*var(--u));height:calc(34*var(--u));margin:calc(-17*var(--u)) 0 0 calc(-17*var(--u));border-radius:50%;background:#e8683a;border:calc(4*var(--u)) solid #fff;left:0}
+#prompt{position:fixed;left:50%;bottom:calc(44*var(--u));transform:translateX(-50%);padding:calc(10*var(--u)) calc(34*var(--u));font-size:calc(40*var(--u));font-weight:800;white-space:nowrap;pointer-events:none}
+body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
+@keyframes breathe{50%{transform:translateX(-50%) scale(1.06)}}
+/* The launch bar. The gold end is striped as well as gold, so it reads without color. */
+#power{position:fixed;left:50%;bottom:calc(130*var(--u));width:calc(620*var(--u));height:calc(58*var(--u));margin-left:calc(-310*var(--u));border-radius:calc(29*var(--u));overflow:hidden;background:#1d2b4acc;border:calc(5*var(--u)) solid #fff;pointer-events:none}
+#powerFill{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#4ec3ff,#7ae86a 55%,#ffe066)}
+#powerGold{position:absolute;top:0;bottom:0;right:0;width:14%;background:repeating-linear-gradient(135deg,#ffc83d 0 calc(10*var(--u)),#ff9d2e calc(10*var(--u)) calc(20*var(--u)));opacity:.55}
+#powerGold::after{content:'★';position:absolute;inset:0;display:grid;place-items:center;font-size:calc(34*var(--u));color:#fff}
+#power.gold{border-color:#ffc83d;box-shadow:0 0 calc(30*var(--u)) #ffc83d}
+#power.gold #powerGold{opacity:1}
+#pop{position:fixed;left:50%;top:32%;transform:translate(-50%,-50%);font-size:calc(64*var(--u));font-weight:800;white-space:nowrap;pointer-events:none}
+#pop.gold{color:#ffd75e}
+#pop.show{animation:pop 1.5s ease-out forwards}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(.5);opacity:0}12%{transform:translate(-50%,-50%) scale(1.12);opacity:1}24%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-70%)}}
+/* Title */
+#title{position:fixed;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 calc(64*var(--u))}
+#logo{display:grid;gap:calc(14*var(--u));justify-items:start}
+#logo h1{margin:0;font-size:calc(124*var(--u));line-height:.85;font-weight:800}
+#logo h1 b{display:block;color:#ffc83d}
+#go{padding:calc(12*var(--u)) calc(36*var(--u));font-size:calc(42*var(--u));font-weight:800;background:#e8683a;animation:breathe2 1.4s ease-in-out infinite}
+@keyframes breathe2{50%{transform:scale(1.06)}}
+#titleBest{font-size:calc(30*var(--u))}
+#join{width:calc(360*var(--u));padding:calc(20*var(--u));display:grid;gap:calc(8*var(--u));justify-items:center;text-align:center;font-size:calc(28*var(--u))}
+#join>b{font-size:calc(40*var(--u));line-height:1}
+#joinQr{width:calc(230*var(--u));height:calc(230*var(--u));background:#fff;border-radius:calc(14*var(--u))}
+#joinUrl{color:#ffd75e;font-weight:800;word-break:break-all}
+#joinCode{display:flex;gap:calc(8*var(--u))}
+#joinCode b{width:calc(62*var(--u));height:calc(84*var(--u));border-radius:calc(14*var(--u));background:#fff;color:#1d2b4a;font:800 calc(70*var(--u))/calc(92*var(--u)) B,sans-serif}
+/* Cards */
+.card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:calc(560*var(--u));padding:calc(30*var(--u)) calc(44*var(--u));display:grid;gap:calc(10*var(--u));justify-items:center;text-align:center}
+.card h2{margin:0;font-size:calc(52*var(--u));line-height:1}
+#endDist{font-size:calc(110*var(--u));font-weight:800;line-height:.95;color:#ffd75e}
+.row{display:flex;gap:calc(28*var(--u));font-size:calc(36*var(--u))}
+.hint{margin-top:calc(8*var(--u));padding:calc(8*var(--u)) calc(30*var(--u));border-radius:calc(22*var(--u));background:#e8683a;font-size:calc(36*var(--u));font-weight:800}
+#pause button{width:calc(440*var(--u));min-height:calc(76*var(--u));border-radius:calc(22*var(--u));border:calc(5*var(--u)) solid transparent;background:#34466e;color:#fff;font:800 calc(38*var(--u)) B,system-ui,sans-serif;cursor:pointer}
+#pause button.on{background:#e8683a;border-color:#fff;transform:scale(1.04)}
+#touchMenu{position:fixed;right:var(--pad);top:calc(170*var(--u));width:calc(84*var(--u));height:calc(84*var(--u));border-radius:50%;border:calc(4*var(--u)) solid #fff;background:#1d2b4acc;color:#fff;font:800 calc(36*var(--u)) B,sans-serif;display:none}
+@media (pointer:coarse){body:not(.tv)[data-mode=run] #touchMenu,body:not(.tv)[data-mode=pull] #touchMenu,body:not(.tv)[data-mode=ready] #touchMenu{display:block}}
+#nogl{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:calc(40*var(--u));padding:var(--pad)}
+</style></head><body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div id="left" class="out"><div id="dist">0 m</div><div id="coins">🪙 <span id="coinCount">0</span></div></div>
+  <div id="roadbar" class="out"><div id="roadName"></div><div id="track"><div id="flags"></div><div id="marker"></div></div></div>
+  <div id="speedo" class="panel"><span id="speed">0</span><small>km/h</small></div>
+</div>
+<div id="power" hidden><div id="powerGold"></div><div id="powerFill"></div></div>
+<div id="prompt" class="panel" hidden></div>
+<div id="pop" class="out" hidden></div>
+<button id="touchMenu" aria-label="Pause">II</button>
+<div id="title">
+  <div id="logo" class="out"><h1>Rust to<b>Rocket</b></h1><div id="go" class="panel">Press OK to play</div><div id="titleBest"></div></div>
+  <div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
+</div>
+<div id="end" class="card panel" hidden>
+  <h2 id="endTitle">Nice run!</h2><div id="endDist">0 m</div>
+  <div class="row"><span>🪙 <b id="endCoins">+0</b></span><span id="endTop"></span></div>
+  <div id="endBest"></div><div class="hint">Press OK to go again</div>
+</div>
+<div id="pause" class="card panel" hidden>
+  <h2>Paused</h2>
+  <button data-do="resume">Keep going</button><button data-do="restart">Start the run again</button><button data-do="title">Title screen</button><button data-do="quit" id="quitBtn">Leave the game</button>
+</div>
+<div id="nogl" hidden>This device can't draw the game (WebGL is off).</div>
+<script>if(window.rrTV)document.body.classList.add('tv')</script>
+<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="game.js"></script>
+</body></html>

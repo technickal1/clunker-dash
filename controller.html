@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d2b4a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Rust to Rocket">
+<title>Rust to Rocket controller</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+@font-face{font-family:B;src:url(fonts/baloo2.woff2) format("woff2");font-weight:500 800}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
+body{--u:min(calc(100vw / 340),calc(100vh / 440),2.2px);height:100dvh;background:#1d2b4a;color:#fff;font:700 calc(20*var(--u))/1.15 B,system-ui,sans-serif;
+padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.screen{height:100%;display:flex;flex-direction:column;gap:calc(10*var(--u))}
+h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{color:#ffc83d}
+/* Connect */
+#connect{align-items:center;justify-content:center;text-align:center}
+#digits{display:flex;gap:calc(8*var(--u))}
+#digits b{width:calc(52*var(--u));height:calc(66*var(--u));border-radius:calc(12*var(--u));background:#fff;color:#1d2b4a;font:800 calc(48*var(--u))/calc(70*var(--u)) B,sans-serif}
+#keys{display:grid;grid-template-columns:repeat(3,calc(78*var(--u)));gap:calc(8*var(--u))}
+#keys button{height:calc(56*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(30*var(--u));font-weight:800}
+#keys button:active,#saved:active{filter:brightness(1.3)}
+#saved{padding:calc(10*var(--u)) calc(22*var(--u));border-radius:calc(16*var(--u));background:#e8683a;font-size:calc(24*var(--u));font-weight:800}
+#note{min-height:1.2em;color:#ffd75e}
+#codeSide{display:grid;gap:calc(10*var(--u));justify-items:center}
+@media (orientation:landscape){#connect{flex-direction:row;gap:calc(30*var(--u))}}
+/* Pad */
+#pad{display:grid;grid-template-columns:1fr;grid-template-rows:auto 1fr 1fr;gap:calc(10*var(--u))}
+@media (orientation:landscape){#pad{grid-template-columns:3fr 2fr;grid-template-rows:auto 1fr}#top{grid-column:1/3}#act{grid-row:2;grid-column:2}#steer{grid-row:2;grid-column:1}}
+#top{display:flex;align-items:center;gap:calc(10*var(--u))}
+#status{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(20*var(--u));color:#cfe0ff}
+#back{padding:calc(8*var(--u)) calc(18*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(22*var(--u));font-weight:800}
+#act{border-radius:calc(28*var(--u));background:#e8683a;border:calc(5*var(--u)) solid #fff;font-size:calc(44*var(--u));font-weight:800;touch-action:none}
+#act.idle{background:#34466e;border-color:#34466e;color:#cfe0ff;font-size:calc(26*var(--u))}
+#act:active,#act.down{filter:brightness(1.25);transform:scale(.98)}
+#steer{position:relative;border-radius:calc(28*var(--u));background:#2a3a5e;overflow:hidden;touch-action:none}
+#steer p{position:absolute;left:0;right:0;top:12%;margin:0;text-align:center;color:#cfe0ff;font-size:calc(22*var(--u));pointer-events:none}
+#rail{position:absolute;left:10%;right:10%;top:60%;height:calc(10*var(--u));border-radius:9px;background:#ffffff2a}
+#knob{position:absolute;top:60%;left:50%;width:calc(84*var(--u));height:calc(84*var(--u));margin:calc(-37*var(--u)) 0 0 calc(-42*var(--u));border-radius:50%;background:#e8683a;border:calc(5*var(--u)) solid #fff;display:grid;place-items:center;font-size:calc(40*var(--u));pointer-events:none;will-change:transform}
+#steer .arrow{position:absolute;top:44%;font-size:calc(40*var(--u));color:#ffffff55;pointer-events:none}
+#menuKeys{position:absolute;inset:0;display:grid;grid-template-rows:1fr 1fr;gap:calc(8*var(--u));padding:calc(8*var(--u))}
+#menuKeys button{border-radius:calc(20*var(--u));background:#34466e;font-size:calc(40*var(--u))}
+</style></head><body>
+<div id="connect" class="screen">
+  <div id="codeSide"><h1>Rust to <b>Rocket</b></h1>
+  <button id="saved" hidden></button>
+  <div>Type the code on the TV</div>
+  <div id="digits"><b></b><b></b><b></b><b></b></div>
+  <div id="note"></div></div>
+  <div id="keys"></div>
+</div>
+<div id="pad" class="screen" hidden>
+  <div id="top"><span id="status">Connecting…</span><button id="back">Pause</button></div>
+  <div id="steer"><p>Slide to steer</p><span class="arrow" style="left:4%">◀</span><span class="arrow" style="right:4%">▶</span><div id="rail"></div><div id="knob">🚗</div>
+    <div id="menuKeys" hidden><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button></div></div>
+  <button id="act" class="idle">Waiting…</button>
+</div>
+<script src="link.js"></script>
+<script>
+'use strict';
+const $ = i => document.getElementById(i);
+const store = (k, v) => { try { return v === undefined ? localStorage.getItem('rr-c-' + k) : localStorage.setItem('rr-c-' + k, v); } catch { return null; } };
+const buzz = ms => navigator.vibrate && navigator.vibrate(ms);
+const id = store('id') || (() => { const v = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 14).replace(/[^a-z0-9]/g, 'x'); store('id', v); return v; })();
+let tv = null; try { tv = JSON.parse(store('tv')); } catch {}
+let ws = null, typed = '', tries = 0, fromCode = false, mode = '';
+
+// ---- the code keypad ----
+const keys = $('keys');
+for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']) { const b = document.createElement('button'); b.textContent = k; if (!k) b.style.visibility = 'hidden'; keys.append(b); }
+keys.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; buzz(8); const k = b.textContent; typed = k === '⌫' ? typed.slice(0, -1) : (typed + k).slice(0, 4); showTyped(); if (typed.length === 4) dial(typed, true); });
+function showTyped() { [...$('digits').children].forEach((b, i) => b.textContent = typed[i] || ''); }
+function showConnect(note) {
+  $('connect').hidden = false; $('pad').hidden = true; $('note').textContent = note || '';
+  $('saved').hidden = !tv; if (tv) $('saved').textContent = 'Connect to ' + tv.name;
+}
+$('saved').addEventListener('click', () => tv && dial(tv.secret, false));
+
+// ---- the link to the TV ----
+function dial(words, isCode) {
+  if (ws) { ws.onclose = null; ws.close(); }
+  fromCode = isCode;
+  $('note').textContent = 'Connecting…';
+  ws = hhDial(words, id, s => { if (s && s.secret) { tv = { secret: s.secret, name: s.name || 'TV' }; store('tv', JSON.stringify(tv)); } });
+  ws.onopen = () => { tries = 0; typed = ''; showTyped(); history.replaceState(null, '', location.pathname); $('connect').hidden = true; $('pad').hidden = false; $('status').textContent = 'Connected to ' + (tv ? tv.name : 'the TV'); buzz(30); };
+  ws.onmessage = e => { try { show(JSON.parse(e.data)); } catch {} };
+  ws.onclose = () => {
+    ws = null;
+    if (fromCode && $('pad').hidden) { typed = ''; showTyped(); return showConnect("Couldn't find that TV. Check the code."); }
+    // it was working: keep trying with the saved secret, a little slower each time
+    if (tv && tries < 8) { tries++; $('status').textContent = 'Reconnecting…'; setTimeout(() => dial(tv.secret, false), Math.min(8000, 800 * tries)); }
+    else showConnect('The TV went away. Is the game open?');
+  };
+}
+const send = t => ws && ws.readyState === 1 && ws.send(t);
+
+// ---- what the TV says is on screen ----
+function show(o) {
+  mode = o.mode || '';
+  const act = $('act'), label = o.label || '';
+  act.textContent = label || (mode === 'run' || mode === 'stop' ? 'Steer!' : 'Waiting…');
+  act.classList.toggle('idle', !label);
+  $('menuKeys').hidden = mode !== 'pause';
+  $('back').textContent = mode === 'title' ? '—' : mode === 'pause' ? 'Back' : 'Pause';
+}
+
+// ---- buttons ----
+const act = $('act');
+act.addEventListener('pointerdown', e => { e.preventDefault(); act.classList.add('down'); buzz(15); send('K Enter 1'); });
+const up = () => { if (!act.classList.contains('down')) return; act.classList.remove('down'); send('K Enter 0'); };
+act.addEventListener('pointerup', up); act.addEventListener('pointercancel', up); act.addEventListener('pointerleave', up);
+$('back').addEventListener('click', () => { buzz(10); send('K Back 1'); send('K Back 0'); });
+$('menuKeys').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); buzz(10); send('K ' + b.dataset.k + ' 1'); setTimeout(() => send('K ' + b.dataset.k + ' 0'), 80); });
+
+// ---- steering: where the finger is across the pad is how hard it steers; letting go goes straight ----
+const steer = $('steer'), knob = $('knob');
+let finger = null, aim = 0, sentAim = 9;
+function setAim(x) {
+  aim = Math.max(-1, Math.min(1, x));
+  if (Math.abs(aim) < .08) aim = 0;
+  const r = steer.getBoundingClientRect();
+  knob.style.transform = `translateX(${aim * r.width * .4}px) rotate(${aim * 20}deg)`;
+  if (Math.abs(aim - sentAim) > .02 || (aim === 0 && sentAim !== 0)) { sentAim = aim; send('A ' + aim.toFixed(2)); }
+}
+const fromX = e => { const r = steer.getBoundingClientRect(); return ((e.clientX - r.left) / r.width - .5) * 2.4; };
+steer.addEventListener('pointerdown', e => { if (e.target.closest('#menuKeys')) return; finger = e.pointerId; steer.setPointerCapture(e.pointerId); setAim(fromX(e)); });
+steer.addEventListener('pointermove', e => { if (e.pointerId === finger) setAim(fromX(e)); });
+const release = e => { if (e.pointerId !== finger) return; finger = null; setAim(0); };
+steer.addEventListener('pointerup', release); steer.addEventListener('pointercancel', release);
+// steering is repeated while held, so a lost message never leaves the car turning
+setInterval(() => { if (finger !== null) send('A ' + aim.toFixed(2)); }, 150);
+
+// ---- start ----
+const fromHash = (location.hash.match(/^#(\d{4})$/) || [])[1];
+if (fromHash) { typed = fromHash; showTyped(); showConnect(); dial(fromHash, true); }
+else if (tv) { showConnect(); dial(tv.secret, false); }
+else showConnect();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !ws && tv) { tries = 0; dial(tv.secret, false); } });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script></body></html>
