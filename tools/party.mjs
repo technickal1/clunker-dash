@@ -26,7 +26,7 @@ for (const layout of ['lanes', 'quads']) {
   await pg.waitForFunction('window.rrDebug', null, { timeout: 30000 });
   const R = (f, a) => pg.evaluate(f, a), wait = ms => pg.waitForTimeout(ms);
   const modes = () => R(() => rrDebug.seats.map(s => s.S.mode));
-  const told = n => R(n => { const a = rrDebug.phones.sent(n); return a.length ? JSON.parse(a.at(-1)) : null; }, n);
+  const told = n => R(n => { const a = rrDebug.phones.sent(n).map(t => JSON.parse(t)).filter(o => 'mode' in o); return a.at(-1) || null; }, n); // (the last screen it was told; the pull's power comes between)
 
   await R(() => { const P = rrDebug.phones; P.fake(); for (const n of [11, 12, 13, 14, 15]) P.open(n); });
   check((await R(() => rrDebug.seats.length)) === 4, 'four phones get four cars');
