@@ -36,7 +36,7 @@ const built = new Map();
 function get(i, st) {
   const k = i * 100 + st; if (built.has(k)) return built.get(k);
   const c = RR_CARS[i], made = c.make(st), wheelTris = made.tire.count / 3, bodyTris = made.body.count / 3, flameTris = made.flame ? made.flame.mesh.count / 3 : 0;
-  const o = { c, made, body: gfx.upload(made.body), tire: gfx.upload(made.tire), flame: made.flame && gfx.upload(made.flame.mesh), bodyTris, wheelTris, flameTris, total: bodyTris + 4 * wheelTris + flameTris };
+  const o = { c, made, body: gfx.upload(made.body, true), tire: gfx.upload(made.tire, true), flame: made.flame && gfx.upload(made.flame.mesh, true), bodyTris, wheelTris, flameTris, total: bodyTris + 4 * wheelTris + flameTris };
   built.set(k, o); return o;
 }
 // a floor and a turntable

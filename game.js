@@ -160,14 +160,14 @@ function gliderMesh() {
     const T = [s * 3.8, 1.25, -1.6];
     for (let i = 0; i < 3; i++) { // three color bands from the nose out to the tip
       const a = i / 3, b = (i + 1) / 3, L = t => [N[0] + (T[0] - N[0]) * t, N[1] + (T[1] - N[1]) * t, N[2] + (T[2] - N[2]) * t];
-      m.tri(C, L(a), L(b), bands[i], 'flat');
+      m.tri(C, L(a), L(b), bands[i]); // (no 'from': lit on both sides, each by its own side's normal)
     }
   }
   const bar = [60, 62, 72];
-  m.tri([0, 2.35, 1.75], [0, 1.4, -1.3], [0, 1.55, -1.3], bar, 'flat'); // keel
+  m.tri([0, 2.35, 1.75], [0, 1.4, -1.3], [0, 1.55, -1.3], bar); // keel
   m.box(-.06, 0, -.06, .06, 1.6, .06, bar);                           // mast
   m.box(-.9, .45, .55, .9, .52, .62, bar);                            // the bar you hold
-  for (const s of [-1, 1]) m.tri([s * .9, .45, .58], [s * .82, .52, .6], [0, 2.0, 1.0], bar, 'flat'); // its struts
+  for (const s of [-1, 1]) m.tri([s * .9, .45, .58], [s * .82, .52, .6], [0, 2.0, 1.0], bar); // its struts
   return m;
 }
 // A glider part floating over the road: a small gold wing in a white frame, turning, with sparkles round it.
@@ -259,11 +259,37 @@ function piece(k) {
     for (const [a, b, col] of [[-RW, -RW + E, rc.edge || [250, 250, 250]], [RW - E, RW, rc.edge || [250, 250, 250]], [-RW + E, RW - E, rc.mid || [118, 122, 134]]]) m.quad([ca + a, y0, da], [cb + a, y1, db], [cb + b, y1, db], [ca + b, y0, da], col, 'up');
     if (rc.line !== null && ((da / STEP) | 0) % 2 === 0) { const de = da + 3, ce = curveX(de), ye = roadY(de) + .05; m.quad([ca - .14, y0 + .03, da], [ce - .14, ye, de], [ce + .14, ye, de], [ca + .14, y0 + .03, da], rc.line || [255, 210, 70], 'up'); }
   }
-  for (const o of sceneryOf(k)) R.kinds[o.kind]?.draw(m, o, curveX(o.d) + o.u, groundAt(o.u, o.d), CTX); // trees, cacti, rocks...
+  const shade = new Mesh(); // the scenery's shadows, darkening what they fall on (drawn after, blended)
+  for (const o of sceneryOf(k)) { // trees, cacti, rocks...
+    const x = curveX(o.d) + o.u, y = groundAt(o.u, o.d), from = m.f.length;
+    R.kinds[o.kind]?.draw(m, o, x, y, CTX);
+    if (Math.abs(o.u) < 40) castShade(shade, m.f, from, y);
+  }
+  m.shade = shade;
   R.decor?.(m, k, CTX); // grass, flowers, pebbles
   R.flags.forEach((fd, i) => { if (fd >= d0 && fd < d0 + CH) checkLine(m, fd, i === R.flags.length - 1); });
   if (k === 0 || k === -1) launchPad(m, k);
   return m;
+}
+// A thing's shadow on the ground: the outline of its points (f, from index a on, world places) pushed along the sun
+// onto the ground at its foot y, cut to at most 10 corners and laid on the ground as drawn. Only for things standing on
+// the ground (not flat ones, not floating ones), near enough the road to be seen.
+const SHADE = { X: new Float32Array(4096), Z: new Float32Array(4096), idx: new Int32Array(4096), hull: new Int32Array(4097) };
+function castShade(sh, f, a, y) {
+  const n = Math.min((f.length - a) / 3, 4096), L = gfx.LIGHT; if (n < 3) return;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < n; i++) { const py = f[a + i * 3 + 1] - y; if (py < lo) lo = py; if (py > hi) hi = py; }
+  if (hi < .3 || lo > .5) return;
+  for (let i = 0; i < n; i++) { const p = a + i * 3, h = Math.max(0, f[p + 1] - y); SHADE.X[i] = f[p] - L[0] * h / L[1]; SHADE.Z[i] = f[p + 2] - L[2] * h / L[1]; }
+  let c = hull2(SHADE.X, SHADE.Z, n, SHADE.idx, SHADE.hull); if (c < 3) return;
+  const H = Array.from(SHADE.hull.subarray(0, c));
+  while (H.length > 10) { // drop the corner that cuts least off
+    let best = 0, bestA = Infinity;
+    for (let i = 0; i < H.length; i++) { const p = H[(i + H.length - 1) % H.length], q = H[i], r = H[(i + 1) % H.length]; const ar = Math.abs((SHADE.X[q] - SHADE.X[p]) * (SHADE.Z[r] - SHADE.Z[p]) - (SHADE.Z[q] - SHADE.Z[p]) * (SHADE.X[r] - SHADE.X[p])); if (ar < bestA) { bestA = ar; best = i; } }
+    H.splice(best, 1);
+  }
+  const at = i => { const x = SHADE.X[H[i]], z = SHADE.Z[H[i]]; return [x, groundAt(x - curveX(z), z) + .06, z]; }, c0 = at(0), K = [175, 175, 186]; // (light kept, a little blue)
+  for (let i = 1; i < H.length - 1; i++) sh.tri(c0, at(i), at(i + 1), K, 'up');
 }
 function tree(m, x, y, z, s, round, seed) {
   const h = (round ? 3 : 2.2) * s, r = .24 * s, R = ROAD;
@@ -311,7 +337,6 @@ function springMesh(L) {
   }
   return m;
 }
-function shadowMesh() { const m = new Mesh(), c = [58, 60, 68]; m.quad([-1.3, 0, -2.3], [1.3, 0, -2.3], [1.3, 0, 2.4], [-1.3, 0, 2.4], c, 'flat'); m.quad([-1.1, 0, 2.4], [1.1, 0, 2.4], [.9, 0, 2.7], [-.9, 0, 2.7], c, 'flat'); m.quad([-.9, 0, -2.6], [.9, 0, -2.6], [1.1, 0, -2.3], [-1.1, 0, -2.3], c, 'flat'); return m; }
 const backdropMesh = () => ROAD.backdrop ? ROAD.backdrop(CTX) : mountainsMesh();
 function mountainsMesh() {
   const m = new Mesh(), R = ROAD.mountain;
@@ -323,10 +348,104 @@ function mountainsMesh() {
   return m;
 }
 
+// ---------- Light ----------
+// Each road's light rig (gfx.js RIG0 says what the numbers are): where the sun is, how warm it is, the sky's light on
+// faces looking up and the ground's on faces looking down. The scenery bakes it in, and the car, lit live, wears the
+// same one, so the car sits in the scene; its shadow falls away from the same sun. Looking down the road (+z), the
+// screen's right is world -x, so dir [-x, +y, -z] is a sun behind the camera, up and to the right.
+const LIGHTS = {
+  meadow: { dir: [-.45, .82, -.36], sun: [.55, .52, .47], sky: [.62, .63, .67], ground: [.50, .48, .45] },
+  desert: { dir: [-.55, .70, -.46], sun: [.62, .54, .42], sky: [.62, .63, .68], ground: [.60, .50, .40] },   // hot, warm sand bouncing up
+  snow: { dir: [-.35, .88, -.32], sun: [.50, .50, .50], sky: [.60, .64, .72], ground: [.62, .64, .68] },     // high white sun, the snow lights the underside
+  beach: { dir: [-.60, .62, -.50], sun: [.64, .55, .42], sky: [.58, .62, .70], ground: [.58, .53, .45] },    // lower, golden
+  city: { dir: [-.42, .80, -.42], sun: [.54, .52, .48], sky: [.58, .62, .70], ground: [.46, .46, .48] },
+  volcano: { dir: [-.50, .64, -.58], sun: [.56, .44, .36], sky: [.60, .55, .58], ground: [.74, .42, .28] },  // low red sun, lava glowing from below
+};
+const rigOf = () => ROAD.light || LIGHTS[ROAD.id] || LIGHTS.meadow;
+// Glass, chrome and lamps flash as they turn to bounce the sun at the camera (cars.js's own colors). 0 to 1.
+const SHINE = { '62,92,122': .55, '208,212,220': .45, '255,238,150': .3, '70,96,120': .55, '205,208,215': .45 };
+const shiny = (r, g, b) => SHINE[r + ',' + g + ',' + b] || 0;
+
+// ---------- The car's shadow ----------
+// Cast from the car's own shape along the road's sun, onto the ground under it, and drawn darkening what it lands on.
+// The points of the car that can make its outline from the light (for any way the car turns, tips or flies) are found
+// once a car; each frame only those few dozen are pushed along the light and wrapped in an outline.
+function shadowPoints(body, wheel) {
+  const f = body.f, seen = new Set(), P = [];
+  const add = (x, y, z) => { const k = Math.round(x * 50) + ',' + Math.round(y * 50) + ',' + Math.round(z * 50); if (!seen.has(k)) { seen.add(k); P.push(x, y, z); } };
+  for (let i = 0; i < f.length; i += 3) add(f[i], Math.max(0, f[i + 1]), f[i + 2]);
+  for (const w of wheel.at) for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832; for (const s of [-1, 1]) add(w[0] + s * wheel.w / 2, Math.max(0, w[1] + Math.cos(a) * wheel.r), w[2] + Math.sin(a) * wheel.r); }
+  const n = P.length / 3, keep = new Set(), X = new Float32Array(n), Z = new Float32Array(n), idx = new Int32Array(n), hull = new Int32Array(n + 1);
+  // light from all round, from low (15 degrees) to straight down
+  for (const el of [.26, .5, .8, 1.1, 1.4]) for (let az = 0; az < 16; az++) {
+    const a = az / 16 * 6.2832, ly = Math.sin(el), lx = Math.cos(el) * Math.cos(a), lz = Math.cos(el) * Math.sin(a);
+    for (let i = 0; i < n; i++) { const y = P[i * 3 + 1]; X[i] = P[i * 3] - lx * y / ly; Z[i] = P[i * 3 + 2] - lz * y / ly; }
+    const h = hull2(X, Z, n, idx, hull); for (let i = 0; i < h; i++) keep.add(hull[i]);
+  }
+  const out = new Float32Array(keep.size * 3); let j = 0; for (const i of keep) { out[j++] = P[i * 3]; out[j++] = P[i * 3 + 1]; out[j++] = P[i * 3 + 2]; }
+  return out;
+}
+// The convex outline of n points (X, Z): writes its corners' indexes, in order, into hull and returns how many.
+// idx is scratch space. (Andrew's monotone chain.)
+function hull2(X, Z, n, idx, hull) {
+  for (let i = 0; i < n; i++) idx[i] = i;
+  const sorted = idx.subarray(0, n).sort((a, b) => X[a] - X[b] || Z[a] - Z[b]);
+  const cross = (o, a, b) => (X[a] - X[o]) * (Z[b] - Z[o]) - (Z[a] - Z[o]) * (X[b] - X[o]);
+  let k = 0;
+  for (let i = 0; i < n; i++) { const p = sorted[i]; while (k >= 2 && cross(hull[k - 2], hull[k - 1], p) <= 0) k--; hull[k++] = p; }
+  for (let i = n - 2, t = k + 1; i >= 0; i--) { const p = sorted[i]; while (k >= t && cross(hull[k - 2], hull[k - 1], p) <= 0) k--; hull[k++] = p; }
+  return Math.max(0, k - 1);
+}
+// Scratch space for the shadow, sized for the biggest car's points and reused every frame.
+const SH = { X: new Float32Array(512), Z: new Float32Array(512), nx: new Float32Array(512), nz: new Float32Array(512), idx: new Int32Array(512), hull: new Int32Array(513), xyz: new Float32Array(512 * 9 * 3), k: new Float32Array(512 * 9) };
+/**
+ * Draws the car's shadow. m: the car body's matrix. Ground under the car: a plane through (gx, gy, gz) rising sz a
+ * meter along the road and sx a meter across it. high: how far the car is above it.
+ */
+function carShadow(m, gx, gy, gz, sz, sx, high) {
+  const P = carModel.shadow, n = Math.min(P.length / 3, 512), L = gfx.LIGHT;
+  if (SH.X.length < n) return;
+  // In the air the shadow slides along the light as the car climbs, but only so far (1.5 m), so it still shows
+  // where the car will come down; and it fades and softens the higher the car flies.
+  const across = Math.hypot(L[0], L[2]) / L[1], drop = Math.max(0, high - 1.5 / across);
+  const den = L[1] - sz * L[2] - sx * L[0];
+  let cx = 0, cz = 0;
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    const wx = m[0] * x + m[4] * y + m[8] * z + m[12], wy = m[1] * x + m[5] * y + m[9] * z + m[13] - drop, wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+    const t = (wy - gy - sz * (wz - gz) - sx * (wx - gx)) / den;
+    SH.X[i] = wx - t * L[0]; SH.Z[i] = wz - t * L[2];
+  }
+  const h = hull2(SH.X, SH.Z, n, SH.idx, SH.hull); if (h < 3) return;
+  for (let i = 0; i < h; i++) { cx += SH.X[SH.hull[i]]; cz += SH.Z[SH.hull[i]]; } cx /= h; cz /= h;
+  const fly = clamp(high / 8, 0, 1), dark = .4 * (1 - .75 * fly), soft = .14 + .5 * fly; // light kept: 1 - dark at its middle
+  const yAt = (x, z) => gy + sz * (z - gz) + sx * (x - gx) + .035;
+  const xyz = SH.xyz, K = SH.k; let v = 0;
+  const put = (x, z, k) => { xyz[v * 3] = x; xyz[v * 3 + 1] = yAt(x, z); xyz[v * 3 + 2] = z; K[v++] = k; };
+  // each corner's outward direction: the sum of its two edges' outward normals (the outline runs counterclockwise)
+  const X = SH.X, Z = SH.Z, H = SH.hull, NX = SH.nx, NZ = SH.nz;
+  for (let i = 0; i < h; i++) {
+    const a = H[(i + h - 1) % h], b = H[i], c = H[(i + 1) % h];
+    const e1x = Z[b] - Z[a], e1z = X[a] - X[b], e2x = Z[c] - Z[b], e2z = X[b] - X[c], l1 = Math.hypot(e1x, e1z) || 1, l2 = Math.hypot(e2x, e2z) || 1;
+    const nx = e1x / l1 + e2x / l2, nz = e1z / l1 + e2z / l2, l = Math.hypot(nx, nz) || 1; NX[i] = nx / l * soft / 2; NZ[i] = nz / l * soft / 2;
+  }
+  // a dark middle, pulled in by half the soft edge, and a soft edge out to half beyond the true outline
+  const D = 1 - dark;
+  for (let i = 0; i < h; i++) {
+    const j = (i + 1) % h, p = H[i], q = H[j];
+    const ax = X[p] - NX[i], az = Z[p] - NZ[i], bx = X[q] - NX[j], bz = Z[q] - NZ[j], ox = X[p] + NX[i], oz = Z[p] + NZ[i], px = X[q] + NX[j], pz = Z[q] + NZ[j];
+    put(cx, cz, D); put(ax, az, D); put(bx, bz, D);
+    put(ax, az, D); put(ox, oz, 1); put(px, pz, 1);
+    put(ax, az, D); put(px, pz, 1); put(bx, bz, D);
+  }
+  gfx.shadow(xyz, K, v, mI);
+}
+
 // ---------- Drawing ----------
 const canvas = $('view');
 let gfx = null;
-try { gfx = Gfx(canvas); } catch (e) { console.log('WebGL failed: ' + e.message); }
+const GL_OPTS = { aa: !TV }; // smooth edges on phones, tablets and computers; the TV keeps its frames instead
+try { gfx = Gfx(canvas, GL_OPTS); } catch (e) { console.log('WebGL failed: ' + e.message); }
 if (!gfx) { $('nogl').hidden = false; $('title').hidden = true; return; }
 const pieces = new Map(), meshes = {}, hazardMeshes = {}; // hazardMeshes: the loaded road's own hazards, by kind
 let springAt = -1; // the Launcher level the spring mesh was built for
@@ -336,31 +455,34 @@ function setCar(t = carTier(), stage = carOf().stage) {
   let car; try { car = CARS[t].make(stage); } catch (e) { console.log('car ' + t + ': ' + e.message); car = rustBucket(); }
   if (carModel) { carModel.body.free(); wheelMesh.free(); flameMesh?.free(); }
   let top = 1.6; { const f = car.body.f; if (f && f.length) { top = -9; for (let i = 1; i < f.length; i += 3) top = Math.max(top, f[i]); } } // the roof, for the glider's mast
-  carModel = { body: gfx.upload(car.body), wheel: car.wheel, flameAt: car.flame?.at, top };
+  car.body.shine = shiny;
+  carModel = { body: gfx.upload(car.body, true), wheel: car.wheel, flameAt: car.flame?.at, top, shadow: shadowPoints(car.body, car.wheel) };
   let w = car.tire; if (!w) { w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 24, [38, 38, 46], [200, 202, 212]); }
-  wheelMesh = gfx.upload(w);
-  flameMesh = car.flame ? gfx.upload(car.flame.mesh) : null;
+  w.shine = shiny; wheelMesh = gfx.upload(w, true);
+  flameMesh = car.flame ? gfx.upload(car.flame.mesh, true) : null;
   shownTier = t; shownStage = stage;
 }
 function buildModels() {
-  carModel = null; setCar(); RRPlay.meshes(gfx);
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.glider = gfx.upload(gliderMesh()); meshes.part = gfx.upload(partMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); }
+  carModel = null; gfx.light(rigOf()); setCar(); RRPlay.meshes(gfx);
+  meshes.glider = gfx.upload(gliderMesh(), true);
   roadMeshes(false);
 }
 buildModels();
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
-canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); try { gfx = Gfx(canvas); buildModels(); lost = false; } catch {} });
+canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); shades.clear(); try { gfx = Gfx(canvas, GL_OPTS); buildModels(); lost = false; } catch {} });
 let lost = false;
 // The road is short enough to keep every piece once built (about 2 MB). Building one costs a few ms on the TV, so one
 // a frame: the nearest missing one in view first, then the rest of the road while nobody is driving.
 let LAST_PIECE = Math.ceil((roadEnd() + 220) / CH);
 let visFirst = 0, visLast = 0;
-const visTris = () => { let n = 0; for (let k = visFirst; k <= visLast; k++) n += pieces.has(k) ? pieces.get(k).n : 0; return Math.round(n / 3); };
+const visTris = () => { let n = 0; for (let k = visFirst; k <= visLast; k++) n += (pieces.get(k)?.n || 0) + (shades.get(k)?.n || 0); return Math.round(n / 3); }; // (with the scenery's shadows)
+const shades = new Map(); // piece -> its scenery's shadows
+function addPiece(k) { const m = piece(k); pieces.set(k, gfx.upload(m)); if (m.shade.count) shades.set(k, gfx.upload(m.shade)); }
 function keepPieces(d, all) {
   const first = Math.floor((d - 30) / CH), last = Math.floor((d + 360) / CH);
   let built = false;
-  for (let k = first; k <= last; k++) if (!pieces.has(k)) { pieces.set(k, gfx.upload(piece(k))); built = true; if (!all) break; }
-  if (!built && S.mode !== 'run' && S.mode !== 'stop') for (let k = -1; k <= LAST_PIECE; k++) if (!pieces.has(k)) { pieces.set(k, gfx.upload(piece(k))); break; }
+  for (let k = first; k <= last; k++) if (!pieces.has(k)) { addPiece(k); built = true; if (!all) break; }
+  if (!built && S.mode !== 'run' && S.mode !== 'stop') for (let k = -1; k <= LAST_PIECE; k++) if (!pieces.has(k)) { addPiece(k); break; }
   visFirst = first; visLast = last;
   return [first, last];
 }
@@ -376,6 +498,7 @@ addEventListener('resize', resize); resize();
 // ---------- The car's state ----------
 let runId = 0;
 const smoke = []; // puffs from a damaged car: x, y, z, age
+const dust = []; // dust kicked up by a landing or a crash, in the world: x, y, z, drift x, y, z, age
 const S = {
   mode: 'title',  // title, ready, pull, run, stop, end, pause
   d: 0, u: 0, v: 0, vu: 0, drift: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
@@ -383,7 +506,16 @@ const S = {
   springD: -1.9, // where the plate is
   // in the air: off a ramp, y is the car's bottom and vy its climb; gliding once the glider's wings are open
   air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false,
+  launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0,
 };
+// The body on its springs and how it points (display only: none of it changes the car's speed or where it goes).
+// bh heave (m), bp pitch, br roll (rad) and their rates; hd heading off the road's line, hk a crash's knock to it;
+// ws the front wheels' steer; ap the nose's tilt in the air (gp on the ground).
+const BODY0 = { bh: 0, bhv: 0, bp: 0, bpv: 0, br: 0, brv: 0, hd: 0, hk: 0, hkv: 0, ws: 0, ap: 0, apv: 0, gp: 0 };
+Object.assign(S, BODY0);
+// Where the car was one step ago, to draw it between steps (frame).
+const PREV = { d: 0, u: 0, y: 0, air: false, spin: 0, bh: 0, bp: 0, br: 0, hd: 0, hk: 0, ws: 0, ap: 0, springD: -1.9, ringT: -1 };
+function keepPrev() { for (const k in PREV) PREV[k] = S[k]; }
 // Where the car's wheels rest at (u, d): the road, or the grass and hills beside it.
 const baseY = (u, d) => Math.abs(u) > RW ? groundAt(-u, d) + .02 : surf(roadY, d) + .02;
 const stats = () => RREcon.stats(save); // launch, top, roll, climb, income: see economy.js
@@ -405,6 +537,7 @@ const steerInput = () => {
 // ---------- Game steps, 60 a second whatever the frame rate, so every device pays the same ----------
 const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 1.5;
 function step() {
+  keepPrev();
   const st = stats();
   if (S.mode === 'pull') {
     S.pullT += DT;
@@ -416,10 +549,11 @@ function step() {
   }
   if (S.mode !== 'run' && S.mode !== 'stop') { if (S.springD < -1.95) S.springD = Math.min(-1.95, S.springD + DT * 30); return; }
   S.runT += DT;
+  const v0 = S.v, side0 = S.vu + S.drift;
   if (S.net) { // dropped into a gap's safety net (City Rooftops): sink into it, bounce, and the run ends there
     const n = S.net; n.t += DT;
     S.v = Math.max(0, S.v - 14 * DT); S.d += (n.d - S.d) * Math.min(1, DT * 3); S.u += (clamp(S.u, -RW + 1, RW - 1) - S.u) * Math.min(1, DT * 4);
-    S.vy -= 9.8 * DT; S.y += S.vy * DT;
+    S.vy -= 9.8 * DT; S.y += S.vy * DT; S.ap += (0 - S.ap) * Math.min(1, DT * 3); S.apv = 0;
     if (S.y < n.y) { S.y = n.y; S.vy = S.vy < -2 ? -S.vy * .35 : 0; S.shake = Math.max(S.shake, .12); }
     S.shake = Math.max(0, S.shake - DT);
     if (n.t > 1.6) { S.net = null; S.air = false; S.gliding = false; S.d = n.d; S.y = n.y; S.v = 0; S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
@@ -430,18 +564,21 @@ function step() {
   // of the launch speed and a run lasts about launch speed / roll seconds. Hills can't push the car past its top speed,
   // but a launch or boost over it is kept: that is what Launcher levels buy.
   const grass = !S.air && Math.abs(S.u) > RW - .3; // a wheel or more off the road: the grass drags
-  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - (st.drag ?? .0002) * S.v * S.v - (grass ? 2.4 * RRPlay.drag(st) : 0); // better cars lose less going up; the snowplow shrugs off grass
+  const grassK = S.air ? 0 : clamp((Math.abs(S.u) - (RW - .55)) / .5, 0, 1); // (coming in over half a meter as the wheel goes onto it)
+  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - (st.drag ?? .0002) * S.v * S.v - grassK * 2.4 * RRPlay.drag(st); // better cars lose less going up; the snowplow shrugs off grass
   if (S.air) a = -(st.drag ?? .0002) * S.v * S.v - (S.gliding ? st.glide.drag : 0); // in the air only the wind slows it: no road, no hills
   S.nose = S.gliding && pitchOn() ? pitchInput() : 0;
   if (S.air) a += S.nose > 0 ? -3.5 * S.nose : -4 * S.nose; // nose up trades speed for height, nose down the other way
   else if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
   else a += RRPlay.push(S, st, slope, DT, pop); // the turbo, when a climb has slowed the car
   const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
-  S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
+  if (S.launchV) { S.pushT += DT; const k = Math.min(1, S.pushT / PUSH_T); S.v = S.launchV * (1 - (1 - k) * (1 - k)); if (k >= 1) S.launchV = 0; } // the plate's shove, easing out
+  else S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
   const want = steerInput() * (S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1); // a jump barely steers; a glide does; on ice or oil the wheels barely grip
   if (S.slide > 0) S.slide -= DT;
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
+  if (!S.air) { const lim = S.v * .6 + .5; S.vu = clamp(S.vu, -lim, lim); } // a slow car can't slide sideways faster than it rolls
   // on a bend the car runs wide a little, so steering matters
   S.drift = S.air ? S.drift * (1 - DT * 2) : clamp(S.drift + curveDDX(S.d) * S.v * S.v * .35 * DT, -4, 4) * (1 - DT * .8);
   S.u += (S.vu + S.drift) * DT;
@@ -456,6 +593,7 @@ function step() {
     if (Math.abs(r.u - S.u) > r.hw + .7 || S.v < 1.6) S.ramp = null; // steered off its side, or too slow to get up it
     else if (S.d >= r.d + r.hl) {
       S.ramp = null; S.air = true; S.jumps++; S.y = baseY(S.u, S.d) + r.h; S.vy = clamp(S.v * .32, 3.5, 9);
+      S.ap = S.gp; S.apv = .3; // it leaves with the ramp's tilt, nose still lifting
       pop('Jump!', '');
     }
   }
@@ -471,12 +609,15 @@ function step() {
     const g = baseY(S.u, S.d);
     if (S.gliding) S.chute = false; else S.v = Math.max(0, S.v - RRPlay.air(S, st, DT, pop, S.y - baseY(S.u, S.d)) * DT); // the parachute opens by itself near the ground
     if (S.y <= g) { // touch down: the bounce springs may send it straight back up
+      S.vn = S.vy - S.v * slopeAt(S.d); // how fast it meets the ground: landing on a downslope is the soft way
       const how = RRPlay.land(S, st, pop);
+      landed(S.vn, g);
       if (how === 'bounce') { S.y = g; S.gliding = false; }
       else { if (how === 'hard') { S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.y = g; S.vy = 0; }
     }
   }
-  if (S.springD < S.d - 1.95 && S.springD < -1.95) S.springD = Math.min(-1.95, S.d - 1.95);
+  if (S.springD < S.d - 1.95 && S.springD < -1.95) { S.springD = Math.min(-1.95, S.d - 1.95); if (S.springD >= -1.95) S.ringT = 0; } // the plate stops at its rest: the spring rings
+  if (S.ringT >= 0) S.ringT += DT;
   S.topSpeed = Math.max(S.topSpeed, S.v);
   while (thingAt < things.length && things[thingAt].d < S.d - 4) thingAt++;
   const high = S.air ? S.y - baseY(S.u, S.d) : 0; // how far the wheels are off the ground
@@ -503,6 +644,7 @@ function step() {
       hz.hit?.(S, t, st, API);
     }
   }
+  carBody(v0, side0);
   const R = ROAD;
   while (S.flag < R.flags.length && S.d >= R.flags[S.flag]) {
     const b = Math.round(R.bonus[S.flag] * payOf(roadNow) * st.income); S.coins += b;
@@ -514,6 +656,53 @@ function step() {
   S.slowT = S.mode === 'run' && !S.air && S.v < 4.5 && S.turboT <= 0 ? (S.slowT || 0) + DT : 0;
   if (S.mode === 'run' && (S.v < 1.6 || S.slowT > 3) && S.runT > 1 && !S.air) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
   if (S.mode === 'stop' && S.v <= 0 && !S.air) finish();
+}
+// ---------- The car's body: springs, heading, the nose in the air (display only) ----------
+// Three damped springs carry the body over its wheels: heave (up and down), pitch and roll. Speed changes tip it (a
+// launch or boost squats the back, a cone or crash dips the nose), steering leans it out, bumps off the road shake it
+// and landings press it down. None of it touches S.v, S.d or S.u, so distances and coins are the same as without it.
+const W_SPRING = 18.85, W_ROLL = 15.7, ZETA = .5, PUSH_T = .15; // 3 Hz, 2.5 Hz roll, half damped; the launch shove's length (s)
+function spring(x, v, x0, w, f, lim) { // one step of a damped spring: S[x] toward x0 at w rad/s, pushed by f; S[v] its rate
+  let p = S[x], q = S[v] + (-w * w * (p - x0) - 2 * ZETA * w * S[v] + f) * DT; p += q * DT;
+  if (p > lim) { p = lim; if (q > 0) q = 0; } else if (p < -lim) { p = -lim; if (q < 0) q = 0; }
+  S[x] = p; S[v] = q;
+}
+// The body's tilt on the ground: the road's slope (softened, as before) and the ramp it's going up.
+function groundPitch(d) {
+  let p = Math.atan(slopeAt(d) * 2) * .5;
+  if (S.ramp) { const r = S.ramp, k = clamp((d - (r.d - r.hl)) / (2 * r.hl), 0, 1); p += Math.atan(r.h / (2 * r.hl)) * Math.min(1, k * 4); }
+  return p;
+}
+function carBody(v0, side0) {
+  const ground = !S.air, v = S.v, side = S.vu + S.drift, rnd = () => Math.random() - .5;
+  const rough = ground ? (Math.abs(S.u) > RW ? Math.min(1, v / 12) : Math.min(1, v / 30) * .12) : 0; // grass and hills shake it; the road hardly
+  // pitch: speeding up squats the back (nose up), slowing down dips the nose
+  const fp = (ground ? .25 * (v - v0) / DT : 0) + rnd() * 50 * rough;
+  // heave: light over a crest, pressed down in a dip
+  const fh = (ground ? -(roadY(S.d + 2) - 2 * roadY(S.d) + roadY(S.d - 2)) / 4 * v * v * 3 : 0) + rnd() * 220 * rough;
+  // roll: leans out of a turn and settles; the steady lean is the old one, plus a bend's pull
+  const lean = ground && !S.gliding ? clamp(-S.vu * .02, -.08, .08) + clamp(curveDDX(S.d) * v * v * .012, -.04, .04) : 0;
+  const fr = (ground ? -.33 * (side - side0) / DT : 0) + rnd() * 60 * rough;
+  spring('bh', 'bhv', 0, W_SPRING, fh, .12); spring('bp', 'bpv', 0, W_SPRING, fp, .2); spring('br', 'brv', lean, W_ROLL, fr, .14);
+  // heading: the way it's really going (a little more, so it looks keen); on ice or oil it swings past and comes back
+  const slide = ground && S.slide > 0, want = -Math.atan2(side, Math.max(v, 3)) * 1.15 * (slide ? 1.7 : 1);
+  S.hd += (want - S.hd) * Math.min(1, DT * (slide ? 3 : 10));
+  spring('hk', 'hkv', 0, 12.6, 0, .7); // a crash's knock to the heading springs back
+  S.ws += (steerInput() * .35 * (1 - clamp(v / 45, 0, .6)) - S.ws) * Math.min(1, DT * 14); // the front wheels turn, less when fast
+  // the nose: on the ground it follows the road; in the air it keeps turning, easing toward the way it's flying
+  if (ground) { S.gp = groundPitch(S.d); S.ap = S.gp; S.apv = 0; }
+  else { const want = Math.atan(S.vy / Math.max(v, 5)) * (S.gliding ? .35 : .7); S.apv *= 1 - DT * 3; S.ap += S.apv * DT + (want - S.ap) * Math.min(1, DT * (S.gliding ? 4 : 2.5)); }
+}
+// Touching down at vn m/s (into the ground) on ground at height g: the body presses down and rebounds, the nose's
+// tilt in the air becomes the body's tilt on its springs, and a hard one kicks up dust at the wheels.
+function landed(vn, g) {
+  S.bhv += Math.min(0, vn) * .35;
+  const gp = groundPitch(S.d); S.bp = clamp(S.ap - gp, -.12, .12); S.bpv = 0; S.ap = gp; S.apv = 0;
+  if (vn < -2.5) { const x = surf(curveX, S.d) - S.u, n = Math.min(4, Math.round(-vn / 2)); for (const [dx, dz] of [[-.9, 1.3], [.9, 1.3], [-.9, -1.3], [.9, -1.3]]) puffs(x + dx, g + .2, S.d + dz, n / 2, .8); }
+}
+// n dust puffs at (x, y, z), thrown out at up to sp m/s
+function puffs(x, y, z, n, sp) {
+  for (let i = 0; i < n && dust.length < 24; i++) dust.push({ x, y, z, vx: (Math.random() - .5) * 2 * sp, vy: .6 + Math.random() * sp, vz: (Math.random() - .5) * 2 * sp, t: 0 });
 }
 // What a road's own hazards (roads.js hazards[kind].hit) get to act with.
 const API = { pop, baseY, RW, EDGE, crash(say) { S.damage++; S.shake = .45; pop(say || 'Crash!', ''); },
@@ -529,9 +718,11 @@ function crashCheck() {
     if (kd.hit === 'none') continue;
     if (kd.hit === 'slow') { if (!RRPlay.plowed(o.kind, st, pop, true)) { S.v *= kd.slow ?? .8; if (kd.say) pop(kd.say, ''); } continue; } // the snowplow shoves it aside
     const keep = RRPlay.shield(o.kind, st, pop, true); // the heat shield: no dent, and most of the speed kept
-    if (keep != null) { S.v *= keep; S.vu = Math.sign(S.u + o.u || 1) * 3; continue; }
+    const away = Math.sign(S.u + o.u || 1), x = curveX(o.d) + o.u, y = groundAt(o.u, o.d);
+    puffs(x + away * o.r * .5, y + .4, o.d - o.r * .5, 5, 1.4); S.hkv -= away * (keep != null ? 4 : 6); // dust where it hit, and the nose knocked away from it
+    if (keep != null) { S.v *= keep; S.vu = away * 3; continue; }
     S.v *= kd.slow ?? .5; S.damage++; S.shake = .45;
-    S.vu = Math.sign(S.u + o.u || 1) * 4; // bounce off, away from it
+    S.vu = away * 4; // bounce off, away from it
     pop(S.damage >= 3 ? 'Ouch, the car is wrecked!' : kd.say || 'Crash!', '');
   }
 }
@@ -546,7 +737,8 @@ function letGo() {
   if (S.mode !== 'pull') return;
   const p = S.power, st = stats();
   S.perfect = p >= GOLD;
-  S.v = Math.max(13, st.launch * (.4 + .6 * p)) * (S.perfect ? 1.15 : 1); // at least 13 m/s, so a first weak pull still reaches the first bonus // a weak pull is a weak launch, even with a big spring
+  S.launchV = Math.max(13, st.launch * (.4 + .6 * p)) * (S.perfect ? 1.15 : 1); // at least 13 m/s, so a first weak pull still reaches the first bonus // a weak pull is a weak launch, even with a big spring
+  S.pushT = 0; S.v = 0; S.ringA = .18 + .3 * p; // the plate shoves it up to that speed over PUSH_T (step)
   S.mode = 'run'; S.runT = 0;
   pop(S.perfect ? 'Perfect!' : p > .6 ? 'Good launch' : 'Off you go', S.perfect ? 'gold' : '');
   setMode('run');
@@ -629,7 +821,7 @@ function loadRoad(i, first) {
   if (!first) swapLevels(roadNow, i);
   roadNow = i; ROAD = ROADS[i]; save.road = i; save.best = roadSave(i).best;
   buildThings(); markThings(); thingAt = 0; near.clear();
-  for (const m of pieces.values()) m.free(); pieces.clear();
+  for (const m of pieces.values()) m.free(); pieces.clear(); for (const m of shades.values()) m.free(); shades.clear();
   LAST_PIECE = Math.ceil((roadEnd() + 220) / CH);
   roadMeshes(true);
   $('roadName').textContent = ROAD.name;
@@ -640,8 +832,14 @@ function loadRoad(i, first) {
 // The loaded road's backdrop, hazards and sky on the GPU. fresh: the old ones are still there to free (a road
 // switch); after a lost GPU context they're already gone.
 function roadMeshes(fresh) {
+  gfx.light(rigOf()); // first: everything baked from here on wears this road's light
   if (fresh && meshes.mountains) meshes.mountains.free();
   meshes.mountains = gfx.upload(backdropMesh());
+  // the things on the road, baked in this road's light too
+  for (const k of ['boost', 'cone', 'puddle', 'ramp', 'part', 'plate', 'puff', 'dust', 'spring']) if (fresh && meshes[k]) meshes[k].free();
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.part = gfx.upload(partMesh()); meshes.plate = gfx.upload(plateMesh());
+  springAt = -1; meshes.spring = null;
+  { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); const dm = new Mesh(); dm.blob(0, 0, 0, .5, .4, ROAD.dust || ROAD.shoulder || [190, 176, 150], 5, 6); meshes.dust = gfx.upload(dm); }
   for (const k in hazardMeshes) { if (fresh) hazardMeshes[k].free(); delete hazardMeshes[k]; }
   for (const [k, h] of Object.entries(ROAD.hazards || {})) if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
@@ -649,7 +847,8 @@ function roadMeshes(fresh) {
 function reset() {
   if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
   touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
-  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null }); runId++; smoke.length = 0;
+  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0 }); runId++; smoke.length = 0; dust.length = 0;
+  Object.assign(S, BODY0); keepPrev();
 }
 
 // ---------- Screens ----------
@@ -907,7 +1106,7 @@ const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
 const CAMS = { close: { back: 3.6, up: 1.9, ahead: 12, look: 1, name: 'Close' }, medium: { back: 5.4, up: 2.6, ahead: 12, look: 1, name: 'Medium' }, far: { back: 11.5, up: 5, ahead: 14, look: 1.1, name: 'Far' } };
 const camOf = () => CAMS[settings.cam] || CAMS.close;
 let camD = null; // the car's d the camera last followed
-const mCar = M4.make(), mTmp = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
+const mCar = M4.make(), mBase = M4.make(), mTmp = M4.make(), mTmp2 = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
 let wing = 0; // how open the glider's wings are, 0 to 1
 const inCar = (x, y, z, yaw, pitch, roll, sx, sy, sz) => M4.mul(mWheel, mCar, M4.place(mTmp, x, y, z, yaw, pitch, roll, sx, sy, sz)); // a place on the car
 let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0, fpsN = 0, fpsT = 0;
@@ -917,7 +1116,10 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
   if (lost || document.hidden) return;
-  if (S.mode !== 'pause') { acc += dt; let n = 0; while (acc >= DT && n++ < 6) { step(); acc -= DT; } if (acc > DT) acc = 0; }
+  if (S.mode !== 'pause') { acc += dt; let n = 0; while (acc >= DT && n++ < 6) { step(); acc -= DT; } if (acc > DT) acc = DT; }
+  // Steps come 60 a second, frames whenever the screen wants them (120 on some tablets): the car is drawn between its
+  // last two steps, so it glides rather than judders. (al: how far between, 0 to 1.)
+  const al = S.mode === 'pause' ? 1 : clamp(acc / DT, 0, 1), mix = (a, b) => a + (b - a) * al;
   tellPower();
   // slow frames during a run: draw fewer pixels
   frameCount++;
@@ -927,13 +1129,13 @@ function frame(now) {
   // the frame rate goes to the TV's log every 10 seconds of driving, for tuning
   if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, tris: visTris(), d: Math.round(S.d) })); fpsN = fpsT = 0; } }
 
-  const d = S.d, cx = surf(curveX, d), cy = surf(roadY, d) + .02, yaw = Math.atan2(curveDX(d), 1) + clamp(-S.vu * .05, -.3, .3);
-  const offRoad = Math.abs(S.u) > RW, carX = cx - S.u, under = offRoad ? groundAt(-S.u, d) + .02 : cy;
-  let carY = S.air ? S.y : under, pitch = Math.atan(slopeAt(d) * 2) * .5;
-  if (S.ramp) { const r = S.ramp, k = clamp((d - (r.d - r.hl)) / (2 * r.hl), 0, 1); carY += k * r.h; pitch += Math.atan(r.h / (2 * r.hl)) * Math.min(1, k * 4); }
-  if (S.air) pitch = Math.atan(S.vy / Math.max(S.v, 5)) * (S.gliding ? .35 : .7);
+  const d = mix(PREV.d, S.d), u = mix(PREV.u, S.u), cx = surf(curveX, d), cy = surf(roadY, d) + .02, yaw = Math.atan2(curveDX(d), 1) + mix(PREV.hd, S.hd) + mix(PREV.hk, S.hk);
+  const offRoad = Math.abs(u) > RW, carX = cx - u, under = offRoad ? groundAt(-u, d) + .02 : cy;
+  let carY = S.air ? (PREV.air ? mix(PREV.y, S.y) : S.y) : under, pitch = groundPitch(d);
+  if (S.ramp) { const r = S.ramp, k = clamp((d - (r.d - r.hl)) / (2 * r.hl), 0, 1); carY += k * r.h; }
+  if (S.air) pitch = PREV.air ? mix(PREV.ap, S.ap) : S.ap;
   const air = Math.max(0, carY - under); // how high it flies, for the camera
-  const bank = offRoad && !S.air ? Math.atan(groundAt(-S.u + .6, d) - groundAt(-S.u - .6, d)) * .8 : 0;
+  const bank = offRoad && !S.air ? Math.atan(groundAt(-u + .6, d) - groundAt(-u - .6, d)) * .8 : 0;
   // where the camera wants to be
   let ex, ey, ez, lx, ly, lz, fov = 1;
   if (S.mode === 'garage') {
@@ -949,10 +1151,10 @@ function frame(now) {
     ex = carX + 4; ey = carY + 9.5; ez = d - 7; lx = carX; ly = carY + .5; lz = d + 2;
   } else {
     const C = camOf(), moving = S.mode === 'run' || S.mode === 'stop', back = moving ? C.back : 10.5, b = d - back;
-    const follow = Math.abs(S.u) > RW ? .9 : C.back < 6 ? .75 : .6; // off the road (or riding close), the camera follows the car out
-    ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? C.up : 5.6) + air * .75 + wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
+    const follow = Math.abs(u) > RW ? .9 : C.back < 6 ? .75 : .6; // off the road (or riding close), the camera follows the car out
+    ex = curveX(b) - u * follow; ey = roadY(b) + (moving ? C.up : 5.6) + air * .75 + wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
     // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
-    const ah = d + (moving ? C.ahead : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? C.look : .2) + air * .6; lz = ah;
+    const ah = d + (moving ? C.ahead : 5); lx = curveX(ah) - u * (follow - .1); ly = roadY(ah) + (moving ? C.look : .2) + air * .6; lz = ah;
     if (!moving) { ex = carX - 5.5; ey = roadY(d) + 3.6; ez = d - 7.5; lx = carX - .5; ly = roadY(d) + .5; lz = d - 1.8; } // before the launch: from the side and behind, so the spring and plate show
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
@@ -966,12 +1168,15 @@ function frame(now) {
   const [first, last2] = keepPieces(cam.z, frameCount < 3);
   gfx.begin(canvas.width, canvas.height, cam.x, cam.y, cam.z, cam.ax, cam.ay, cam.az, cam.fov);
   for (let p = first; p <= last2; p++) gfx.draw(pieces.get(p), mI);
+  gfx.multiply(true); for (let p = first; p <= last2; p++) gfx.draw(shades.get(p), mI); gfx.multiply(false); // the trees' and rocks' shadows
   // the launcher's moving parts
   if (cam.z < 60) {
-    const y0 = roadY(0), len = Math.max(.3, S.springD - .3 - PEG); // short at rest, squeezed when pulled back
+    // short at rest, squeezed when pulled back; once it has shoved the car off it overshoots its rest and rings down
+    const rt = mix(PREV.ringT, S.ringT), ring = rt >= 0 && PREV.ringT >= 0 ? S.ringA * Math.sin(rt * 37.7) * Math.exp(-rt * 8) : 0, sd = mix(PREV.springD, S.springD) + ring;
+    const y0 = roadY(0), len = Math.max(.3, sd - .3 - PEG);
     if (springAt !== (save.launcher | 0)) { if (meshes.spring) meshes.spring.free(); springAt = save.launcher | 0; meshes.spring = gfx.upload(springMesh(springAt)); }
     gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, PEG, 0, 0, 0, 1, 1, len));
-    gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, S.springD + .05));
+    gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, sd + .05));
   }
   // boost strips, cones and puddles ahead
   for (let i = thingAt; i < things.length; i++) {
@@ -984,10 +1189,14 @@ function frame(now) {
     else if (t.kind === 'ramp') gfx.draw(meshes.ramp, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)), 0, t.hw / RAMP.hw, 1, 1));
     else { const hm = t.kind === 'boost' ? meshes.boost : t.kind === 'puddle' ? meshes.puddle : hazardMeshes[t.kind]; if (hm) gfx.draw(hm, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)))); } // the road's own hazards: ice, sand, lava...
   }
-  // the car, its shadow and wheels
-  { const k = 1 / (1 + air * .08); gfx.draw(meshes.shadow, M4.place(mTmp, carX, under + .04, d, yaw, S.air ? Math.atan(slopeAt(d) * 2) * .5 : pitch, 0, k, 1, k)); } // stays on the ground, smaller the higher it flies
-  const bounce = S.mode === 'run' && !S.air ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = (S.gliding ? clamp(S.vu * .05, -.3, .3) /* a glider banks into the turn */ : clamp(-S.vu * .02, -.08, .08)) + bank + .035 * Math.min(S.damage, 3) + (offRoad && S.v > 2 ? Math.sin(S.runT * 31) * .02 : 0); // a dented car leans
-  M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
+  // the car: its wheels on the ground (mBase), the body on its springs above them (mCar)
+  const roll = (S.gliding ? clamp(S.vu * .05, -.3, .3) : 0) /* a glider banks into the turn */ + bank + .035 * Math.min(S.damage, 3); // a dented car leans
+  M4.place(mBase, carX, carY, d, yaw, pitch, roll);
+  M4.mul(mCar, mBase, M4.mul(mTmp2, M4.place(mTmp, 0, .5 + mix(PREV.bh, S.bh), 0, 0, mix(PREV.bp, S.bp), mix(PREV.br, S.br)), M4.place(mWheel, 0, -.5, 0))); // (tipping about a point half a meter up)
+  // its shadow, cast along the sun onto the ground under it (the road, or the bank beside it)
+  { const sz = offRoad ? (groundAt(-u, d + 1) - groundAt(-u, d - 1)) / 2 : (surf(roadY, d + 1) - surf(roadY, d - 1)) / 2;
+    const sx = offRoad ? (groundAt(-u + .6, d) - groundAt(-u - .6, d)) / 1.2 : 0;
+    carShadow(mCar, carX, S.ramp ? under : carY - air, d, sz, sx, air); }
   // smoke from a damaged car, more the worse it is. Puffs ride along with the car and only drift a few meters back
   // before fading, so they never reach the camera 9 m behind and fill the screen.
   if (S.damage && S.mode !== 'title' && S.mode !== 'garage' && smoke.length < 30 && Math.random() < dt * 5 * Math.min(S.damage, 3)) smoke.push({ x: (Math.random() - .5) * .6, y: 1.3, z: 1.1, t: 0 });
@@ -996,8 +1205,14 @@ function frame(now) {
     if (p.t > 1.6) { smoke.splice(i, 1); continue; }
     const k = (.3 + p.t * .5) * Math.min(1, (1.6 - p.t) * 2.5); gfx.draw(meshes.puff, M4.place(mTmp, carX + p.x, carY + p.y, d + p.z, 0, 0, 0, k, k, k));
   }
+  for (let i = dust.length - 1; i >= 0; i--) { // dust from a landing or a crash, left behind in the air
+    const p = dust[i]; p.t += dt; if (p.t > 1) { dust.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vy -= dt * .8; p.vx *= 1 - dt * 2; p.vz *= 1 - dt * 2;
+    const k = (.35 + p.t * .9) * Math.min(1, (1 - p.t) * 3); gfx.draw(meshes.dust, M4.place(mTmp, p.x, p.y, p.z, 0, 0, 0, k, k * .8, k));
+  }
   gfx.draw(carModel.body, mCar);
-  for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, -S.spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mCar, mTmp)); }
+  { const spin = mix(PREV.spin, S.spin), ws = mix(PREV.ws, S.ws), hang = S.air ? .06 : 0; // the front wheels steer; in the air they hang a little
+    for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1] - hang, w[2], w[2] > 0 ? -ws : 0, -spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mBase, mTmp)); } }
   // the glider: its wings open while gliding; it grows a little with each level
   wing += (S.gliding - wing) * Math.min(1, dt * 7);
   if (wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * wing, .8 + .2 * wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }

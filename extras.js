@@ -75,7 +75,7 @@ const RRPlay = (() => {
     }
     const soft = S.chute;
     if (soft) S.v += st.chute.boost;
-    const hard = !soft && S.vy < -6;
+    const hard = !soft && (S.vn ?? S.vy) < -6; // vn: how fast it meets the ground (landing on a downslope is softer)
     S.bounced = false; S.chute = false;
     return hard ? 'hard' : '';
   }
@@ -91,24 +91,24 @@ const RRPlay = (() => {
         const a = i / 6 * 6.2832, b = (i + 1) / 6 * 6.2832, r = .28, p = (t, rr) => [Math.cos(t) * rr, Math.sin(t) * rr, 0];
         m.tri(p(a, r), p(b, r), [0, 0, -1], i & 1 ? [255, 150, 40] : [255, 210, 80], 'flat');
       }
-      M.flame = gfx.upload(m);
+      M.flame = gfx.upload(m, true); // (flat: it glows)
     }
     { // the snowplow's blade, across the front on two arms
       const m = new Mesh(), y = [255, 200, 60], dark = [42, 42, 48], arm = [90, 94, 104];
       m.box(-1.25, .12, 0, 1.25, .95, .16, y, 0, .06);
       for (let i = 0; i < 4; i++) m.box(-1.1 + i * .6, .4, .165, -.85 + i * .6, .65, .18, dark); // hazard stripes
       for (const s of [-1, 1]) m.box(s * .55 - .07, .35, -.5, s * .55 + .07, .5, .05, arm);
-      M.blade = gfx.upload(m);
+      M.blade = gfx.upload(m, true); // live: lit as the car tips, like the car
     }
     { // the parachute: a striped canopy on four lines, above the car
       const m = new Mesh(true), N = 10, R = 2.6, H = 4.4, cols = [[240, 96, 70], [255, 255, 255]];
       for (let i = 0; i < N; i++) {
         const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, rim = (t, r, h) => [Math.cos(t) * r, h, Math.sin(t) * r];
-        m.tri(rim(a, R, H), rim(b, R, H), [0, H + 1.1, 0], cols[i & 1], 'flat');
-        m.quad(rim(a, R, H), rim(b, R, H), rim(b, R * .92, H - .45), rim(a, R * .92, H - .45), cols[i & 1].map(v => v * .8), 'flat');
+        m.tri(rim(a, R, H), rim(b, R, H), [0, H + 1.1, 0], cols[i & 1]); // (no 'from': lit on both sides)
+        m.quad(rim(a, R, H), rim(b, R, H), rim(b, R * .92, H - .45), rim(a, R * .92, H - .45), cols[i & 1].map(v => v * .8));
       }
       for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) m.tri([x * .7, 1.5, z * .9], [x * .72, 1.5, z * .9], [x * R * .7, H - .2, z * R * .7], [220, 225, 235], 'flat');
-      M.canopy = gfx.upload(m);
+      M.canopy = gfx.upload(m, true);
     }
   }
   // Draws whatever is showing. place(x, y, z, yaw, pitch, roll, sx, sy, sz) gives a matrix in the car's frame.
