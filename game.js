@@ -534,7 +534,9 @@ function frame(now) {
     ex = carX + Math.sin(a) * 7.5; ey = carY + 2.6; ez = d + Math.cos(a) * 7.5; lx = carX; ly = carY + 1; lz = d + .5;
   } else if (S.mode === 'end') {
     // high behind and to one side, above any flag banner the car stopped under
-    ex = carX + 4; ey = carY + 9.5; ez = d - 7; lx = carX; ly = carY + .5; lz = d + 2;
+    // if the car stopped just past a flag, look from in front instead, so the banner isn't across the view
+    const behind = ROAD.flags.some(f => f > d - 11 && f < d + 1), s = behind ? -1 : 1;
+    ex = carX + 4; ey = carY + 9.5; ez = d - 7 * s; lx = carX; ly = carY + .5; lz = d + 2 * s;
   } else {
     const back = S.mode === 'run' || S.mode === 'stop' ? 9 : 10.5, b = d - back;
     ex = curveX(b) - S.u * .6; ey = roadY(b) + (S.mode === 'run' || S.mode === 'stop' ? 4.2 : 4.8); ez = b;
@@ -586,7 +588,10 @@ const flagMarks = $('flags');
 ROAD.flags.forEach((f, i) => { const e = document.createElement('i'); e.style.left = (f / ROAD.flags[ROAD.flags.length - 1] * 100) + '%'; e.textContent = i === ROAD.flags.length - 1 ? '🏁' : '⚑'; flagMarks.append(e); });
 function showBest() {
   $('titleBest').innerHTML = save.best ? PIN + ' Best ' + fmt(distOf(save.best)) + ' ' + distUnit() + ' &nbsp; ' + COIN + ' ' + fmt(save.coins) : '';
-  const pin = $('bestPin'); pin.hidden = !save.best; pin.style.left = clamp(save.best / ROAD.flags[ROAD.flags.length - 1], 0, 1) * 100 + '%';
+  const pin = $('bestPin'), total = ROAD.flags[ROAD.flags.length - 1], at = clamp(save.best / total, 0, 1);
+  pin.hidden = !save.best; pin.style.left = at * 100 + '%';
+  // a flag under the pin hides, so the two don't overlap; the pin marks the spot
+  [...$('flags').children].forEach((e, i) => { e.style.visibility = save.best && Math.abs(ROAD.flags[i] / total - at) < .045 ? 'hidden' : ''; });
   $('coinCount').textContent = fmt(save.coins); shown.coins = -1;
 }
 showBest();
