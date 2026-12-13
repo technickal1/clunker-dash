@@ -82,7 +82,7 @@ const movers = await pg.evaluate(async () => {
   for (const kind of ['fan', 'slider']) for (const u of [-3.5, 0, 3.5]) for (let k = 0; k < 3; k++) {
     rrDebug.setRoad(6); const S = rrDebug.S, t = rrDebug.things.filter(t => t.kind === kind)[k];
     rrDebug.setMode('run'); Object.assign(S, { mode: 'run', runT: 2, d: t.d - 8, u, vu: 0, v: 18, air: false, fall: null });
-    await new Promise(r => setTimeout(r, 700)); n++; if (t.hit) hit++;
+    await new Promise(r => setTimeout(r, 700)); n++; if (rrDebug.hitOf(t)) hit++;
   }
   return { hit, n };
 });
@@ -93,7 +93,7 @@ const ring = await pg.evaluate(async () => {
   rrDebug.setRoad(6); const S = rrDebug.S, t = rrDebug.things.find(t => t.kind === 'ring'), H = rrDebug.roads[6];
   rrDebug.setMode('run'); const floor = H.height(t.d);
   Object.assign(S, { mode: 'run', runT: 2, d: t.d - 3, u: t.u, vu: 0, v: 20, air: true, y: floor + t.h - .8 + .3, vy: 1, fall: null });
-  await new Promise(r => setTimeout(r, 400)); return { hit: !!t.hit };
+  await new Promise(r => setTimeout(r, 400)); return { hit: !!rrDebug.hitOf(t) };
 });
 check(ring.hit, 'flying through a ring counts');
 // the garage on Sky Hop: Launcher, Car, Coins, no extra card
