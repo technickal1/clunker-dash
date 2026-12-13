@@ -133,7 +133,8 @@ function Gfx(canvas, opts = {}) {
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
   // the attributes keep the same slots in every program (p 0, c 1, n 2), so switching programs needs no re-pointing
   const prog = (v, f, names) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); names.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
-  const FRAG = `precision mediump float;uniform vec3 fc;uniform float lit;varying vec3 vc;varying float f;void main(){gl_FragColor=vec4(mix(vc*lit,fc,f*f),1.);}`;
+  // gh: a see-through ghost's tint and how solid it is (a = 1: a normal, solid draw)
+  const FRAG = `precision mediump float;uniform vec3 fc;uniform float lit;uniform vec4 gh;varying vec3 vc;varying float f;void main(){gl_FragColor=vec4(mix(mix(vc*lit,fc,f*f),gh.rgb,(1.-gh.a)*.7),gh.a);}`;
   const P = prog(`attribute vec3 p;attribute vec4 c;uniform mat4 vp,m;uniform vec3 eye;uniform vec2 fog;varying vec3 vc;varying float f;
 void main(){vec4 w=m*vec4(p,1.);gl_Position=vp*w;vc=c.rgb;f=clamp((distance(w.xyz,eye)-fog.x)/(fog.y-fog.x),0.,1.);}`, FRAG, ['p', 'c']);
   // Live meshes: the face's normal turned with the model, then sun + sky (faces looking up) + ground bounce (faces
@@ -147,12 +148,13 @@ f=clamp((distance(w.xyz,eye)-fog.x)/(fog.y-fog.x),0.,1.);}`, FRAG, ['p', 'c', 'n
   const S = prog(`attribute vec2 q;varying float y;void main(){y=q.y;gl_Position=vec4(q,1.,1.);}`,
     `precision mediump float;varying float y;uniform vec3 top,bot;void main(){gl_FragColor=vec4(mix(bot,top,clamp(y*1.5,0.,1.)),1.);}`, ['q']);
   const uniforms = (pr, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(pr, n)]));
-  const uP = uniforms(P, ['vp', 'm', 'eye', 'fog', 'fc', 'lit']), uL = uniforms(L, ['vp', 'm', 'eye', 'fog', 'fc', 'lit', 'ld', 'sun', 'sky', 'gnd']), uS = uniforms(S, ['top', 'bot']);
+  const uP = uniforms(P, ['vp', 'm', 'eye', 'fog', 'fc', 'lit', 'gh']), uL = uniforms(L, ['vp', 'm', 'eye', 'fog', 'fc', 'lit', 'gh', 'ld', 'sun', 'sky', 'gnd']), uS = uniforms(S, ['top', 'bot']);
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const vp = M4.make(), proj = M4.make(), view = M4.make(), eye = [0, 0, 0], fogNow = [60, 330];
+  const ghNow = [0, 0, 0, 1];
   let fogNear = 60, fogFar = 330, fogColor = [.78, .89, .97], skyTop = [.42, .68, .96], current = null, using = null, litNow = 1;
   // the frame's shared uniforms, for whichever program is in use (each program keeps its own copy)
-  const shared = u => { gl.uniformMatrix4fv(u.vp, false, vp); gl.uniform3fv(u.eye, eye); gl.uniform2fv(u.fog, fogNow); gl.uniform3fv(u.fc, fogColor); gl.uniform1f(u.lit, litNow); };
+  const shared = u => { gl.uniformMatrix4fv(u.vp, false, vp); gl.uniform3fv(u.eye, eye); gl.uniform2fv(u.fog, fogNow); gl.uniform3fv(u.fc, fogColor); gl.uniform1f(u.lit, litNow); gl.uniform4fv(u.gh, ghNow); };
   const use = live => {
     const pr = live ? L : P; if (using === pr) return; using = pr; gl.useProgram(pr); current = null;
     if (live) { gl.enableVertexAttribArray(2); shared(uL); gl.uniform3fv(uL.ld, LIGHT); gl.uniform3fv(uL.sun, RIG.sun); gl.uniform3fv(uL.sky, RIG.sky); gl.uniform3fv(uL.gnd, RIG.ground); }
@@ -191,7 +193,7 @@ f=clamp((distance(w.xyz,eye)-fog.x)/(fog.y-fog.x),0.,1.);}`, FRAG, ['p', 'c', 'n
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
       gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       M4.mul(vp, M4.persp(proj, fov, w / h, 1, 900, shift), M4.look(view, ex, ey, ez, ax, ay, az));
-      eye[0] = ex; eye[1] = ey; eye[2] = ez; fogNow[0] = fogNear; fogNow[1] = fogFar; litNow = 1;
+      eye[0] = ex; eye[1] = ey; eye[2] = ez; fogNow[0] = fogNear; fogNow[1] = fogFar; litNow = 1; ghNow[3] = 1; gl.colorMask(true, true, true, true);
       gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1);
       using = null; use(false);
     },
@@ -209,6 +211,21 @@ f=clamp((distance(w.xyz,eye)-fog.x)/(fog.y-fog.x),0.,1.);}`, FRAG, ['p', 'c', 'n
         current = o.b;
       }
       gl.drawArrays(gl.TRIANGLES, 0, o.n);
+    },
+    /** See-through ghost cars, drawn after end() (so the sky is already behind them) in two passes, so a ghost never
+     * shows its own insides: pass 'depth' marks where its front faces are, pass 'color' paints only those, tinted
+     * toward rgb (0..1) and a solid (0..1). pass null: back to normal drawing. */
+    ghost(pass, rgb, a = .45) {
+      gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.depthFunc(gl.LEQUAL);
+      if (pass === 'depth') { gl.colorMask(false, false, false, false); gl.depthMask(true); gl.disable(gl.BLEND); }
+      else if (pass === 'color') { gl.colorMask(true, true, true, true); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); ghNow[0] = rgb[0]; ghNow[1] = rgb[1]; ghNow[2] = rgb[2]; ghNow[3] = a; }
+      else { gl.colorMask(true, true, true, true); gl.depthMask(true); gl.disable(gl.BLEND); ghNow[3] = 1; }
+      if (using === L || using === P) gl.uniform4fv((using === L ? uL : uP).gh, ghNow); else using = null; // (the next draw picks a program and sets it)
+    },
+    /** Where a world place lands in the view begun last: [x, y] from -1 to 1 (left/bottom to right/top), or null behind the eye. */
+    project(x, y, z, out = [0, 0]) {
+      const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; if (w < .1) return null;
+      out[0] = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w; out[1] = (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w; return out;
     },
     /** on: what's drawn next darkens what's under it (multiply) instead of covering it, and fades out into the fog
      * rather than toward the fog's color. For shadows. */

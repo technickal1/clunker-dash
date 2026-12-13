@@ -529,7 +529,7 @@ const newInput = () => ({ keys: new Set(), phone: 0, phoneAt: 0, touch: 0, lift:
 // one seat and nothing else changes. Keeping each player's state in their own seat means one player's phone can never
 // move another player's car (the bug House Horde's lanes were built to avoid).
 const newCam = () => ({ x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1, shift: 0 });
-const makeSeat = n => ({ n, m: -1, S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0, snap: true, modeAt: 0, toast: '', toastAt: 0, result: null, sentButton: '', sentFly: false });
+const makeSeat = n => ({ n, m: -1, seenAt: [0, 0, 0], S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0, snap: true, modeAt: 0, toast: '', toastAt: 0, result: null, sentButton: '', sentFly: false });
 const seats = [makeSeat(0)];
 let seat = seats[0], S = seat.S, PREV = seat.PREV, input = seat.input, smoke = seat.smoke, dust = seat.dust, cam = seat.cam;
 function useSeat(s) { seat = s; S = s.S; PREV = s.PREV; input = s.input; smoke = s.smoke; dust = s.dust; cam = s.cam; }
@@ -1199,7 +1199,7 @@ function seatFor(n) {
   asSeat(s, () => { reset(); S.mode = seats[0].S.mode === 'ready' ? 'ready' : 'wait'; }); // joining mid-run: in from the next round
   return s;
 }
-function leave(s) { const i = seats.indexOf(s); if (i > 0) seats.splice(i, 1); for (const l of laneTags.splice(0)) l.remove(); }
+function leave(s) { const i = seats.indexOf(s); famVer++; if (i > 0) seats.splice(i, 1); for (const l of laneTags.splice(0)) l.remove(); }
 // The first player moved on: everyone else gets ready too (or waits while the garage or the title is open).
 function guestsTo(m) { for (const s of seats) if (s.n) asSeat(s, () => { reset(); S.mode = m; seat.modeAt = performance.now(); seat.result = null; tellPhones(seat); }); }
 // how many other cars are still on the road (the round ends when every car has stopped)
@@ -1318,14 +1318,32 @@ function laneTag(i, s, x, y, w, h) {
   const say = toast || { ready: (s.n ? 'Hold' : HOLD) + ' to pull back', pull: 'Let go to launch!', wait: 'Next round soon', end: s.result?.best ? 'New best! ★' : 'Done' }[st.mode] || '';
   const p = el.querySelector('.say'); if (p.textContent !== say) p.textContent = say; p.hidden = !say;
   const pw = el.querySelector('.pow'); pw.hidden = st.mode !== 'pull'; if (!pw.hidden) pw.firstElementChild.style.transform = `scaleY(${st.power})`;
+  // a face over each other player's ghost car in this lane (moved with a transform, so the page isn't laid out again)
+  for (const o of seats) {
+    if (o === s) continue;
+    let g = el.querySelector(`.gh[data-n="${o.n}"]`);
+    if (!g) { g = document.createElement('div'); g.className = 'gh'; g.dataset.n = o.n; g.innerHTML = '<b></b>'; el.append(g); }
+    const at = nearby(o) && gfx.project(o.seenAt[0], o.seenAt[1], o.seenAt[2], ghostAt);
+    const show = !!at && Math.abs(at[0]) < 1.1 && Math.abs(at[1]) < 1.1;
+    if (g.hidden !== !show) g.hidden = !show; if (!show) continue;
+    const L = lookOf(o), who = L.color + L.face + L.name;
+    if (g.dataset.who !== who) { g.dataset.who = who; g.style.setProperty('--me', L.color); const b = g.firstElementChild; b.className = 'pat-' + L.pattern; b.textContent = L.face || L.name.replace(/\D/g, ''); }
+    g.style.transform = `translate(${((at[0] + 1) * 50).toFixed(1)}%,${((1 - at[1]) * 50).toFixed(1)}%)`;
+  }
 }
+const ghostAt = [0, 0];
 function laneTagsOff() { if (laneTags.length) for (const l of laneTags.splice(0)) l.remove(); }
 
 // Another player's car in this view, at its place on the road (only within 90 m: further off it's a speck).
 const mOB = M4.make(), mOC = M4.make();
+// Drawn see-through (a ghost, tinted with its player's colour) so it never hides the road or this player's own car.
+const NEAR = ['pull', 'run', 'stop', 'end', 'ready'];
+const nearby = o => NEAR.includes(o.S.mode) && Math.abs(o.S.d - S.d) < 90 && ghostA(o) > .05;
+// how solid a ghost is: fading out as it comes up to the camera, so a car right behind it never fills the view
+const ghostA = o => .45 * clamp((o.S.d - cam.z - 3) / 7, 0, 1);
 function drawOther(o, mix, myD) {
   const s = o.S, P = o.PREV, d = mix(P.d, s.d);
-  if (Math.abs(d - myD) > 90 || !['pull', 'run', 'stop', 'end', 'ready'].includes(s.mode)) return;
+  if (Math.abs(d - myD) > 90 || !NEAR.includes(s.mode)) return;
   const u = mix(P.u, s.u), off = Math.abs(u) > RW, under = off ? groundAt(-u, d) + .02 : surf(roadY, d) + .02;
   let y = s.air ? (P.air ? mix(P.y, s.y) : s.y) : under; if (s.ramp) { const r = s.ramp; y += clamp((d - (r.d - r.hl)) / (2 * r.hl), 0, 1) * r.h; }
   const yaw = Math.atan2(curveDX(d), 1) + mix(P.hd, s.hd) + mix(P.hk, s.hk), pitch = s.air ? (P.air ? mix(P.ap, s.ap) : s.ap) : groundPitch(d);
@@ -1334,6 +1352,14 @@ function drawOther(o, mix, myD) {
   gfx.draw(carModel.body, mOC);
   const spin = mix(P.spin, s.spin), ws = mix(P.ws, s.ws);
   for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], w[2] > 0 ? -ws : 0, -spin); gfx.draw(wheelMesh, M4.mul(mWheel, mOB, mTmp)); }
+  o.seenAt[0] = mOB[12]; o.seenAt[1] = mOB[13] + carModel.top + .9; o.seenAt[2] = mOB[14]; // where its name tag goes
+}
+const rgbOf = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
+// the other players' cars, as ghosts, after the sky (so the sky shows through them too): depth first, then colour
+function drawGhosts(mix, d) {
+  const others = seats.filter(o => o !== seat && nearby(o)); if (!others.length) return;
+  for (const o of others) { gfx.ghost('depth'); drawOther(o, mix, d); gfx.ghost('color', rgbOf(lookOf(o).color), ghostA(o)); drawOther(o, mix, d); }
+  gfx.ghost(null);
 }
 
 // One player's view of the road, into part of the screen (x, y from the bottom left, as WebGL counts).
@@ -1435,8 +1461,6 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
   gfx.draw(carModel.body, mCar);
   { const spin = mix(PREV.spin, S.spin), ws = mix(PREV.ws, S.ws), hang = S.air ? .06 : 0; // the front wheels steer; in the air they hang a little
     for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1] - hang, w[2], w[2] > 0 ? -ws : 0, -spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mBase, mTmp)); } }
-  // the other players' cars, when they're near this one
-  for (const o of seats) if (o !== seat) drawOther(o, mix, d);
   // the glider: its wings open while gliding; it grows a little with each level
   seat.wing += (S.gliding - seat.wing) * Math.min(1, dt * 7);
   if (seat.wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * seat.wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * seat.wing, .8 + .2 * seat.wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
@@ -1444,6 +1468,7 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
   if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
   gfx.end();
+  drawGhosts(mix, d); // the other players' cars, when they're near this one
 }
 function frame(now) {
   requestAnimationFrame(frame);
