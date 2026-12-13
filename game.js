@@ -119,15 +119,14 @@ function buildThings() {
   }
   // the road's extra: three parts, two by the road, the last in the air just past a ramp, so you have to jump for it
   if (hasExtra()) (ROAD.parts || []).forEach((p, i) => out.push({ kind: 'part', i, ...p, hw: 1.5, hl: 1.6 }));
-  things = out.sort((a, b) => a.d - b.d);
+  things = out.sort((a, b) => a.d - b.d); things.forEach((t, i) => { t.id = i; });
 }
 buildThings();
 // A part already found is gone from the road for good; hit marks it (and anything driven over this run).
 // The road's extra (its 3 parts lie on this road) and the garage's cards for it: the three upgrades, then the extra.
 const extraOf = () => hasExtra() ? ROAD.extra : null, shopOf = () => RREcon.shop(extraOf());
-const markThings = () => { for (const t of things) t.hit = t.kind === 'part' && RREcon.hasPart(save, ROAD.extra, t.i) ? -1 : 0; };
-markThings();
-let thingAt = 0; // the first thing not yet behind the car
+const markThings = () => { for (const st of seats) { st.hits = things.map(t => t.kind === 'part' && RREcon.hasPart(save, ROAD.extra, t.i) ? -1 : 0); st.hitV = things.map(() => 0); } }; // what each seat has hit, by thing (t.id); loadRoad and reset call it
+// seat.thingAt: the first thing not yet behind that seat's car
 function boostMesh() {
   const m = new Mesh(), y = .02, base = [235, 110, 30], arrow = [255, 225, 70], W = BOOST.hw, a = W * .78;
   m.quad([-W, 0, -2.5], [W, 0, -2.5], [W, 0, 2.5], [-W, 0, 2.5], base, 'flat');
@@ -499,9 +498,13 @@ addEventListener('resize', resize); resize();
 
 // ---------- The car's state ----------
 let runId = 0;
-const smoke = []; // puffs from a damaged car: x, y, z, age
-const dust = []; // dust kicked up by a landing or a crash, in the world: x, y, z, drift x, y, z, age
-const S = {
+// smoke (in each seat): puffs from a damaged car: x, y, z, age
+// dust (in each seat): kicked up by a landing or a crash, in the world: x, y, z, drift x, y, z, age
+// The body on its springs and how it points (display only: none of it changes the car's speed or where it goes).
+// bh heave (m), bp pitch, br roll (rad) and their rates; hd heading off the road's line, hk a crash's knock to it;
+// ws the front wheels' steer; ap the nose's tilt in the air (gp on the ground).
+const BODY0 = { bh: 0, bhv: 0, bp: 0, bpv: 0, br: 0, brv: 0, hd: 0, hk: 0, hkv: 0, ws: 0, ap: 0, apv: 0, gp: 0 };
+const newCar = () => Object.assign({
   mode: 'title',  // title, ready, pull, run, stop, end, pause
   d: 0, u: 0, v: 0, vu: 0, drift: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
   flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0,
@@ -509,19 +512,26 @@ const S = {
   // in the air: off a ramp, y is the car's bottom and vy its climb; gliding once the glider's wings are open
   air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false,
   launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0,
-};
-// The body on its springs and how it points (display only: none of it changes the car's speed or where it goes).
-// bh heave (m), bp pitch, br roll (rad) and their rates; hd heading off the road's line, hk a crash's knock to it;
-// ws the front wheels' steer; ap the nose's tilt in the air (gp on the ground).
-const BODY0 = { bh: 0, bhv: 0, bp: 0, bpv: 0, br: 0, brv: 0, hd: 0, hk: 0, hkv: 0, ws: 0, ap: 0, apv: 0, gp: 0 };
-Object.assign(S, BODY0);
+}, BODY0);
 // Where the car was one step ago, to draw it between steps (frame).
-const PREV = { d: 0, u: 0, y: 0, air: false, spin: 0, bh: 0, bp: 0, br: 0, hd: 0, hk: 0, ws: 0, ap: 0, springD: -1.9, ringT: -1 };
+const newPrev = () => ({ d: 0, u: 0, y: 0, air: false, spin: 0, bh: 0, bp: 0, br: 0, hd: 0, hk: 0, ws: 0, ap: 0, springD: -1.9, ringT: -1 });
 function keepPrev() { for (const k in PREV) PREV[k] = S[k]; }
 // Where the car's wheels rest at (u, d): the road, or the grass and hills beside it.
 const baseY = (u, d) => Math.abs(u) > RW ? groundAt(-u, d) + .02 : surf(roadY, d) + .02;
 const stats = () => RREcon.stats(save); // launch, top, roll, climb, income: see economy.js
-const input = { keys: new Set(), phone: 0, phoneAt: 0, touch: 0, lift: 0, liftAt: 0 };
+const newInput = () => ({ keys: new Set(), phone: 0, phoneAt: 0, touch: 0, lift: 0, liftAt: 0 });
+
+// ---------- Seats: one per player ----------
+// Everything that belongs to one player's car lives in their seat: the car (S), where it was a step ago (PREV), what
+// they are pressing (input), which of the road's things they have hit, their camera and the dust and smoke behind them.
+// The game works on one seat at a time: useSeat() points S, PREV, input and the rest at it. With one player there is
+// one seat and nothing else changes. Keeping each player's state in their own seat means one player's phone can never
+// move another player's car (the bug House Horde's lanes were built to avoid).
+const newCam = () => ({ x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1, shift: 0 });
+const makeSeat = n => ({ n, S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0 });
+const seats = [makeSeat(0)];
+let seat = seats[0], S = seat.S, PREV = seat.PREV, input = seat.input, smoke = seat.smoke, dust = seat.dust, cam = seat.cam;
+function useSeat(s) { seat = s; S = s.S; PREV = s.PREV; input = s.input; smoke = s.smoke; dust = s.dust; cam = s.cam; }
 RRPlay.setManual(settings.boosters === 'button');
 // The glider's nose, with the "Glider: up and down" setting: +1 up (holds height, costs speed), -1 down (dives, gains
 // speed). Up and Down on a remote, or the phone's finger moving up and down while gliding.
@@ -633,14 +643,14 @@ function step() {
   if (S.springD < S.d - 1.95 && S.springD < -1.95) { S.springD = Math.min(-1.95, S.d - 1.95); if (S.springD >= -1.95) S.ringT = 0; } // the plate stops at its rest: the spring rings
   if (S.ringT >= 0) S.ringT += DT;
   S.topSpeed = Math.max(S.topSpeed, S.v);
-  while (thingAt < things.length && things[thingAt].d < S.d - 4) thingAt++;
+  while (seat.thingAt < things.length && things[seat.thingAt].d < S.d - 4) seat.thingAt++;
   const high = S.air ? S.y - baseY(S.u, S.d) : 0; // how far the wheels are off the ground
-  if (S.mode === 'run') for (let i = thingAt; i < things.length && things[i].d < S.d + 4; i++) {
+  if (S.mode === 'run') for (let i = seat.thingAt; i < things.length && things[i].d < S.d + 4; i++) {
     const t = things[i];
-    if (t.hit || Math.abs(t.d - S.d) > t.hl + 1.8 || Math.abs(t.u - S.u) > t.hw + .85) continue;
+    if (seat.hits[t.id] || Math.abs(t.d - S.d) > t.hl + 1.8 || Math.abs(t.u - S.u) > t.hw + .85) continue;
     if (t.kind === 'part') { // the car's middle is about .8 m up: it has to be near the part's height
       if (Math.abs(high + .8 - t.h) > 1.7) continue;
-      t.hit = S.runT; S.gotPart = true;
+      seat.hits[t.id] = S.runT; S.gotPart = true;
       const r = RREcon.findPart(save, ROAD.extra, t.i), X = RREcon.EXTRAS[ROAD.extra]; store();
       if (r?.earned) { S.earned = true; pop('You built the ' + X.full + '!', 'gold'); }
       else if (r) pop(X.name + ' part ' + r.found + ' of ' + r.of + '!', 'gold');
@@ -650,10 +660,10 @@ function step() {
     if (hz0?.air) { if (Math.abs(high + .8 - t.h) > 1.7) continue; } // a thing in the air (Sky Hop's rings): only at its height
     else if (high > .5) continue; // flying over it
     if (hz0?.miss?.(S, t, clock)) continue; // a moving thing that isn't where the car is just now (a fan's blade, a bumper)
-    if (t.kind === 'ramp') { if (!S.air && !S.ramp && S.d < t.d + t.hl - .3 && Math.abs(t.u - S.u) < t.hw + .4) { S.ramp = t; t.hit = S.runT; } continue; }
-    t.hit = S.runT;
+    if (t.kind === 'ramp') { if (!S.air && !S.ramp && S.d < t.d + t.hl - .3 && Math.abs(t.u - S.u) < t.hw + .4) { S.ramp = t; seat.hits[t.id] = S.runT; } continue; }
+    seat.hits[t.id] = S.runT;
     if (t.kind === 'boost') { S.v += 3; pop('Boost!', 'gold'); }
-    else if (t.kind === 'cone') { t.hitV = S.v; if (!(Math.abs(t.d - S.bonkD) < 2) && !RRPlay.plowed('cone', st, pop)) { S.v *= ROAD.penalty?.cone ?? .75; pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
+    else if (t.kind === 'cone') { seat.hitV[t.id] = S.v; if (!(Math.abs(t.d - S.bonkD) < 2) && !RRPlay.plowed('cone', st, pop)) { S.v *= ROAD.penalty?.cone ?? .75; pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
     else if (t.kind === 'puddle') { S.v *= ROAD.penalty?.puddle ?? .8; pop('Splash!', ''); }
     else { // the road's own hazards; the snowplow shoves the soft ones aside and the heat shield shrugs off the hard ones
       const hz = ROAD.hazards?.[t.kind]; if (!hz || RRPlay.plowed(t.kind, st, pop, hz.plow)) continue;
@@ -840,7 +850,7 @@ function loadRoad(i, first) {
   i = clamp(i | 0, 0, ROADS.length - 1);
   if (!first) swapLevels(roadNow, i);
   roadNow = i; ROAD = ROADS[i]; save.road = i; save.best = roadSave(i).best;
-  buildThings(); markThings(); thingAt = 0; near.clear();
+  buildThings(); markThings(); for (const st of seats) st.thingAt = 0; near.clear();
   for (const m of pieces.values()) m.free(); pieces.clear(); for (const m of shades.values()) m.free(); shades.clear();
   LAST_PIECE = Math.ceil((roadEnd() + 220) / CH);
   roadMeshes(true);
@@ -866,7 +876,7 @@ function roadMeshes(fresh) {
 }
 function reset() {
   if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
-  touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
+  touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; snap = true; seat.thingAt = 0; markThings(); RRPlay.reset(S);
   Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, fall: null, launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0 }); runId++; smoke.length = 0; dust.length = 0;
   Object.assign(S, BODY0); keepPrev();
 }
@@ -1143,7 +1153,7 @@ if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
 showJoin();
 
 // ---------- Camera and frame ----------
-const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1, shift: 0 };
+// cam: each seat's camera (newCam)
 // The driving camera, by the Camera setting: how far behind (m), how high, how far ahead it looks and how high there.
 // Close (Nick, 2026-12-13) sits low right behind the car so it fills the bottom of the screen; Far is about the old view.
 const CAMS = { close: { back: 5, up: 2.4, ahead: 11, look: .7, name: 'Close' }, medium: { back: 5.4, up: 2.6, ahead: 12, look: 1, name: 'Medium' }, far: { back: 11.5, up: 5, ahead: 14, look: 1.1, name: 'Far' } };
@@ -1157,9 +1167,9 @@ const PORT_SHIFT = { run: 0, ready: 0, title: .15, garage: .56, end: 0 };
 const portrait = () => !TV && canvas.height > canvas.width * 1.05;
 // the view's height (radians) for a portrait screen of this shape: tall enough to show about a road's width near the car
 const portraitFov = () => clamp(2 * Math.atan(.48 * canvas.height / canvas.width), 1, 1.6);
-let camD = null; // the car's d the camera last followed
+// seat.camD: the car's d the camera last followed
 const mCar = M4.make(), mBase = M4.make(), mTmp = M4.make(), mTmp2 = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
-let wing = 0; // how open the glider's wings are, 0 to 1
+// seat.wing: how open the glider's wings are, 0 to 1
 const inCar = (x, y, z, yaw, pitch, roll, sx, sy, sz) => M4.mul(mWheel, mCar, M4.place(mTmp, x, y, z, yaw, pitch, roll, sx, sy, sz)); // a place on the car
 let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0, fpsN = 0, fpsT = 0;
 const hud = { track: $('track'), dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
@@ -1211,7 +1221,7 @@ function frame(now) {
     const C = port ? CAMS_P[settings.cam] || CAMS_P.close : camOf(), moving = S.mode === 'run' || S.mode === 'stop', fast = moving ? clamp((S.v - 30) / 60, 0, 1) : 0, back = moving ? C.back + 2.2 * fast * (C.back < 6 ? 1 : .3) : 10.5, // at rocket speeds the close camera eases back a little, so the whole car stays on screen
     b = d - back;
     const follow = Math.abs(u) > RW ? .9 : C.back < 6 ? .75 : .6; // off the road (or riding close), the camera follows the car out
-    ex = curveX(b) - u * follow; ey = roadY(b) + (moving ? C.up + .5 * fast : 5.6) + air * .75 + wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
+    ex = curveX(b) - u * follow; ey = roadY(b) + (moving ? C.up + .5 * fast : 5.6) + air * .75 + seat.wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
     // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
     const ah = d + (moving ? C.ahead : 5); lx = curveX(ah) - u * (follow - .1); ly = roadY(ah) + (moving ? C.look : .2) + air * .6; lz = ah;
     if (S.fall) { ly = Math.min(ly, carY) - 2; lz = d + 6; } // falling: look down after it
@@ -1222,7 +1232,7 @@ function frame(now) {
   }
   if (S.shake > 0) { const j = S.shake * .6; ex += (Math.random() - .5) * j; ey += (Math.random() - .5) * j; }
   // ride along with the car before easing toward the new spot, so at speed the camera doesn't trail metres behind
-  if (camD !== null && !snap) { const dz = d - camD; cam.z += dz; cam.az += dz; } camD = d;
+  if (seat.camD !== null && !snap) { const dz = d - seat.camD; cam.z += dz; cam.az += dz; } seat.camD = d;
   const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); snap = false;
   cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k; cam.shift += (shift - cam.shift) * k;
   { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }
@@ -1241,13 +1251,13 @@ function frame(now) {
     gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, sd + .05));
   }
   // boost strips, cones and puddles ahead
-  for (let i = thingAt; i < things.length; i++) {
+  for (let i = seat.thingAt; i < things.length; i++) {
     const t = things[i]; if (t.d > d + 170) break;
     const x = surf(curveX, t.d) - t.u, y = surf(roadY, t.d), ty = Math.atan2(curveDX(t.d), 1);
     if (t.kind === 'cone') {
-      if (!t.hit) gfx.draw(meshes.cone, M4.place(mTmp, x, y, t.d, ty));
-      else { const k = S.runT - t.hit; if (k < 1.4) gfx.draw(meshes.cone, M4.place(mTmp, x + Math.sign(t.u - S.u || 1) * -2 * k, y + 5 * k - 9 * k * k, t.d + (t.hitV || 10) * .8 * k, ty + k * 9, k * 7)); }
-    } else if (t.kind === 'part') { if (!t.hit) gfx.draw(meshes.part, M4.place(mTmp, x, y + t.h + Math.sin(now * .003 + t.i) * .15, t.d, now * .0025)); }
+      if (!seat.hits[t.id]) gfx.draw(meshes.cone, M4.place(mTmp, x, y, t.d, ty));
+      else { const k = S.runT - seat.hits[t.id]; if (k < 1.4) gfx.draw(meshes.cone, M4.place(mTmp, x + Math.sign(t.u - S.u || 1) * -2 * k, y + 5 * k - 9 * k * k, t.d + (seat.hitV[t.id] || 10) * .8 * k, ty + k * 9, k * 7)); }
+    } else if (t.kind === 'part') { if (!seat.hits[t.id]) gfx.draw(meshes.part, M4.place(mTmp, x, y + t.h + Math.sin(now * .003 + t.i) * .15, t.d, now * .0025)); }
     else if (t.kind === 'ramp') gfx.draw(meshes.ramp, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)), 0, t.hw / RAMP.hw, 1, 1));
     else { // the road's own hazards: ice, sand, lava... and Sky Hop's moving ones (a bumper sliding, a fan's blades turning)
       const hm = t.kind === 'boost' ? meshes.boost : t.kind === 'puddle' ? meshes.puddle : hazardMeshes[t.kind], mv = ROAD.hazards?.[t.kind]?.move?.(t, clock);
@@ -1280,8 +1290,8 @@ function frame(now) {
   { const spin = mix(PREV.spin, S.spin), ws = mix(PREV.ws, S.ws), hang = S.air ? .06 : 0; // the front wheels steer; in the air they hang a little
     for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1] - hang, w[2], w[2] > 0 ? -ws : 0, -spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mBase, mTmp)); } }
   // the glider: its wings open while gliding; it grows a little with each level
-  wing += (S.gliding - wing) * Math.min(1, dt * 7);
-  if (wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * wing, .8 + .2 * wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
+  seat.wing += (S.gliding - seat.wing) * Math.min(1, dt * 7);
+  if (seat.wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * seat.wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * seat.wing, .8 + .2 * seat.wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
   RRPlay.draw(gfx, S, stats(), save, inCar, dt); // the road extras: snowplow blade, turbo flame, parachute
   if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
@@ -1346,7 +1356,8 @@ reset(); setMode('title'); // (reset gives the extras their per-run state: witho
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { S, save, stats, canGlide, setMode, action, press, visTris, hasPart: i => RREcon.hasPart(save, ROAD.extra, i), get extra() { return extraOf(); }, econ: RREcon,
+window.rrDebug = { get S() { return S; }, get seats() { return seats; }, useSeat, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
+  save, stats, canGlide, setMode, action, press, visTris, hasPart: i => RREcon.hasPart(save, ROAD.extra, i), get extra() { return extraOf(); }, econ: RREcon,
   get things() { return things; }, get road() { return roadNow; }, roads: ROADS,
   setRoad: i => { reset(); loadRoad(i); setCar(); }, // the bots pick a road between runs, like the title's picker
   price: (kind, level) => RREcon.price(kind, level, save), // coins from level to level + 1; Infinity when maxed (or the Car past the open roads)

@@ -68,7 +68,7 @@ function decide(bot, rand, noticed) {
   const things = dbg.things, ahead = Math.max(14, S.v * 1.7);
   let target = clamp(S.u, -3, 3), aim = null;
   for (const th of things) {
-    if (th.hit || th.d < S.d + 1) continue;
+    if (dbg.hitOf(th) || th.d < S.d + 1) continue;
     if (th.d > S.d + ahead) break;
     if (th.kind === 'gap') continue; // nothing to steer round: the kicker before it is the way over
     let n = noticed.get(th); if (n === undefined) { n = rand() < bot.notice; noticed.set(th, n); }
@@ -79,7 +79,7 @@ function decide(bot, rand, noticed) {
     if (GOOD.has(aim.kind)) target = aim.u;
     else {
       let lo = Infinity, hi = -Infinity;
-      for (const th of things) if (!th.hit && !GOOD.has(th.kind) && th.kind !== 'gap' && Math.abs(th.d - aim.d) < 2) { lo = Math.min(lo, th.u - th.hw); hi = Math.max(hi, th.u + th.hw); }
+      for (const th of things) if (!dbg.hitOf(th) && !GOOD.has(th.kind) && th.kind !== 'gap' && Math.abs(th.d - aim.d) < 2) { lo = Math.min(lo, th.u - th.hw); hi = Math.max(hi, th.u + th.hw); }
       const pad = 1.4, left = lo - pad, right = hi + pad, reach = EDGE - .4;
       if (S.u > left - .2 && S.u < right + .2) {
         const canL = left - .3 >= -reach, canR = right + .3 <= reach;

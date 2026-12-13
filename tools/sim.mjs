@@ -116,7 +116,7 @@ function playRun(bot, rand) {
   }
   setSteer(0);
   const hits = { boost: 0, cone: 0, puddle: 0, ramp: 0, part: 0 }, seen = { boost: 0, cone: 0, puddle: 0, ramp: 0, part: 0 };
-  for (const th of things) { if (th.d <= S.d + 3) seen[th.kind]++; if (th.hit > 0) hits[th.kind]++; }
+  for (const th of things) { if (th.d <= S.d + 3) seen[th.kind]++; if (dbg.hitOf(th) > 0) hits[th.kind]++; }
   return { road, glideM: Math.round(glideM), dist: Math.round(S.d), airS: +S.airT.toFixed(1), jumps: S.jumps | 0, power: +power.toFixed(3), perfect: S.perfect, flags: S.flag, finished: S.finished, runT: +S.runT.toFixed(1), top: +S.topSpeed.toFixed(1), hits, seen, scrapeS: +(scrapeFrames * FRAME).toFixed(1), grassS: +(grassFrames * FRAME).toFixed(1), crashes: S.damage | 0 };
 }
 
@@ -127,7 +127,7 @@ function decide(bot, rand, noticed) {
   let target = clamp(S.u, -3, 3), aim = null;
   for (let i = 0; i < things.length; i++) {
     const th = things[i];
-    if (th.hit || th.d < S.d + 1 || (NO_GLIDER && th.kind === 'part')) continue;
+    if (dbg.hitOf(th) || th.d < S.d + 1 || (NO_GLIDER && th.kind === 'part')) continue;
     if (th.d > S.d + ahead) break;
     let n = noticed.get(th); if (n === undefined) { n = rand() < bot.notice; noticed.set(th, n); }
     if (!n) continue;
@@ -138,7 +138,7 @@ function decide(bot, rand, noticed) {
     else {
       // everything bad within a couple of meters of it, as one blocked span
       let lo = Infinity, hi = -Infinity;
-      for (const th of things) if (!th.hit && th.kind !== 'boost' && Math.abs(th.d - aim.d) < 2) { lo = Math.min(lo, th.u - th.hw); hi = Math.max(hi, th.u + th.hw); }
+      for (const th of things) if (!dbg.hitOf(th) && th.kind !== 'boost' && Math.abs(th.d - aim.d) < 2) { lo = Math.min(lo, th.u - th.hw); hi = Math.max(hi, th.u + th.hw); }
       // the car is .85 m either side of its middle; aim a little wider than that, and only at gaps it can reach
       const pad = 1.4, left = lo - pad, right = hi + pad, reach = EDGE - .4;
       if (S.u > left - .2 && S.u < right + .2) {
