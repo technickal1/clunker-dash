@@ -128,9 +128,9 @@ const RR_ROADS = (() => {
       }
     },
     things: { boost: .3, cone: .4, puddle: .3 }, spacing: 1.1,
-    ramps: [{ d: 100, u: -1.5 }, { d: 330, u: 1.6 }, { d: 610, u: -1.2 }, { d: 870, u: 1.4 }, { d: 1180, u: -1.6 }],
+    ramps: [], // (Nick, 2026-12-13: ramps only where an extra needs air; the turbo doesn't)
     extra: 'turbo',
-    parts: [{ d: 210, u: 2.6, h: 1.4 }, { d: 700, u: -2.8, h: 1.4 }, { d: 1190, u: -1.6, h: 2.8 }],
+    parts: [{ d: 210, u: 2.6, h: 1.4 }, { d: 700, u: -2.8, h: 1.4 }, { d: 1190, u: -2.7, h: 1.4 }],
     // mesas on the horizon: flat-topped red buttes instead of peaks
     backdrop(ctx) {
       const m = new ctx.Mesh(), c = [196, 112, 78], top = [216, 132, 92];

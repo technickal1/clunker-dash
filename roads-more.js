@@ -78,10 +78,13 @@
     }
     return out;
   }
-  // An extra's three parts: two beside the road, the last in the air 8 m past a ramp's lip, so you jump for it.
+  // An extra's three parts: two beside the road, the last in the air 8 m past a ramp's lip, so you jump for it (or,
+  // on a road without ramps, by the road too).
   function partsFor(end, ramps) {
+    const first = [{ d: Math.round(end * .2), u: -2.7, h: 1.4 }, { d: Math.round(end * .45), u: 2.8, h: 1.4 }];
+    if (!ramps.length) return [...first, { d: Math.round(end * .7), u: -2.7, h: 1.4 }];
     const r = ramps.reduce((b, x) => Math.abs(x.d - end * .7) < Math.abs(b.d - end * .7) ? x : b, ramps[0]);
-    return [{ d: Math.round(end * .2), u: -2.7, h: 1.4 }, { d: Math.round(end * .45), u: 2.8, h: 1.4 }, { d: r.d + 10.5, u: r.u, h: 2.8 }];
+    return [...first, { d: r.d + 10.5, u: r.u, h: 2.8 }];
   }
 
   // ---------- 3. Snowy Pass: the Trail Truck's road ----------
@@ -172,7 +175,7 @@
     extra: 'plow',
     backdrop: ctx => ring(new ctx.Mesh(), 44, 650, i => ({ h: 70 + 120 * hash(i, 3), top: 30 + 60 * hash(i, 9), col: [118, 134, 160], cap: WHITE }), -40),
   };
-  snow.ramps = dropRamps(snow.height, 2000, 260);
+  snow.ramps = []; // ramps only where an extra needs air (Nick, 2026-12-13): the snowplow doesn't
   snow.parts = partsFor(2000, snow.ramps);
 
   // ---------- 4. Beach Boardwalk: the Hot Hatch's road ----------
@@ -498,7 +501,7 @@
       let d = want; while (drops.some(r => Math.abs(r.d - d) < 45) || drops.some(r => Math.abs(r.d - (d - 10)) < 45)) d += 10;
       lava.push(d);
     }
-    volcano.ramps = [...drops, ...lava.map(d => ({ d: d - 10, u: 0, hw: RW - .4 }))].sort((a, b) => a.d - b.d);
+    volcano.ramps = lava.map(d => ({ d: d - 10, u: 0, hw: RW - .4 })); // only the kickers over the lava (Nick: ramps only where needed)
     volcano.fixed = lava.map(d => ({ kind: 'lavaflow', d, u: 0, hw: 7.5, hl: 1.5 }));
   }
   volcano.parts = partsFor(4000, volcano.ramps);
