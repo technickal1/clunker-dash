@@ -323,7 +323,7 @@ function setCar(t = carTier()) {
 }
 function buildModels() {
   carModel = null; setCar();
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.glider = gfx.upload(gliderMesh()); meshes.part = gfx.upload(partMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [92, 92, 100], 3, 6); meshes.puff = gfx.upload(pm); } meshes.mountains = gfx.upload(mountainsMesh());
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.glider = gfx.upload(gliderMesh()); meshes.part = gfx.upload(partMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); } meshes.mountains = gfx.upload(mountainsMesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 buildModels();
@@ -760,12 +760,13 @@ function frame(now) {
   { const k = 1 / (1 + air * .08); gfx.draw(meshes.shadow, M4.place(mTmp, carX, under + .04, d, yaw, S.air ? Math.atan(slopeAt(d) * 2) * .5 : pitch, 0, k, 1, k)); } // stays on the ground, smaller the higher it flies
   const bounce = S.mode === 'run' && !S.air ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = (S.gliding ? clamp(S.vu * .05, -.3, .3) /* a glider banks into the turn */ : clamp(-S.vu * .02, -.08, .08)) + bank + .035 * Math.min(S.damage, 3) + (offRoad && S.v > 2 ? Math.sin(S.runT * 31) * .02 : 0); // a dented car leans
   M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
-  // smoke from a damaged car, more the worse it is
-  if (S.damage && S.mode !== 'title' && S.mode !== 'garage' && smoke.length < 30 && Math.random() < dt * 5 * Math.min(S.damage, 3)) smoke.push({ x: carX + (Math.random() - .5) * .6, y: carY + 1.3, z: d + 1.1, t: 0 });
+  // smoke from a damaged car, more the worse it is. Puffs ride along with the car and only drift a few meters back
+  // before fading, so they never reach the camera 9 m behind and fill the screen.
+  if (S.damage && S.mode !== 'title' && S.mode !== 'garage' && smoke.length < 30 && Math.random() < dt * 5 * Math.min(S.damage, 3)) smoke.push({ x: (Math.random() - .5) * .6, y: 1.3, z: 1.1, t: 0 });
   for (let i = smoke.length - 1; i >= 0; i--) {
-    const p = smoke[i]; p.t += dt; p.y += dt * 1.4; p.x += dt * .3;
+    const p = smoke[i]; p.t += dt; p.y += dt * 1.4; p.x += dt * .3; p.z -= dt * 3;
     if (p.t > 1.6) { smoke.splice(i, 1); continue; }
-    const k = .5 + p.t * 1.2; gfx.draw(meshes.puff, M4.place(mTmp, p.x, p.y, p.z, 0, 0, 0, k, k, k));
+    const k = (.3 + p.t * .5) * Math.min(1, (1.6 - p.t) * 2.5); gfx.draw(meshes.puff, M4.place(mTmp, carX + p.x, carY + p.y, d + p.z, 0, 0, 0, k, k, k));
   }
   gfx.draw(carModel.body, mCar);
   for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, -S.spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mCar, mTmp)); }
@@ -796,7 +797,8 @@ function showBest() {
   const pin = $('bestPin'), total = ROAD.flags[ROAD.flags.length - 1], at = clamp(save.best / total, 0, 1);
   pin.hidden = !save.best; pin.style.left = at * 100 + '%';
   // near the finish, the pin stands in for the checkered flag
-  for (const e of $('flags').children) e.style.visibility = save.best && at > .955 ? 'hidden' : '';
+  // the finish flag always shows; when the best is at or past it, the pin stands just before the flag instead of on it
+  pin.classList.toggle('high', at > .955);
   $('coinCount').textContent = fmt(save.coins); shown.coins = -1;
 }
 showBest();
