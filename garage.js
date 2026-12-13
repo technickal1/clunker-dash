@@ -104,8 +104,14 @@ function RRGarage(o) {
   const affordable = () => CARDS.findIndex(c => E.canBuy(o.save, c.kind));
   // Start on Go, so a quick second OK never buys by accident; Up goes to the cheapest card that can be bought.
   function open() {
-    const k = o.extra?.() || 'glider'; // this road's extra on the last card
+    const k = o.extra ? o.extra() : 'glider'; // this road's extra on the last card; none on Sky Hop (no card then)
+    const has = CARDS.includes(slot);
+    if (!(k in E.EXTRAS)) { if (has) CARDS.splice(CARDS.indexOf(slot), 1); slot.el.style.display = 'none'; return finishOpen(); }
+    if (!has) CARDS.push(slot); slot.el.style.display = '';
     if (slot.kind !== k && k in E.EXTRAS) { slot.kind = k; slot.name = E.EXTRAS[k].name; slot.el.dataset.kind = k; slot.q('.upHead b').textContent = slot.name; slot.art = null; }
+    finishOpen();
+  }
+  function finishOpen() {
     const n = E.next(o.save, CARDS.map(c => c.kind));
     lastCard = n && !n.short ? CARDS.findIndex(c => c.kind === n.kind) : 0;
     at = CARDS.length;
