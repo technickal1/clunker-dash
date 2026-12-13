@@ -39,12 +39,12 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 #rail{position:absolute;left:10%;right:10%;top:60%;height:calc(10*var(--u));border-radius:9px;background:#ffffff2a}
 #knob{position:absolute;top:60%;left:50%;width:calc(84*var(--u));height:calc(84*var(--u));margin:calc(-37*var(--u)) 0 0 calc(-42*var(--u));border-radius:50%;background:#e8683a;border:calc(5*var(--u)) solid #fff;display:grid;place-items:center;font-size:calc(40*var(--u));pointer-events:none;will-change:transform}
 #steer .arrow{position:absolute;top:44%;font-size:calc(40*var(--u));color:#ffffff55;pointer-events:none}
-#menuKeys{position:absolute;inset:0;display:grid;grid-template-rows:1fr 1fr;gap:calc(8*var(--u));padding:calc(8*var(--u))}
-#menuKeys:not(.four) .lr{display:none}#menuKeys.four{grid-template-columns:1fr 1fr}
+#menuKeys{position:absolute;inset:0;z-index:2;display:grid;grid-template:'u u' 1fr 'l r' 1fr 'd d' 1fr / 1fr 1fr;gap:calc(8*var(--u));padding:calc(8*var(--u));background:#2a3a5e} /* covers the steering slider completely */
+#menuKeys [data-k=ArrowUp]{grid-area:u}#menuKeys [data-k=ArrowDown]{grid-area:d}#menuKeys [data-k=ArrowLeft]{grid-area:l}#menuKeys [data-k=ArrowRight]{grid-area:r}
 #menuKeys button{border-radius:calc(20*var(--u));background:#34466e;font-size:calc(40*var(--u))}
 </style></head><body>
 <div id="connect" class="screen">
-  <div id="codeSide"><h1>Rust to <b>Rocket</b></h1>
+  <div id="codeSide"><h1>Clunker <b>Dash</b></h1>
   <button id="saved" hidden></button>
   <div>Type the code on the TV</div>
   <div id="digits"><b></b><b></b><b></b><b></b></div>
@@ -105,7 +105,6 @@ function show(o) {
   act.textContent = label || (mode === 'run' || mode === 'stop' ? 'Steer!' : 'Waiting…');
   act.classList.toggle('idle', !label);
   $('menuKeys').hidden = !/^(pause|settings|title|garage)$/.test(mode);
-  $('menuKeys').classList.toggle('four', mode === 'garage'); // the garage's cards sit side by side: Left and Right too
   $('back').textContent = mode === 'title' ? '—' : mode === 'pause' ? 'Back' : 'Pause';
 }
 
