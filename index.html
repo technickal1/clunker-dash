@@ -21,7 +21,11 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 #hud{position:fixed;inset:0;pointer-events:none}
 #left{position:absolute;left:var(--pad);top:var(--top)}
 #dist{font-size:calc(64*var(--u));font-weight:800;line-height:1;will-change:contents}
-#coins{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(34*var(--u));font-weight:800;color:#ffd75e}
+#coins{display:flex;align-items:center;gap:calc(8*var(--u));margin-top:calc(10*var(--u));font-size:calc(30*var(--u));font-weight:700;color:#ffe39a}
+.label{font-size:calc(28*var(--u));font-weight:700;color:#d6e4ff;line-height:1;letter-spacing:.03em}
+.coin{display:inline-block;flex:none;width:.82em;height:.82em;border-radius:50%;background:#ffc83d;box-shadow:inset 0 0 0 .09em #c98a22,inset 0 0 0 .2em #ffe28a;vertical-align:-.1em}
+.pin{display:inline-block;flex:none;width:.72em;height:.96em;vertical-align:-.14em;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Cpath d='M12 1C6 1 1.5 5.6 1.5 11.4 1.5 19 12 31 12 31s10.5-12 10.5-19.6C22.5 5.6 18 1 12 1z' fill='%23ff5a4a' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='12' cy='11.5' r='4' fill='%23fff'/%3E%3C/svg%3E")}
+#bestPin{position:absolute;top:calc(-40*var(--u));left:0;font-size:calc(34*var(--u));transform:translateX(-50%)}
 #speedo{position:absolute;right:var(--pad);top:var(--top);width:calc(128*var(--u));height:calc(128*var(--u));border-radius:50%;display:grid;place-content:center;text-align:center;line-height:.9}
 #speed{font-size:calc(56*var(--u));font-weight:800}#speedo small{font-size:calc(28*var(--u));color:#cfe0ff}
 #roadbar{position:absolute;left:50%;top:calc(var(--top) + 26*var(--u));width:calc(560*var(--u));margin-left:calc(-280*var(--u))}
@@ -76,11 +80,16 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 #garageTop{position:absolute;left:var(--pad);right:var(--pad);top:var(--top);display:flex;justify-content:space-between;align-items:center}
 #garageTop h2{margin:0;font-size:calc(56*var(--u));line-height:1}
 #garageCoins{font-size:calc(52*var(--u));font-weight:800;color:#ffd75e;line-height:1}
-#garageCoins::before{content:'🪙 '}
+#garageCoins{display:flex;align-items:center;gap:calc(12*var(--u))}
 #cards{position:absolute;left:50%;bottom:calc(150*var(--u));transform:translateX(-50%);display:flex;gap:calc(28*var(--u))}
 .up{width:calc(360*var(--u));padding:calc(18*var(--u)) calc(22*var(--u));display:grid;gap:calc(8*var(--u));border-color:#ffffff66;cursor:pointer;transition:transform .12s}
-.upHead{display:flex;align-items:center;gap:calc(10*var(--u));font-size:calc(44*var(--u));line-height:1}
-.upHead b{flex:1}.upIcon{font-size:calc(40*var(--u))}.upLv{font-size:calc(32*var(--u));color:#cfe0ff}
+/* a band across the top of each card in its own pattern: hazard stripes, checks, dots */
+.upBand{height:calc(14*var(--u));margin:calc(-6*var(--u)) 0 calc(2*var(--u));border-radius:calc(7*var(--u))}
+[data-kind=launcher] .upBand{background:repeating-linear-gradient(135deg,#ffc83d 0 calc(12*var(--u)),#2a2a30 calc(12*var(--u)) calc(24*var(--u)))}
+[data-kind=car] .upBand{background:repeating-conic-gradient(#fff 0 25%,#e8683a 0 50%) 0 0/calc(14*var(--u)) calc(14*var(--u))}
+[data-kind=income] .upBand{background:radial-gradient(circle,#ffc83d 40%,transparent 45%) 0 0/calc(14*var(--u)) calc(14*var(--u)),#34466e}
+.upHead{display:flex;align-items:baseline;gap:calc(10*var(--u));font-size:calc(46*var(--u));line-height:1}
+.upHead b{flex:1}.upLv{font-size:calc(32*var(--u));color:#cfe0ff;white-space:nowrap}
 .upBar{position:relative;height:calc(18*var(--u));border-radius:calc(9*var(--u));background:#ffffff33;overflow:hidden}
 .upBar i{position:absolute;inset:0;transform-origin:left;background:#7ae86a}
 /* the Car's bar is five pips: one a level, full means the car rebuilds */
@@ -88,7 +97,7 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 .upNow{font-size:calc(34*var(--u))}
 .upNext{font-size:calc(28*var(--u));color:#cfe0ff;min-height:calc(66*var(--u))}
 .upNext.gold{color:#ffd75e}
-.upBuy{margin-top:calc(4*var(--u));padding:calc(8*var(--u)) 0;border-radius:calc(18*var(--u));background:#34466e;color:#cfe0ff;font-size:calc(34*var(--u));font-weight:800;white-space:pre}
+.upBuy{margin-top:calc(4*var(--u));padding:calc(8*var(--u)) 0;display:flex;justify-content:center;align-items:center;gap:calc(6*var(--u));border-radius:calc(18*var(--u));background:#34466e;color:#cfe0ff;font-size:calc(34*var(--u));font-weight:800;white-space:pre}
 .up.can .upBuy{background:#e8683a;color:#fff}
 .up.max .upBuy{background:none;color:#ffd75e}
 .up.on{border-color:#fff;transform:scale(1.06)}
@@ -98,16 +107,17 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 @keyframes nope{25%{transform:translateX(calc(-10*var(--u))) scale(1.06)}75%{transform:translateX(calc(10*var(--u))) scale(1.06)}}
 #garageGo{position:absolute;left:50%;bottom:calc(40*var(--u));transform:translateX(-50%);min-width:calc(420*var(--u));min-height:calc(84*var(--u));border-color:#ffffff66;background:#34466e;color:#fff;font:800 calc(44*var(--u)) B,system-ui,sans-serif;cursor:pointer}
 #garageGo.on{background:#e8683a;border-color:#fff;transform:translateX(-50%) scale(1.06)}
-#endNext{font-size:calc(32*var(--u));color:#cfe0ff}
+body[data-mode=garage] #pop{top:14%}
+#endNext,#endMath{font-size:calc(30*var(--u));color:#cfe0ff}
 #turn{position:fixed;inset:0;z-index:20;background:#1d2b4a;display:none;place-content:center;text-align:center;gap:16px;font-size:24px;padding:24px}#turn b{font-size:64px}
 @media (orientation:portrait) and (pointer:coarse){#turn{display:grid}}
 #nogl{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:calc(40*var(--u));padding:var(--pad)}
 </style></head><body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
-  <div id="left" class="out"><div id="dist">0 m</div><div id="coins">🪙 <span id="coinCount">0</span></div></div>
-  <div id="roadbar" class="out"><div id="track"><div id="flags"></div><div id="markerRun"><div id="marker"></div></div></div><div id="roadName"></div></div>
-  <div id="speedo" class="panel"><span id="speed">0</span><small id="speedUnit">mph</small></div>
+  <div id="left" class="out"><div id="dist">0</div><div class="label">distance</div><div id="coins"><i class="coin"></i><span id="coinCount">0</span></div></div>
+  <div id="roadbar" class="out"><div id="track"><div id="flags"></div><i id="bestPin" class="pin" hidden></i><div id="markerRun"><div id="marker"></div></div></div><div id="roadName"></div></div>
+  <div id="speedo" class="panel"><span id="speed">0</span><small>speed</small></div>
 </div>
 <div id="power" hidden><div id="powerGold"></div><div id="powerFill"></div></div>
 <div id="prompt" class="panel" hidden></div>
@@ -119,8 +129,8 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 </div>
 <div id="end" class="card panel" hidden>
   <h2 id="endTitle">Nice run!</h2><div id="endDist">0 m</div>
-  <div class="row"><span>🪙 <b id="endCoins">+0</b></span><span id="endTop"></span></div>
-  <div id="endBest"></div><div id="endNext"></div><div class="hint" id="again">Press OK to go again</div>
+  <div class="row"><span><i class="coin"></i> <b id="endCoins">+0</b></span><span id="endTop"></span></div>
+  <div id="endMath"></div><div id="endBest"></div><div id="endNext"></div><div class="hint" id="again">Press OK to go again</div>
 </div>
 <div id="garage" hidden>
   <div id="garageTop" class="out"><h2>Garage</h2><div id="garageCoins">0</div></div>
@@ -134,7 +144,7 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 <div id="turn"><b>↻</b>Turn your phone sideways to play.<br>Or open the controller to steer the TV.</div>
 <div id="settings" class="card panel" hidden>
   <h2>Settings</h2>
-  <button data-do="units">Speed: <span id="setUnits">Miles per hour</span></button>
+  <button data-do="units">Units: <span id="setUnits">Miles and feet</span></button>
   <button data-do="music">Music: <span id="setMusic">On</span></button>
   <button data-do="done">Done</button>
 </div>

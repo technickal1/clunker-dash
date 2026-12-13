@@ -5,6 +5,9 @@ coins, upgrade, and rebuild it all the way into a rocket. Our own name, cars and
 
 - `index.html` is the game. `controller.html` turns a phone into a controller; it finds the TV by the 4-digit room code
   on screen, through `link.js` (WebRTC on the home Wi-Fi, signalled through a public relay, as in House Horde).
+- `economy.js` holds the upgrade prices, what each Launcher, Car and Coins level does, and the car's rebuild every 5 Car
+  levels. `garage.js` is the screen between runs with the three upgrade cards. `tools/econ-sim.js` plays whole sessions
+  with bot players to check the prices (`node tools/econ-sim.js 30`); `tools/` is left out of the website.
 - `bench.html` is the frame-rate test used to choose the renderer on the Chromecast (`?auto` runs every setting).
 - `manifest.webmanifest`, `sw.js` and `icons/` make it installable and playable offline (Android, iPad).
 - `fonts/baloo2.woff2` is Baloo 2 (SIL Open Font License, `fonts/OFL.txt`).

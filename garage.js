@@ -7,14 +7,14 @@ function RRGarage(o) {
   const E = RREcon, $ = id => document.getElementById(id);
   const root = $('garage'), cardsEl = $('cards'), goBtn = $('garageGo');
   const CARDS = [
-    { kind: 'launcher', name: 'Launcher', icon: '🌀' },
-    { kind: 'car', name: 'Car', icon: '🔧' },
-    { kind: 'income', name: 'Coins', icon: '🪙' },
+    { kind: 'launcher', name: 'Launcher' },
+    { kind: 'car', name: 'Car' },
+    { kind: 'income', name: 'Coins' },
   ];
   for (const c of CARDS) {
     const el = document.createElement('div');
     el.className = 'up panel'; el.dataset.kind = c.kind;
-    el.innerHTML = `<div class="upHead"><span class="upIcon">${c.icon}</span><b>${c.name}</b><span class="upLv"></span></div>
+    el.innerHTML = `<div class="upBand"></div><div class="upHead"><b>${c.name}</b><span class="upLv"></span></div>
       <div class="upBar"><i></i></div><div class="upNow"></div><div class="upNext"></div><div class="upBuy"></div>`;
     c.el = el; c.q = s => el.querySelector(s);
     el.addEventListener('click', e => { e.stopPropagation(); at = CARDS.indexOf(c); focus(); ok(); });
@@ -35,11 +35,12 @@ function RRGarage(o) {
     return { now: 'Top ' + o.speed(now.top), next: left + ' more to the ' + o.carName(now.tier + 1) };
   }
   const fmt = v => (Math.round(v * 100) / 100).toString();
-  const coinsText = n => n >= 100000 ? Math.round(n / 1000) + 'k' : String(n);
+  const coinsText = n => n >= 100000 ? Math.round(n / 1000) + 'k' : n.toLocaleString('en-US');
+  const COIN = '<i class="coin"></i>';
 
   function show() {
     const s = o.save;
-    $('garageCoins').textContent = coinsText(s.coins | 0);
+    $('garageCoins').innerHTML = COIN + coinsText(s.coins | 0);
     for (const c of CARDS) {
       const lv = s[c.kind] | 0, cost = E.price(c.kind, lv), d = describe(c.kind, s), can = s.coins >= cost;
       c.q('.upLv').textContent = 'Lv ' + lv;
@@ -50,7 +51,7 @@ function RRGarage(o) {
       c.q('.upNow').textContent = d.now;
       const n = c.q('.upNext'); n.textContent = d.next; n.classList.toggle('gold', !!d.gold);
       const b = c.q('.upBuy');
-      b.textContent = cost === Infinity ? 'All done' : can ? 'Buy  🪙 ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
+      b.innerHTML = cost === Infinity ? 'All done' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
       c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity);
     }
   }
