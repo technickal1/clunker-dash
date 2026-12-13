@@ -22,6 +22,7 @@ const JSON_OUT = opt('json', null);
 const ONLY = opt('only', 'all'); // all | careers | sweeps
 const FRAME = 1 / 60, OVERHEAD_S = 8; // seconds a real run costs beyond driving: pull back, end card, shopping
 const KINDS = ['launcher', 'car', 'income'];
+const NO_GLIDER = args.includes('--no-glider'); // play as before the glider: never pick up its parts
 
 // ---------- Bots ----------
 // lag: seconds before the bot reacts to what it sees. notice: chance it reacts to a thing on the road at all.
@@ -39,6 +40,7 @@ function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>
 
 const g = loadGame();
 const { dbg } = g, S = dbg.S, save = dbg.save, things = dbg.things;
+if (NO_GLIDER) for (const th of things) if (th.kind === 'part') th.h = 99; // out of reach: the game as it was before extras
 const ECON = g.win.RREcon || null;
 const priceOf = (kind, lvl) => dbg.price ? dbg.price(kind, lvl) : ECON?.price ? ECON.price(kind, lvl) : placeholderPrice(kind, lvl);
 // Until the game has real prices: the plan's "about x1.2 a level", from a guessed first price.
@@ -96,6 +98,8 @@ function playRun(bot, rand) {
     else if (bot.wobble && rand() < bot.wobble * FRAME) { want = rand() < .5 ? -1 : 1; holdT = .3 + rand() * .7; }
     else if (want && want !== held) holdT = bot.hold[0] + rand() * (bot.hold[1] - bot.hold[0]);
     setSteer(want);
+    // the glider: Down once the car is near the top of a jump; a kid notices late, or not at all
+    if (dbg.canGlide?.() && S.vy < 1.5 && rand() < (bot.notice ? (bot.lag < .3 ? 1 : bot.lag < .5 ? .05 : .01) : 0)) { g.key('ArrowDown', true); g.key('ArrowDown', false); }
     g.frame(); frames++;
     if (S.scrape > .2) scrapeFrames++;
     if (Math.abs(S.u) > RW - .3) grassFrames++;
@@ -103,9 +107,9 @@ function playRun(bot, rand) {
     if (frames > 60 * 240) throw new Error('a run went on for 4 minutes without ending (d ' + Math.round(S.d) + ', v ' + S.v.toFixed(2) + ', mode ' + S.mode + ')');
   }
   setSteer(0);
-  const hits = { boost: 0, cone: 0, puddle: 0 }, seen = { boost: 0, cone: 0, puddle: 0 };
-  for (const th of things) { if (th.d <= S.d + 3) seen[th.kind]++; if (th.hit) hits[th.kind]++; }
-  return { dist: Math.round(S.d), power: +power.toFixed(3), perfect: S.perfect, flags: S.flag, finished: S.finished, runT: +S.runT.toFixed(1), top: +S.topSpeed.toFixed(1), hits, seen, scrapeS: +(scrapeFrames * FRAME).toFixed(1), grassS: +(grassFrames * FRAME).toFixed(1), crashes: S.damage | 0 };
+  const hits = { boost: 0, cone: 0, puddle: 0, ramp: 0, part: 0 }, seen = { boost: 0, cone: 0, puddle: 0, ramp: 0, part: 0 };
+  for (const th of things) { if (th.d <= S.d + 3) seen[th.kind]++; if (th.hit > 0) hits[th.kind]++; }
+  return { dist: Math.round(S.d), airS: +S.airT.toFixed(1), jumps: S.jumps | 0, power: +power.toFixed(3), perfect: S.perfect, flags: S.flag, finished: S.finished, runT: +S.runT.toFixed(1), top: +S.topSpeed.toFixed(1), hits, seen, scrapeS: +(scrapeFrames * FRAME).toFixed(1), grassS: +(grassFrames * FRAME).toFixed(1), crashes: S.damage | 0 };
 }
 
 /** Which way the bot wants to steer this frame: aim for boost strips, go round cones and puddles, stay off the edges. */
@@ -115,14 +119,14 @@ function decide(bot, rand, noticed) {
   let target = clamp(S.u, -3, 3), aim = null;
   for (let i = 0; i < things.length; i++) {
     const th = things[i];
-    if (th.hit || th.d < S.d + 1) continue;
+    if (th.hit || th.d < S.d + 1 || (NO_GLIDER && th.kind === 'part')) continue;
     if (th.d > S.d + ahead) break;
     let n = noticed.get(th); if (n === undefined) { n = rand() < bot.notice; noticed.set(th, n); }
     if (!n) continue;
     aim = th; break;
   }
   if (aim) {
-    if (aim.kind === 'boost') target = aim.u;
+    if (aim.kind === 'boost' || aim.kind === 'ramp' || aim.kind === 'part') target = aim.u; // things worth driving into
     else {
       // everything bad within a couple of meters of it, as one blocked span
       let lo = Infinity, hi = -Infinity;
@@ -145,7 +149,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 function shop() {
   const bought = [];
   for (let guard = 0; guard < 100; guard++) {
-    const options = KINDS.map(k => ({ k, p: priceOf(k, save[k]), l: save[k] })).filter(o => o.p <= save.coins);
+    const options = [...KINDS, 'glider'].map(k => ({ k, p: priceOf(k, save[k]), l: save[k] })).filter(o => o.p <= save.coins);
     if (!options.length) break;
     options.sort(SHOP === 'cheapest' ? (a, b) => a.p - b.p : SHOP === 'car' ? (a, b) => (b.k === 'car') - (a.k === 'car') || a.p - b.p : (a, b) => a.l - b.l || a.p - b.p);
     if (!buy(options[0].k)) break;
@@ -153,27 +157,30 @@ function shop() {
   }
   return bought;
 }
-function resetSave() { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0 }); }
+function resetSave() { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {} }); }
 
 // ---------- 1. Careers: start from nothing, play and shop ----------
 function career(profile, seed) {
   const bot = BOTS[profile], rand = rng(seed * 7919 + profile.length);
   resetSave();
-  const runs = [], tierAt = {}; let playT = 0, dry = 0, maxDry = 0;
+  const runs = [], tierAt = {}; let playT = 0, dry = 0, maxDry = 0, partsAt = [], gliderAt = null;
   for (let r = 1; r <= RUNS; r++) {
     const before = save.coins;
     const res = playRun(bot, rand);
     res.earned = save.coins - before;
     playT += res.runT + OVERHEAD_S;
     const bought = shop();
-    res.bought = bought; res.levels = { launcher: save.launcher, car: save.car, income: save.income }; res.minutes = +(playT / 60).toFixed(1);
+    const nParts = [0, 1, 2].filter(i => dbg.hasPart(i)).length;
+    while (partsAt.length < nParts) partsAt.push({ run: r, minutes: +(playT / 60).toFixed(1) });
+    if (save.glider && !gliderAt) gliderAt = { run: r, minutes: +(playT / 60).toFixed(1) };
+    res.bought = bought; res.levels = { launcher: save.launcher, car: save.car, income: save.income, glider: save.glider | 0 }; res.minutes = +(playT / 60).toFixed(1);
     if (bought.length) dry = 0; else maxDry = Math.max(maxDry, ++dry);
     const tier = tierOf(save.car);
     if (!(tier in tierAt)) tierAt[tier] = { run: r, minutes: res.minutes };
     runs.push(res);
     if (KINDS.every(k => !Number.isFinite(priceOf(k, save[k])))) break;
   }
-  return { profile, seed, runs, tierAt, maxDry };
+  return { profile, seed, runs, tierAt, maxDry, partsAt, gliderAt };
 }
 
 // ---------- 2. Level sweeps: one upgrade at a time, then all together ----------
@@ -223,14 +230,17 @@ try {
     const hit = k => { const h = runsAll.reduce((s, r) => s + r.hits[k], 0), n = runsAll.reduce((s, r) => s + r.seen[k], 0); return n ? Math.round(h / n * 100) + '%' : '-'; };
     const crashed = runsAll.filter(r => r.crashes > 0).length;
     P(`- Off the road: ${mean(runsAll.map(r => r.grassS)).toFixed(1)} s a run on the grass. Runs with a crash into a tree or rock: ${Math.round(crashed / runsAll.length * 100)}% (${mean(runsAll.map(r => r.crashes)).toFixed(2)} crashes a run).`);
-    P(`- Things driven over, of those reached: boosts ${hit('boost')}, cones ${hit('cone')}, puddles ${hit('puddle')}. Time scraping the edge: ${mean(runsAll.map(r => r.scrapeS)).toFixed(1)} s a run.`);
+    P(`- Things driven over, of those reached: boosts ${hit('boost')}, cones ${hit('cone')}, puddles ${hit('puddle')}, ramps ${hit('ramp')}. Time scraping the edge: ${mean(runsAll.map(r => r.scrapeS)).toFixed(1)} s a run.`);
+    const partTxt = [0, 1, 2].map(i => { const got = cs.filter(c => c.partsAt[i]); return got.length ? `part ${i + 1} run ${median(got.map(c => c.partsAt[i].run))} (${got.length}/${cs.length})` : `part ${i + 1} never`; }).join(', ');
+    const gl = cs.filter(c => c.gliderAt);
+    P(`- Glider hunt (median run it was found, careers that found it): ${partTxt}. Glider earned: ${gl.length ? 'run ' + median(gl.map(c => c.gliderAt.run)) + ', ' + median(gl.map(c => c.gliderAt.minutes)) + ' min' : 'never'} (${gl.length}/${cs.length}). In the air: ${mean(runsAll.map(r => r.airS)).toFixed(1)} s a run, ${mean(runsAll.map(r => r.jumps)).toFixed(1)} jumps.`);
     P();
-    P(`| Run | Distance m | Coins earned | Run length s | Launcher / Car / Coins after shopping |`);
+    P(`| Run | Distance m | Coins earned | Run length s | Launcher / Car / Coins / Glider after shopping |`);
     P(`| --- | --- | --- | --- | --- |`);
     for (const r of [1, 2, 3, 5, 8, 12, 20, 30, 45, 60, 80, 100].filter(r => r <= RUNS)) {
       const rs = cs.map(c => c.runs[r - 1]).filter(Boolean); if (!rs.length) continue;
       const lv = rs[0].levels;
-      P(`| ${r} | ${median(rs.map(x => x.dist))} | ${median(rs.map(x => x.earned))} | ${median(rs.map(x => x.runT))} | ${KINDS.map(k => median(rs.map(x => x.levels[k]))).join(' / ')} |`);
+      P(`| ${r} | ${median(rs.map(x => x.dist))} | ${median(rs.map(x => x.earned))} | ${median(rs.map(x => x.runT))} | ${[...KINDS, 'glider'].map(k => median(rs.map(x => x.levels[k] | 0))).join(' / ')} |`);
     }
     P();
   }

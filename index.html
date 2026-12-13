@@ -35,6 +35,7 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 #markerRun{position:absolute;inset:0;will-change:transform}
 #marker{position:absolute;top:50%;left:0;width:calc(34*var(--u));height:calc(34*var(--u));margin:calc(-17*var(--u)) 0 0 calc(-17*var(--u));border-radius:50%;background:#e8683a;border:calc(4*var(--u)) solid #fff}
 #prompt{position:fixed;left:50%;bottom:calc(44*var(--u));transform:translateX(-50%);padding:calc(10*var(--u)) calc(34*var(--u));font-size:calc(40*var(--u));font-weight:800;white-space:nowrap;pointer-events:none}
+body[data-mode=run] #prompt,body[data-mode=stop] #prompt{pointer-events:auto;cursor:pointer;background:#e8683a;animation:glideP .7s ease-in-out infinite} @keyframes glideP{50%{transform:translateX(-50%) scale(1.08)}} /* the glide prompt: tap it on a touch screen */
 body[data-mode=ready] #prompt,body[data-mode=pull] #prompt{left:var(--pad);transform:none} /* off to the side, so the spring behind the car shows */
 body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;transform-origin:left center}
 @keyframes breathe{50%{transform:translateX(-50%) scale(1.06)}}
@@ -83,23 +84,25 @@ body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;trans
 #garageTop h2{margin:0;font-size:calc(56*var(--u));line-height:1}
 #garageCoins{font-size:calc(52*var(--u));font-weight:800;color:#ffd75e;line-height:1}
 #garageCoins{display:flex;align-items:center;gap:calc(12*var(--u))}
-#cards{position:absolute;left:50%;bottom:calc(150*var(--u));transform:translateX(-50%);display:flex;gap:calc(28*var(--u))}
-.up{width:calc(360*var(--u));padding:calc(18*var(--u)) calc(22*var(--u));display:grid;gap:calc(8*var(--u));border-color:#ffffff66;cursor:pointer;transition:transform .12s}
+#cards{position:absolute;left:50%;bottom:calc(150*var(--u));transform:translateX(-50%);display:flex;gap:calc(20*var(--u))}
+.up{width:calc(285*var(--u));padding:calc(16*var(--u)) calc(18*var(--u));display:grid;gap:calc(8*var(--u));border-color:#ffffff66;cursor:pointer;transition:transform .12s}
 /* a band across the top of each card in its own pattern: hazard stripes, checks, dots */
 .upBand{height:calc(14*var(--u));margin:calc(-6*var(--u)) 0 calc(2*var(--u));border-radius:calc(7*var(--u))}
 [data-kind=launcher] .upBand{background:repeating-linear-gradient(135deg,#ffc83d 0 calc(12*var(--u)),#2a2a30 calc(12*var(--u)) calc(24*var(--u)))}
 [data-kind=car] .upBand{background:repeating-conic-gradient(#fff 0 25%,#e8683a 0 50%) 0 0/calc(14*var(--u)) calc(14*var(--u))}
+[data-kind=glider] .upBand{background:repeating-linear-gradient(90deg,#5fd3e8 0 calc(10*var(--u)),#fff calc(10*var(--u)) calc(14*var(--u)),#f06046 calc(14*var(--u)) calc(24*var(--u)))}
+.up.locked{border-style:dashed}.up.locked .upBuy{background:none;color:#cfe0ff}
 [data-kind=income] .upBand{background:radial-gradient(circle,#ffc83d 40%,transparent 45%) 0 0/calc(14*var(--u)) calc(14*var(--u)),#34466e}
-.upHead{display:flex;align-items:baseline;gap:calc(10*var(--u));font-size:calc(46*var(--u));line-height:1}
+.upHead{display:flex;align-items:baseline;gap:calc(10*var(--u));font-size:calc(40*var(--u));line-height:1}
 .upHead b{flex:1}.upLv{font-size:calc(32*var(--u));color:#cfe0ff;white-space:nowrap}
 .upBar{position:relative;height:calc(18*var(--u));border-radius:calc(9*var(--u));background:#ffffff33;overflow:hidden}
 .upBar i{position:absolute;inset:0;transform-origin:left;background:#7ae86a}
 /* the Car's bar is five pips: one a level, full means the car rebuilds */
 .upBar.pips::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 4*var(--u)),#1d2b4a calc(20% - 4*var(--u)) 20%)}
-.upNow{font-size:calc(34*var(--u))}
+.upNow{font-size:calc(30*var(--u));line-height:1.1;min-height:calc(66*var(--u))}
 .upNext{font-size:calc(28*var(--u));color:#cfe0ff;min-height:calc(66*var(--u))}
 .upNext.gold{color:#ffd75e}
-.upBuy{margin-top:calc(4*var(--u));padding:calc(8*var(--u)) 0;display:flex;justify-content:center;align-items:center;gap:calc(6*var(--u));border-radius:calc(18*var(--u));background:#34466e;color:#cfe0ff;font-size:calc(34*var(--u));font-weight:800;white-space:pre}
+.upBuy{margin-top:calc(4*var(--u));padding:calc(8*var(--u)) 0;display:flex;justify-content:center;align-items:center;gap:calc(6*var(--u));border-radius:calc(18*var(--u));background:#34466e;color:#cfe0ff;font-size:calc(30*var(--u));font-weight:800;white-space:pre}
 .up.can .upBuy{background:#e8683a;color:#fff}
 .up.max .upBuy{background:none;color:#ffd75e}
 .up.on{border-color:#fff;transform:scale(1.06)}
@@ -110,6 +113,7 @@ body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;trans
 #garageGo{position:absolute;left:50%;bottom:calc(40*var(--u));transform:translateX(-50%);min-width:calc(420*var(--u));min-height:calc(84*var(--u));border-color:#ffffff66;background:#34466e;color:#fff;font:800 calc(44*var(--u)) B,system-ui,sans-serif;cursor:pointer}
 #garageGo.on{background:#e8683a;border-color:#fff;transform:translateX(-50%) scale(1.06)}
 body[data-mode=garage] #pop{top:14%}
+#endExtra{font-size:calc(32*var(--u));color:#cfe0ff}#endExtra.gold{color:#ffd75e}
 #endNext,#endMath{font-size:calc(30*var(--u));color:#cfe0ff}
 #turn{position:fixed;inset:0;z-index:20;background:#1d2b4a;display:none;place-content:center;text-align:center;gap:16px;font-size:24px;padding:24px}#turn b{font-size:64px}
 @media (orientation:portrait) and (pointer:coarse){#turn{display:grid}}
@@ -132,7 +136,7 @@ body[data-mode=garage] #pop{top:14%}
 <div id="end" class="card panel" hidden>
   <h2 id="endTitle">Nice run!</h2><div id="endDist">0 m</div>
   <div class="row"><span><i class="coin"></i> <b id="endCoins">+0</b></span></div>
-  <div id="endBest"></div><div class="hint" id="again">Press OK to go again</div>
+  <div id="endBest"></div><div id="endExtra" hidden></div><div class="hint" id="again">Press OK to go again</div>
 </div>
 <div id="garage" hidden>
   <div id="garageTop" class="out"><h2>Garage</h2><div id="garageCoins">0</div></div>

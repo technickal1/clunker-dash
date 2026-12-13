@@ -1,4 +1,5 @@
-// Clunker Dash's garage: the screen between runs with the three upgrade cards (Launcher, Car, Coins) and Go.
+// Clunker Dash's garage: the screen between runs with the upgrade cards (Launcher, Car, Coins, and the extras such as
+// the Glider, locked until earned on the road) and Go.
 // game.js makes one with RRGarage({...}) and hands it the remote's keys while it is open. Prices come from economy.js.
 // Remote: Left and Right pick a card, OK buys, Down goes to Go, Up comes back. Touch: tap a card to buy, tap Go.
 'use strict';
@@ -10,6 +11,7 @@ function RRGarage(o) {
     { kind: 'launcher', name: 'Launcher' },
     { kind: 'car', name: 'Car' },
     { kind: 'income', name: 'Coins' },
+    ...Object.keys(E.EXTRAS).map(k => ({ kind: k, name: E.EXTRAS[k].name, extra: true })),
   ];
   for (const c of CARDS) {
     const el = document.createElement('div');
@@ -28,6 +30,12 @@ function RRGarage(o) {
   function describe(kind, s) {
     const lv = s[kind] | 0, now = E.stats(s), next = E.stats({ ...s, [kind]: lv + 1 }), max = lv >= E.MAX[kind];
     if (kind === 'launcher') return { now: 'Launch ' + o.speed(now.launch), next: max ? 'As strong as it gets' : 'Next ' + o.speed(next.launch) };
+    if (kind in E.EXTRAS) {
+      const of = E.EXTRAS[kind].parts, f = E.found(s, kind);
+      if (!lv) return { now: 'Find its ' + of + ' parts on the road', next: f + ' of ' + of + ' found so far', gold: f > 0 };
+      const secs = g => g.time.toFixed(1).replace(/\.0$/, '') + ' s';
+      return { now: 'Glides ' + secs(now.glide), next: max ? 'As floaty as it gets' : 'Next ' + secs(next.glide) };
+    }
     if (kind === 'income') return { now: '×' + fmt(now.income) + ' coins', next: max ? 'As rich as it gets' : 'Next ×' + fmt(next.income) };
     const left = E.CAR_EVERY - lv % E.CAR_EVERY;
     if (max) return { now: o.carName(now.tier), next: 'The last rebuild!' };
@@ -43,7 +51,7 @@ function RRGarage(o) {
     $('garageCoins').innerHTML = COIN + coinsText(s.coins | 0);
     for (const c of CARDS) {
       const lv = s[c.kind] | 0, cost = E.price(c.kind, lv), d = describe(c.kind, s), can = s.coins >= cost;
-      c.q('.upLv').textContent = 'Lv ' + lv;
+      c.q('.upLv').textContent = c.extra && !lv ? '🔒' : 'Lv ' + lv;
       // the Car's bar fills towards its next rebuild; the others towards their last level
       const fill = c.kind === 'car' ? (lv >= E.MAX.car ? 1 : (lv % E.CAR_EVERY) / E.CAR_EVERY) : lv / E.MAX[c.kind];
       c.q('.upBar i').style.transform = `scaleX(${fill})`;
@@ -51,8 +59,10 @@ function RRGarage(o) {
       c.q('.upNow').textContent = d.now;
       const n = c.q('.upNext'); n.textContent = d.next; n.classList.toggle('gold', !!d.gold);
       const b = c.q('.upBuy');
-      b.innerHTML = cost === Infinity ? 'All done' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
-      c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity);
+      const locked = !!c.extra && !lv;
+      c.el.classList.toggle('locked', locked);
+      b.innerHTML = locked ? 'Not found yet' : cost === Infinity ? 'All done' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
+      c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity && !locked);
     }
   }
   function focus() {
