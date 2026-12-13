@@ -1015,16 +1015,14 @@ function press(key, down) {
 }
 // The TV's update screen. install.sh asks the running app to show it (with the update's top three changes) just
 // before it installs the new version, so the game doesn't just vanish, and opens the new one with ?updated, which shows
-// "Updated!" and the same list (update.txt, from tv/update-notes.txt) until a key is pressed or 10 s pass.
+// "Updated!" and the same list (update.txt, from tv/update-notes.txt) until a key is pressed.
 function showUpdate(done, notes) {
   $('updHead').textContent = done ? 'Updated!' : 'Updating…';
   $('updSub').textContent = done ? 'What\'s new:' : 'Back in a moment! What\'s new:';
   $('updList').innerHTML = notes.slice(0, 3).map(n => `<li>${n.replace(/[<>&]/g, '')}</li>`).join('');
   $('update').hidden = false; $('update').classList.toggle('done', done);
-  if (done) { // the 10 s only count while it's on screen (the TV may be asleep when the update lands)
-    const hideLater = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', hideLater); setTimeout(() => { $('update').hidden = true; }, 10000); };
-    if (document.hidden) document.addEventListener('visibilitychange', hideLater); else hideLater();
-  }
+  // "Updated!" stays until a key is pressed: the TV may be asleep when the update lands, and a page can't tell
+
 }
 window.rrUpdating = notes => showUpdate(false, String(notes || '').split('|').map(s => s.trim()).filter(Boolean));
 if (/[?&]updated\b/.test(location.search)) fetch('update.txt').then(r => r.ok ? r.text() : '').then(t => { const n = t.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#')); if (n.length) showUpdate(true, n); }).catch(() => {});
@@ -1138,7 +1136,7 @@ showJoin();
 const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
 // The driving camera, by the Camera setting: how far behind (m), how high, how far ahead it looks and how high there.
 // Close (Nick, 2026-12-13) sits low right behind the car so it fills the bottom of the screen; Far is about the old view.
-const CAMS = { close: { back: 4.3, up: 2.2, ahead: 12, look: 1, name: 'Close' }, medium: { back: 5.4, up: 2.6, ahead: 12, look: 1, name: 'Medium' }, far: { back: 11.5, up: 5, ahead: 14, look: 1.1, name: 'Far' } };
+const CAMS = { close: { back: 5, up: 2.4, ahead: 11, look: .7, name: 'Close' }, medium: { back: 5.4, up: 2.6, ahead: 12, look: 1, name: 'Medium' }, far: { back: 11.5, up: 5, ahead: 14, look: 1.1, name: 'Far' } };
 const camOf = () => CAMS[settings.cam] || CAMS.close;
 let camD = null; // the car's d the camera last followed
 const mCar = M4.make(), mBase = M4.make(), mTmp = M4.make(), mTmp2 = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
