@@ -1,10 +1,12 @@
 // Clunker Dash's economy: what the upgrades cost, what each level does, what each road pays, and when roads open.
-// Pure numbers, no page or drawing, so the tools (tools/econ-sim.js, tools/sim.mjs) and Node tests can load it as is.
+// Pure numbers, no page or drawing, so the tools (tools/econ-real.mjs, tools/sim.mjs) and Node tests can load it as is.
 //
-// Six roads, one car each. The Car is built up 10 levels on each road (save.car runs 0 to 60): level 10 is the
-// Clunker fully built and also the Family Wagon's bare frame, once Desert Canyon is open. A road opens when the one
-// before it is finished AND its car is fully built. Launcher, Coins and the extras carry over to every road.
-// Tuned with tools/econ-sim.js so a family buys something after nearly every run and spends 20 to 30 minutes a road.
+// Six roads, one car each, and every road stands on its own: it has its own Launcher (8 levels), Car (10 levels: a
+// bare frame to the finished car) and Coins (5 levels), and its own extra. Only coins carry from road to road.
+// save.launcher, save.car and save.income are the levels on the road being played (save.road); game.js keeps the
+// other roads' levels in save.roads[i].lv and swaps them in when the road changes. A road opens when the one before
+// it is finished AND its car is fully built.
+// Tuned with tools/econ-real.mjs (bots play the real game) for 15 to 30 minutes a road, a bit longer each road.
 'use strict';
 const RREcon = (() => {
   const KINDS = ['launcher', 'car', 'income'];
@@ -24,7 +26,11 @@ const RREcon = (() => {
     chute: { name: 'Parachute', full: 'parachute', road: 4, parts: 3, partNames: ['Canopy', 'Lines', 'Pack'], hint: 'It opens by itself when you fall.' },
     shield: { name: 'Shield', full: 'heat shield', road: 5, parts: 3, partNames: ['Nose plate', 'Side plates', 'Cooler'], hint: 'Nothing can crash your car now.' },
   };
-  const MAX = { launcher: 8 * ROADS, car: PER_ROAD * ROADS, income: 5 * ROADS, glider: 5 };
+  // Levels per road (each road starts again at 0): the garage draws one bar block per level.
+  const PER = { launcher: 8, car: PER_ROAD, income: 5 };
+  const MAX = { ...PER };
+  for (const k in EXTRAS) MAX[k] = 5;
+  const perRoad = kind => MAX[kind] | 0;
   const clampRoad = r => Math.max(0, Math.min(ROADS - 1, r | 0));
 
   // ---------- Roads ----------
@@ -34,84 +40,74 @@ const RREcon = (() => {
   const pay = road => PAY[clampRoad(road)];
   // Beating a finished road's best time pays this, times the road's pay.
   const timeBonus = road => Math.round(150 * pay(road));
-  // How hard each road's surface pulls the car back (m/s²). Longer roads take more: with the faster cars they need,
-  // that keeps a run to well under a minute.
-  const ROLL = [1.15, 1.45, 1.75, 2.05, 2.35, 2.65];
-  // The highest road open in this save. save.roads[i] = { best, time, done }.
+  // Each road is Meadow Hills made bigger. With K = length / 1000, launch speeds grow by K^.75 (times the road's own
+  // SPEED, which evens out its hills), the road's pull (roll) by K^.5 and the air's share of speed² (drag) shrinks by
+  // 1/K, so the same levels reach the same share of every road, and a run on Volcano lasts only about a third longer
+  // than on Meadow Hills (not four times).
+  const K = LENGTH.map(l => l / LENGTH[0]);
+  const SPEED = [1.1, 1.32, 1.32, 1.43, 1.27, 1.43]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
+  const ROLL = K.map(k => 1.15 * Math.sqrt(k));
+  const DRAG = K.map(k => .0002 / k);
+  // A road's levels: the flat fields for the road being played, save.roads[r].lv for the others.
+  const lvOf = (save, r) => r === (save.road | 0) ? save : save.roads?.[r]?.lv || {};
+  // The highest road open in this save. save.roads[i] = { best, time, done, lv }.
   function unlocked(save) {
     let r = 0;
-    while (r < ROADS - 1 && save.roads?.[r]?.done && (save.car | 0) >= PER_ROAD * (r + 1)) r++;
+    while (r < ROADS - 1 && save.roads?.[r]?.done && (lvOf(save, r).car | 0) >= PER_ROAD) r++;
     return r;
   }
   // What's still needed to open the next road, or null when every road is open.
   function toUnlock(save) {
     const r = unlocked(save);
     if (r >= ROADS - 1) return null;
-    return { road: r + 1, built: Math.min(PER_ROAD, (save.car | 0) - PER_ROAD * r), of: PER_ROAD, finished: !!save.roads?.[r]?.done };
+    return { road: r + 1, built: Math.min(PER_ROAD, lvOf(save, r).car | 0), of: PER_ROAD, finished: !!save.roads?.[r]?.done };
   }
-  // The car on screen: which car (tier) and how far it's built, 0 (bare frame) to 10 (finished).
-  function carOf(save) {
-    const c = save.car | 0, tier = Math.min(Math.floor(c / PER_ROAD), unlocked(save));
-    return { tier, stage: Math.min(PER_ROAD, c - PER_ROAD * tier) };
-  }
+  // The car on screen: the road's car (tier) and how far it's built, 0 (bare frame) to 10 (finished).
+  const carOf = save => ({ tier: clampRoad(save.road), stage: Math.min(PER_ROAD, save.car | 0) });
 
   // ---------- Prices ----------
-  // Each road has its own share of every upgrade: 10 Car levels, 8 Launcher levels and 5 Coins levels. They carry
-  // over, but more can only be bought once the next road is open, so no road can be skipped by piling on Launcher, and
-  // every road has something new to buy. On road r, an upgrade's levels cost SCALE[r] * BASE * GROW^(level on this
-  // road): cheap at the start of each road, dearer towards its end.
-  const PER = { launcher: 8, car: PER_ROAD, income: 5 };
+  // On road r, level n of an upgrade costs SCALE[r] * BASE * GROW^n: cheap at the start of each road, dearer towards
+  // its end, and each road dearer than the last as it pays more.
   const BASE = { launcher: 80, car: 100, income: 150, glider: 400 };
   const GROW = { launcher: 1.15, car: 1.15, income: 1.2, glider: 1.6 };
-  const SCALE = [2.2, 21.8, 58.3, 135, 280, 532]; // each road's prices, from what it pays (tools/econ-calibrate.js --prices)
+  const SCALE = [5, 14, 24, 37, 60, 80]; // each road's prices, from what it pays (tools/econ-real.mjs)
   // Extras: 5 levels each, priced like the road they're found on (the glider's 400 on Meadow Hills, scaled up).
-  for (const [k, x] of Object.entries(EXTRAS)) { MAX[k] = 5; BASE[k] = Math.round(400 * SCALE[x.road] / SCALE[0]); GROW[k] = 1.6; }
+  for (const [k, x] of Object.entries(EXTRAS)) { BASE[k] = Math.round(400 / SCALE[0] * SCALE[x.road]); GROW[k] = 1.6; }
   const friendly = v => v < 100 ? Math.round(v / 5) * 5 : v < 1000 ? Math.round(v / 10) * 10 : v < 10000 ? Math.round(v / 50) * 50 : v < 100000 ? Math.round(v / 500) * 500 : Math.round(v / 5000) * 5000;
-  // How many levels of an upgrade the open roads allow. A car built but stuck short of the finish may also take the
-  // next road's Launcher levels, so a family that can't reach the finish yet always has a way to get there.
-  function cap(kind, save) {
-    if (!(kind in PER)) return MAX[kind];
-    const r = unlocked(save), stuck = kind === 'launcher' && (save.car | 0) >= PER_ROAD * (r + 1) && !save.roads?.[r]?.done;
-    return Math.min(MAX[kind], PER[kind] * (r + 1 + stuck));
-  }
-  // Price of going from level n to n+1; Infinity at the top, or past what the open roads allow (pass the save).
+  // How many levels of an upgrade a road has (kept for older callers: the same on every road now).
+  const cap = kind => perRoad(kind);
+  // Price of going from level n to n+1 on the save's road (Meadow Hills without a save); Infinity at the top.
   function price(kind, level, save) {
     if (!(kind in MAX)) throw new Error('no upgrade called ' + kind);
     level = level | 0;
-    if (level >= MAX[kind] || save && level >= cap(kind, save)) return Infinity;
+    if (level >= MAX[kind]) return Infinity;
     if (kind in EXTRAS) return level < 1 ? Infinity : friendly(BASE[kind] * Math.pow(GROW[kind], level - 1)); // earned first, then upgraded
-    const r = Math.min(ROADS - 1, Math.floor(level / PER[kind]));
-    return friendly(SCALE[r] * BASE[kind] * Math.pow(GROW[kind], level - PER[kind] * r));
+    return friendly(SCALE[clampRoad(save?.road)] * BASE[kind] * Math.pow(GROW[kind], level));
   }
-  const carCap = save => cap('car', save);
+  const carCap = () => PER_ROAD;
 
   // ---------- What the levels do ----------
-  // Launch speed is the Launcher's spring times the car. A Car level adds a share of speed that differs by road, so
-  // a new road's bare frame is exactly as fast as the car just finished, and its 10 levels take the car from about
-  // half of the new road to the finish (checked in tools/econ-sim.js).
-  const CAR_STEP = [.074, .019, .025, .016, .019, .016];
-  function carMult(C) {
-    let m = 1;
-    for (let r = 0; r < ROADS && C > 0; r++) { const n = Math.min(C, PER_ROAD); m *= Math.pow(1 + CAR_STEP[r], n); C -= n; }
-    return m;
-  }
-  const tier = car => Math.min(TIERS - 1, Math.floor((car | 0) / PER_ROAD)); // the car a Car level belongs to
+  // Launch speed is the Launcher's spring times the car, times the road's own scale (see K above). Each Car level adds
+  // 7.4%, so the finished car launches about twice as fast as its bare frame.
+  const CAR_STEP = .11;
+  const tier = () => 0; // older name: the car now belongs to the road (carOf)
   const spring = L => 16 + .75 * L; // the Launcher's push, m/s at full power before the car's share
-  // lv is the save, or anything with the levels; lv.road picks the road's surface.
+  // lv is the save, or anything with the levels; lv.road picks the road. Only this road's levels and extra count.
   function stats(lv) {
-    const L = lv.launcher | 0, C = Math.min(lv.car | 0, MAX.car), I = lv.income | 0, G = Math.min(lv.glider | 0, MAX.glider), road = clampRoad(lv.road);
-    const X = k => Math.min(lv[k] | 0, MAX[k]), pick = (k, a) => X(k) ? a[X(k) - 1] : 0; // an extra's level, and its number at that level
-    const launch = spring(L) * carMult(C);
-    const roll = ROLL[road] * Math.pow(.985, Math.max(0, C - PER_ROAD * road)); // a better car than the road's own rolls on
+    const road = clampRoad(lv.road), L = Math.min(lv.launcher | 0, MAX.launcher), C = Math.min(lv.car | 0, MAX.car), I = Math.min(lv.income | 0, MAX.income);
+    const X = k => EXTRAS[k].road === road ? Math.min(lv[k] | 0, MAX[k]) : 0, pick = (k, a) => X(k) ? a[X(k) - 1] : 0; // an extra's level here, and its number at that level
+    const G = X('glider');
+    const launch = spring(L) * Math.pow(1 + CAR_STEP, C) * Math.pow(K[road], .75) * SPEED[road];
+    const roll = ROLL[road];
     return {
       launch,                                  // m/s at full power
       top: launch * .8,                        // m/s that hills can push it to; a launch or boost over it is kept
       roll,                                    // m/s² the road takes off
-      drag: .0002,                             // the air's share of speed²
-      climb: Math.max(.55, .92 - .012 * C),    // how much of a hill's pull the car feels going up (down is always .92)
+      drag: DRAG[road],                        // the air's share of speed²
+      climb: .92 - .015 * C,                   // how much of a hill's pull the car feels going up (down is always .92)
       income: 1 + .15 * I,                     // coins multiplier, for every meter and flag
       pay: pay(road),                          // coins a meter on this road, before the multiplier
-      tier: tier(C),
+      tier: road,
       // the glider: how long its wings hold it up (s), how fast it sinks meanwhile (m/s) and how much speed the air
       // takes (m/s²); null until earned. One glide covers at most 7.5% to 13.5% of the road (by Glider level) at
       // the car's launch speed, and the air takes most of what the road would, so gliding carries the car well
@@ -164,7 +160,7 @@ const RREcon = (() => {
     if (best) best.short = Math.max(0, best.cost - (save.coins | 0));
     return best;
   }
-  // Coins paid for Car levels past 10 on the old one-road prices (100 base, ×1.25 a level to 10, then ×1.12),
+  // Old saves: coins paid for Car levels past 10 on the old one-road prices (100 base, ×1.25 a level to 10, then ×1.12),
   // given back when an old save moves to roads.
   function refund(oldCar) {
     let sum = 0;
@@ -173,8 +169,8 @@ const RREcon = (() => {
   }
   const shop = extra => [...KINDS, extra in EXTRAS ? extra : 'glider']; // what a road's garage sells
   return {
-    KINDS, EXTRAS, UPGRADES, ROADS, PER_ROAD, PER, CAR_EVERY, TIERS, LENGTH, MAX, BASE, GROW, SCALE, CAR_STEP, PAY, ROLL,
-    shop, price, cap, spring, tier, carOf, carCap, unlocked, toUnlock, pay, timeBonus, stats, canBuy, buy, next, found, hasPart, findPart, refund,
+    KINDS, EXTRAS, UPGRADES, ROADS, PER_ROAD, PER, CAR_EVERY, TIERS, LENGTH, MAX, BASE, GROW, SCALE, CAR_STEP, PAY, ROLL, DRAG, SPEED, K,
+    perRoad, lvOf, shop, price, cap, spring, tier, carOf, carCap, unlocked, toUnlock, pay, timeBonus, stats, canBuy, buy, next, found, hasPart, findPart, refund,
   };
 })();
 if (typeof module !== 'undefined') module.exports = RREcon;
