@@ -35,7 +35,8 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 #markerRun{position:absolute;inset:0;will-change:transform}
 #marker{position:absolute;top:50%;left:0;width:calc(34*var(--u));height:calc(34*var(--u));margin:calc(-17*var(--u)) 0 0 calc(-17*var(--u));border-radius:50%;background:#e8683a;border:calc(4*var(--u)) solid #fff}
 #prompt{position:fixed;left:50%;bottom:calc(44*var(--u));transform:translateX(-50%);padding:calc(10*var(--u)) calc(34*var(--u));font-size:calc(40*var(--u));font-weight:800;white-space:nowrap;pointer-events:none}
-body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
+body[data-mode=ready] #prompt,body[data-mode=pull] #prompt{left:var(--pad);transform:none} /* off to the side, so the spring behind the car shows */
+body[data-mode=ready] #prompt{animation:breathe2 1.4s ease-in-out infinite;transform-origin:left center}
 @keyframes breathe{50%{transform:translateX(-50%) scale(1.06)}}
 /* The launch bar. The gold end is striped as well as gold, so it reads without color. */
 #power{position:fixed;right:calc(var(--pad) + 36*var(--u));bottom:calc(150*var(--u));width:calc(58*var(--u));height:calc(380*var(--u));border-radius:calc(29*var(--u));overflow:hidden;background:#1d2b4acc;border:calc(5*var(--u)) solid #fff;pointer-events:none}
