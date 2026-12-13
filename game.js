@@ -187,30 +187,25 @@ function arch(m, d, finish) {
   if (finish) for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { const x0 = c - RW - .6 + i * (2 * RW + 1.2) / 12; m.box(x0, y + H - 1.6 + j * .8, d - .15, x0 + (2 * RW + 1.2) / 12, y + H - .8 + j * .8, d + .15, (i + j) & 1 ? [30, 30, 36] : [250, 250, 250]); }
   else { m.box(c - RW - .6, y + H - 1.4, d - .15, c + RW + .6, y + H, d + .15, [255, 196, 50]); for (let i = 0; i < 6; i++) m.box(c - RW + i * 2.1, y + H - 1.15, d - .2, c - RW + i * 2.1 + .9, y + H - .25, d + .2, [240, 110, 40]); }
 }
-// The launcher's base and frame: a hazard-striped slab and two posts with a bar. The spring and plate move, so they are drawn apart.
+// The launcher is just a spring and a small peg it pushes from, so the car stays in view.
 function launchPad(m, k) {
   if (k !== 0) return;
   const y = roadY(0);
-  m.box(-2.7, y, -9, 2.7, y + .12, 1.2, [92, 96, 108], 0, 0, [92, 96, 108]);
-  for (let i = 0; i < 8; i++) { const z = -9 + i * 1.25; m.box(-2.75, y + .02, z, -2.35, y + .14, z + .62, [255, 200, 40]); m.box(2.35, y + .02, z, 2.75, y + .14, z + .62, [255, 200, 40]); }
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 6; i++) m.box(s * 2.45 - .28, y + i * .6, -1.28, s * 2.45 + .28, y + (i + 1) * .6, -.72, i & 1 ? [36, 36, 42] : [255, 200, 40]);
-  }
-  m.box(-2.75, y + 3.6, -1.32, 2.75, y + 4.2, -.68, [210, 70, 50]);
-  m.box(-1.1, y + .12, -9, 1.1, y + 1.8, -8.4, [80, 84, 96]); // the back stop the spring pushes from
+  m.box(-.45, y, -9, .45, y + .7, -8.4, [80, 84, 96], .06, .06); // the peg
+  m.box(-.6, y, -9.2, .6, y + .06, -8.2, [255, 200, 40]);       // its footing
 }
-// The spring: a coil one unit long along +z, stretched to fit.
-function springMesh() {
-  const m = new Mesh(true), N = 7 * 12, R = .62, t = .11;
+// The spring: a coil one unit long along +z, stretched to fit. It grows bigger, thicker and warmer with Launcher levels.
+const springLook = L => { const k = Math.sqrt(clamp(L / 30, 0, 1)); return { r: .3 + .3 * k, t: .05 + .07 * k, col: [200 + 55 * k, 205 - 25 * k, 220 - 170 * k] }; };
+function springMesh(L) {
+  const m = new Mesh(true), { r: R, t, col } = springLook(L), coils = 6 + Math.round(L / 6), N = coils * 12, h = R + .08;
   for (let i = 0; i < N; i++) {
     const a0 = i / 12 * 6.2832, a1 = (i + 1) / 12 * 6.2832, z0 = i / N, z1 = (i + 1) / N;
-    const p = (a, z, r) => [Math.cos(a) * r, .95 + Math.sin(a) * r, z];
-    m.quad(p(a0, z0, R - t), p(a1, z1, R - t), p(a1, z1, R + t), p(a0, z0, R + t), [200, 205, 220], [0, .95, (z0 + z1) / 2]);
-    m.quad(p(a0, z0 - .012, R), p(a1, z1 - .012, R), p(a1, z1 + .012, R), p(a0, z0 + .012, R), [170, 176, 196], [0, .95, (z0 + z1) / 2]);
+    const p = (a, z, r) => [Math.cos(a) * r, h + Math.sin(a) * r, z];
+    m.quad(p(a0, z0, R - t), p(a1, z1, R - t), p(a1, z1, R + t), p(a0, z0, R + t), col, [0, h, (z0 + z1) / 2]);
+    m.quad(p(a0, z0 - t * .12, R), p(a1, z1 - t * .12, R), p(a1, z1 + t * .12, R), p(a0, z0 + t * .12, R), col.map(v => v * .85), [0, h, (z0 + z1) / 2]);
   }
   return m;
 }
-function plateMesh() { const m = new Mesh(); m.box(-1.1, .12, -.35, 1.1, 1.8, 0, [228, 70, 52]); m.box(-.9, .3, -.36, .9, .5, -.33, [255, 200, 40]); return m; }
 function shadowMesh() { const m = new Mesh(), c = [58, 60, 68]; m.quad([-1.3, 0, -2.3], [1.3, 0, -2.3], [1.3, 0, 2.4], [-1.3, 0, 2.4], c, 'flat'); m.quad([-1.1, 0, 2.4], [1.1, 0, 2.4], [.9, 0, 2.7], [-.9, 0, 2.7], c, 'flat'); m.quad([-.9, 0, -2.6], [.9, 0, -2.6], [1.1, 0, -2.3], [-1.1, 0, -2.3], c, 'flat'); return m; }
 function mountainsMesh() {
   const m = new Mesh(), R = ROAD.mountain;
@@ -228,6 +223,7 @@ let gfx = null;
 try { gfx = Gfx(canvas); } catch (e) { console.log('WebGL failed: ' + e.message); }
 if (!gfx) { $('nogl').hidden = false; $('title').hidden = true; return; }
 const pieces = new Map(), meshes = {};
+let springAt = -1; // the Launcher level the spring mesh was built for
 let carModel, wheelMesh, flameMesh = null, shownTier = -1;
 // The car for the Car level: rebuilt every RREcon.CAR_EVERY levels (garage.js), so this runs again then.
 function setCar(t = carTier()) {
@@ -241,7 +237,7 @@ function setCar(t = carTier()) {
 }
 function buildModels() {
   carModel = null; setCar();
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.spring = gfx.upload(springMesh()); meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); springAt = -1; meshes.spring = null; meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 buildModels();
@@ -574,8 +570,8 @@ function frame(now) {
   // the launcher's moving parts
   if (cam.z < 60) {
     const y0 = roadY(0), len = Math.max(.6, S.springD - -8.4);
+    if (springAt !== (save.launcher | 0)) { if (meshes.spring) meshes.spring.free(); springAt = save.launcher | 0; meshes.spring = gfx.upload(springMesh(springAt)); }
     gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, -8.4, 0, 0, 0, 1, 1, len));
-    gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, S.springD + .05));
   }
   // boost strips, cones and puddles ahead
   for (let i = thingAt; i < things.length; i++) {
