@@ -108,8 +108,8 @@ function buildThings() {
   }
   // things a road places exactly (City's gaps), with nothing else on top of them
   for (const f of ROAD.fixed || []) {
-    for (let i = out.length - 1; i >= 0; i--) if (out[i].kind !== 'ramp' && Math.abs(out[i].d - f.d) < f.hl + 10) out.splice(i, 1);
-    out.push({ ...f });
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].kind !== 'ramp' && !out[i].fixed && Math.abs(out[i].d - f.d) < f.hl + 10) out.splice(i, 1);
+    out.push({ ...f, fixed: true }); // (exact things never clear each other: Sky Hop's rings float over its gaps)
   }
   // the road's extra: three parts, two by the road, the last in the air just past a ramp, so you have to jump for it
   if (hasExtra()) (ROAD.parts || []).forEach((p, i) => out.push({ kind: 'part', i, ...p, hw: 1.5, hl: 1.6 }));
@@ -118,7 +118,7 @@ function buildThings() {
 buildThings();
 // A part already found is gone from the road for good; hit marks it (and anything driven over this run).
 // The road's extra (its 3 parts lie on this road) and the garage's cards for it: the three upgrades, then the extra.
-const extraOf = () => hasExtra() ? ROAD.extra : 'glider', shopOf = () => RREcon.shop(extraOf());
+const extraOf = () => hasExtra() ? ROAD.extra : null, shopOf = () => RREcon.shop(extraOf());
 const markThings = () => { for (const t of things) t.hit = t.kind === 'part' && RREcon.hasPart(save, ROAD.extra, t.i) ? -1 : 0; };
 markThings();
 let thingAt = 0; // the first thing not yet behind the car
@@ -239,7 +239,7 @@ function piece(k) {
   const us = [-170, -120, -82, -55, -38, -27, -19, -13, -RW - 1.5, RW + 1.5, 13, 19, 27, 38, 55, 82, 120, 170];
   for (let i = 0; i < rows; i++) {
     const da = d0 + i * STEP, db = da + STEP, ca = curveX(da), cb = curveX(db);
-    for (let j = 0; j < us.length - 1; j++) {
+    for (let j = 0; R.grid !== false && j < us.length - 1; j++) { // (Sky Hop has no ground: its islands are its own)
       const u0 = us[j], u1 = us[j + 1];
       const p00 = [ca + u0, groundY(u0, da), da], p10 = [ca + u1, groundY(u1, da), da], p01 = [cb + u0, groundY(u0, db), db], p11 = [cb + u1, groundY(u1, db), db];
       if (u0 === -RW - 1.5) { m.quad(p00, p01, p11, p10, R.shoulder || [168, 160, 140], 'up'); continue; } // the shoulder under the road
@@ -398,7 +398,9 @@ const steerInput = () => {
 
 // ---------- Game steps, 60 a second whatever the frame rate, so every device pays the same ----------
 const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 1.5;
+let clock = 0; // seconds of game steps, in every mode: what turns Sky Hop's fans and slides its bumpers
 function step() {
+  clock += DT;
   const st = stats();
   if (S.mode === 'pull') {
     S.pullT += DT;
@@ -417,6 +419,13 @@ function step() {
     if (S.y < n.y) { S.y = n.y; S.vy = S.vy < -2 ? -S.vy * .35 : 0; S.shake = Math.max(S.shake, .12); }
     S.shake = Math.max(0, S.shake - DT);
     if (n.t > 1.6) { S.net = null; S.air = false; S.gliding = false; S.d = n.d; S.y = n.y; S.v = 0; S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
+    return;
+  }
+  if (S.fall) { // dropped off an island (Sky Hop): it tumbles down into the clouds, and the run ends at the edge it went over
+    const f = S.fall; f.t += DT;
+    S.v = Math.max(0, S.v - 4 * DT); S.d += S.v * DT * .5; S.vy -= 9.8 * DT; S.y += S.vy * DT;
+    S.shake = Math.max(0, S.shake - DT);
+    if (f.t > 1.7) { S.fall = null; S.air = false; S.gliding = false; S.d = f.at; S.y = baseY(S.u, S.d); S.v = 0; S.vy = 0; S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
     return;
   }
   const slope = slopeAt(S.d);
@@ -439,6 +448,7 @@ function step() {
   // on a bend the car runs wide a little, so steering matters
   S.drift = S.air ? S.drift * (1 - DT * 2) : clamp(S.drift + curveDDX(S.d) * S.v * S.v * .35 * DT, -4, 4) * (1 - DT * .8);
   S.u += (S.vu + S.drift) * DT;
+  if (ROAD.rails && Math.abs(S.u) > EDGE) { S.u = Math.sign(S.u) * EDGE; S.vu = -Math.sign(S.u) * 1.5; S.drift = 0; S.v *= 1 - .4 * DT; S.scrape = .25; } // Sky Hop's rails: the car bumps along them
   if (grass) S.vu += (groundAt(-S.u - .5, S.d) - groundAt(-S.u + .5, S.d)) * -6 * DT; // the bank leans the car back toward the road
   if (Math.abs(S.u) > OFF) { S.u = Math.sign(S.u) * OFF; S.vu = 0; S.drift = 0; S.v *= 1 - .8 * DT; S.scrape = .25; } // the hills stop it
   if (S.mode === 'run' && Math.abs(S.u) > RW && (!S.air || S.y - baseY(S.u, S.d) < 2.5)) crashCheck(); // high enough flies over the trees
@@ -449,7 +459,7 @@ function step() {
     const r = S.ramp;
     if (Math.abs(r.u - S.u) > r.hw + .7 || S.v < 1.6) S.ramp = null; // steered off its side, or too slow to get up it
     else if (S.d >= r.d + r.hl) {
-      S.ramp = null; S.air = true; S.jumps++; S.y = baseY(S.u, S.d) + r.h; S.vy = clamp(S.v * .32, 3.5, 9);
+      S.ramp = null; S.air = true; S.jumps++; S.y = baseY(S.u, S.d) + r.h; S.vy = clamp(S.v * .32, 3.5, 9); if (ROAD.kick) S.vy = ROAD.kick(S.v, S.d, S.vy); // (Sky Hop's kickers aim for the next island)
       pop('Jump!', '');
     }
   }
@@ -467,7 +477,7 @@ function step() {
     if (S.y <= g) { // touch down: the bounce springs may send it straight back up
       const how = RRPlay.land(S, st, pop);
       if (how === 'bounce') { S.y = g; S.gliding = false; }
-      else { if (how === 'hard') { S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.y = g; S.vy = 0; }
+      else { if (how === 'hard') { if (!ROAD.softLand) S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.y = g; S.vy = 0; } // (Sky Hop's hops land hard by design: a bump, no speed lost)
     }
   }
   if (S.springD < S.d - 1.95 && S.springD < -1.95) S.springD = Math.min(-1.95, S.d - 1.95);
@@ -485,7 +495,10 @@ function step() {
       else if (r) pop(X.name + ' part ' + r.found + ' of ' + r.of + '!', 'gold');
       continue;
     }
-    if (high > .5) continue; // flying over it
+    const hz0 = ROAD.hazards?.[t.kind];
+    if (hz0?.air) { if (Math.abs(high + .8 - t.h) > 1.7) continue; } // a thing in the air (Sky Hop's rings): only at its height
+    else if (high > .5) continue; // flying over it
+    if (hz0?.miss?.(S, t, clock)) continue; // a moving thing that isn't where the car is just now (a fan's blade, a bumper)
     if (t.kind === 'ramp') { if (!S.air && !S.ramp && S.d < t.d + t.hl - .3 && Math.abs(t.u - S.u) < t.hw + .4) { S.ramp = t; t.hit = S.runT; } continue; }
     t.hit = S.runT;
     if (t.kind === 'boost') { S.v += 3; pop('Boost!', 'gold'); }
@@ -510,7 +523,10 @@ function step() {
   if (S.mode === 'stop' && S.v <= 0 && !S.air) finish();
 }
 // What a road's own hazards (roads.js hazards[kind].hit) get to act with.
-const API = { pop, baseY, RW, EDGE, crash(say) { S.damage++; S.shake = .45; pop(say || 'Crash!', ''); },
+const API = { pop, baseY, RW, EDGE, clock: () => clock,
+  // the car drops off the road into the drop below, and the run ends where it went over, at (Sky Hop's gaps)
+  fall(say, at) { if (S.fall || S.net) return; S.fall = { t: 0, at: Math.max(0, Math.min(S.d - 1, at ?? S.d)) }; S.air = true; S.gliding = false; S.ramp = null; S.vy = Math.min(S.vy, 0); S.chute = false; pop(say || 'Whoa!', ''); },
+  crash(say) { S.damage++; S.shake = .45; pop(say || 'Crash!', ''); },
   // the car drops into a net at (d, y) and the run ends there (City Rooftops' gaps)
   net(d, y, say) { if (S.net) return; S.net = { d, y, t: 0 }; if (!S.air) S.y = baseY(S.u, S.d); S.air = true; S.gliding = false; S.ramp = null; S.vy = Math.min(S.vy, 0); pop(say || 'Caught!', ''); } };
 // Trees and rocks: a crash, a dent and smoke, and the car loses speed for the rest of the run. Bushes just slow it.
@@ -637,13 +653,13 @@ function roadMeshes(fresh) {
   if (fresh && meshes.mountains) meshes.mountains.free();
   meshes.mountains = gfx.upload(backdropMesh());
   for (const k in hazardMeshes) { if (fresh) hazardMeshes[k].free(); delete hazardMeshes[k]; }
-  for (const [k, h] of Object.entries(ROAD.hazards || {})) if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh());
+  for (const [k, h] of Object.entries(ROAD.hazards || {})) { if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh()); if (h.rotor) hazardMeshes[k + '>'] = gfx.upload(h.rotor()); }
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 function reset() {
   if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
   touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
-  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null }); runId++; smoke.length = 0;
+  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, fall: null }); runId++; smoke.length = 0;
 }
 
 // ---------- Screens ----------
@@ -889,6 +905,7 @@ function frame(now) {
   let carY = S.air ? S.y : under, pitch = Math.atan(slopeAt(d) * 2) * .5;
   if (S.ramp) { const r = S.ramp, k = clamp((d - (r.d - r.hl)) / (2 * r.hl), 0, 1); carY += k * r.h; pitch += Math.atan(r.h / (2 * r.hl)) * Math.min(1, k * 4); }
   if (S.air) pitch = Math.atan(S.vy / Math.max(S.v, 5)) * (S.gliding ? .35 : .7);
+  if (S.fall) pitch -= S.fall.t * 1.6; // tumbling nose first into the clouds
   const air = Math.max(0, carY - under); // how high it flies, for the camera
   const bank = offRoad && !S.air ? Math.atan(groundAt(-S.u + .6, d) - groundAt(-S.u - .6, d)) * .8 : 0;
   // where the camera wants to be
@@ -910,6 +927,7 @@ function frame(now) {
     ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? 4.2 : 5.6) + air * .75 + wing * 2.2; ez = b; // up with it when it flies
     // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
     const ah = d + (moving ? 14 : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? 1.1 : .2) + air * .6; lz = ah;
+    if (S.fall) { ly = Math.min(ly, carY) - 2; lz = d + 6; } // falling: look down after it
     if (!moving) { ex = carX - 5.5; ey = roadY(d) + 3.6; ez = d - 7.5; lx = carX - .5; ly = roadY(d) + .5; lz = d - 1.8; } // before the launch: from the side and behind, so the spring and plate show
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
@@ -937,10 +955,14 @@ function frame(now) {
       else { const k = S.runT - t.hit; if (k < 1.4) gfx.draw(meshes.cone, M4.place(mTmp, x + Math.sign(t.u - S.u || 1) * -2 * k, y + 5 * k - 9 * k * k, t.d + (t.hitV || 10) * .8 * k, ty + k * 9, k * 7)); }
     } else if (t.kind === 'part') { if (!t.hit) gfx.draw(meshes.part, M4.place(mTmp, x, y + t.h + Math.sin(now * .003 + t.i) * .15, t.d, now * .0025)); }
     else if (t.kind === 'ramp') gfx.draw(meshes.ramp, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)), 0, t.hw / RAMP.hw, 1, 1));
-    else { const hm = t.kind === 'boost' ? meshes.boost : t.kind === 'puddle' ? meshes.puddle : hazardMeshes[t.kind]; if (hm) gfx.draw(hm, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)))); } // the road's own hazards: ice, sand, lava...
+    else { // the road's own hazards: ice, sand, lava... and Sky Hop's moving ones (a bumper sliding, a fan's blades turning)
+      const hm = t.kind === 'boost' ? meshes.boost : t.kind === 'puddle' ? meshes.puddle : hazardMeshes[t.kind], mv = ROAD.hazards?.[t.kind]?.move?.(t, clock);
+      if (hm) gfx.draw(hm, M4.place(mTmp, x - (mv ? mv.du : 0), y + .03, t.d, ty, mv ? 0 : Math.atan(slopeAt(t.d))));
+      const rot = mv && hazardMeshes[t.kind + '>']; if (rot) gfx.draw(rot, M4.place(mTmp, x, y + ROAD.hazards[t.kind].hub, t.d, ty, 0, mv.roll));
+    }
   }
   // the car, its shadow and wheels
-  { const k = 1 / (1 + air * .08); gfx.draw(meshes.shadow, M4.place(mTmp, carX, under + .04, d, yaw, S.air ? Math.atan(slopeAt(d) * 2) * .5 : pitch, 0, k, 1, k)); } // stays on the ground, smaller the higher it flies
+  if (!ROAD.hole?.(d)) { const k = 1 / (1 + air * .08); gfx.draw(meshes.shadow, M4.place(mTmp, carX, under + .04, d, yaw, S.air ? Math.atan(slopeAt(d) * 2) * .5 : pitch, 0, k, 1, k)); } // stays on the ground, smaller the higher it flies
   const bounce = S.mode === 'run' && !S.air ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = (S.gliding ? clamp(S.vu * .05, -.3, .3) /* a glider banks into the turn */ : clamp(-S.vu * .02, -.08, .08)) + bank + .035 * Math.min(S.damage, 3) + (offRoad && S.v > 2 ? Math.sin(S.runT * 31) * .02 : 0); // a dented car leans
   M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
   // smoke from a damaged car, more the worse it is. Puffs ride along with the car and only drift a few meters back
