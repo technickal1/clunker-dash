@@ -524,7 +524,7 @@ const newCar = () => Object.assign({
   launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0,
 }, BODY0);
 // Where the car was one step ago, to draw it between steps (frame).
-const newPrev = () => ({ d: 0, u: 0, y: 0, air: false, spin: 0, bh: 0, bp: 0, br: 0, hd: 0, hk: 0, ws: 0, ap: 0, springD: -1.9, ringT: -1 });
+const newPrev = () => ({ d: 0, u: 0, y: 0, air: false, spin: 0, bh: 0, bp: 0, br: 0, hd: 0, hk: 0, ws: 0, ap: 0, springD: -1.9, ringT: -1, runT: 0 });
 function keepPrev() { for (const k in PREV) PREV[k] = S[k]; }
 // Where the car's wheels rest at (u, d): the road, or the grass and hills beside it.
 const baseY = (u, d) => Math.abs(u) > RW ? groundAt(-u, d) + .02 : surf(roadY, d) + .02;
@@ -668,6 +668,7 @@ const steerInput = () => {
 const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 1.5;
 let clock = 0; // seconds of game steps, in every mode: what turns Sky Hop's fans and slides its bumpers
 function step() {
+  recGhost(); // (where the car is now, before it moves: its place at runT)
   keepPrev();
   if (!seat.n) clock += DT; // (once a step, however many players)
   const st = stats();
@@ -887,7 +888,7 @@ function letGo() {
   S.perfect = p >= GOLD;
   S.launchV = Math.max(13, st.launch * (.4 + .6 * p)) * (S.perfect ? 1.15 : 1); // at least 13 m/s, so a first weak pull still reaches the first bonus // a weak pull is a weak launch, even with a big spring
   S.pushT = 0; S.v = 0; S.ringA = .18 + .3 * p; // the plate shoves it up to that speed over PUSH_T (step)
-  S.mode = 'run'; S.runT = 0;
+  S.mode = 'run'; S.runT = 0; seat.rec = []; // this run, recorded: it may become the ghost to race
   pop(S.perfect ? 'Perfect!' : p > .6 ? 'Good launch' : 'Off you go', S.perfect ? 'gold' : '');
   playSfx('boing', .6 + .4 * p); setTimeout(() => playSfx('whoosh', .5 + .5 * p), 140); // the spring, then the car flying off
   setMode('run');
@@ -904,6 +905,7 @@ function finish() {
   if (S.finished && !seat.borrow) rs.done = true; // (a road only counts as finished in a garage that has reached it)
   if (fastest) rs.time = time;
   const opened = seat.borrow ? 0 : checkUnlock();
+  keepGhost(m, time);
   store(); showBest();
   seat.result = { m, earned, best: best && bank.runs > 1, finished: S.finished, time };
   if (seat.n) { setMode('end'); asSeat(seats[0], showParty); return; } // another player's run: the end card is the first player's, with everyone on it
@@ -1069,7 +1071,7 @@ function choose(what, step = 1, btn = null) {
   else if (what === 'erase') { eraseI = +btn.dataset.i; slotsAt = 'confirm'; showSlots(); }
   else if (what === 'eraseNo') { slotsAt = 'pick'; showSlots(); }
   else if (what === 'eraseYes') {
-    try { localStorage.removeItem(SLOT_KEYS[eraseI]); } catch {}
+    try { localStorage.removeItem(SLOT_KEYS[eraseI]); for (let r = 0; r < ROADS.length; r++) { localStorage.removeItem(ghostKey(SLOT_KEYS[eraseI], r)); ghosts.delete(ghostKey(SLOT_KEYS[eraseI], r)); } } catch {}
     if (eraseI === SLOT) { saveOff = true; location.reload(); } else { slotsAt = 'pick'; showSlots(); pop('Game ' + (eraseI + 1) + ' erased', ''); }
   }
   else if (what === 'slotsBack') { if (slotsAt === 'pick') setMode('title'); else { slotsAt = 'pick'; showSlots(); } }
@@ -1470,9 +1472,81 @@ function drawOther(o, mix, myD) {
 const rgbOf = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
 // the other players' cars, as ghosts, after the sky (so the sky shows through them too): depth first, then colour
 function drawGhosts(mix, d) {
-  const others = seats.filter(o => o !== seat && nearby(o)); if (!others.length) return;
+  const others = seats.filter(o => o !== seat && nearby(o)), best = bestPose(mix, d); if (!others.length && !best) return;
+  if (best) { gfx.ghost('depth'); drawBest(best); gfx.ghost('color', BEST_RGB, best.a); drawBest(best); }
   for (const o of others) { gfx.ghost('depth'); drawOther(o, mix, d); gfx.ghost('color', rgbOf(lookOf(o).color), ghostA(o)); drawOther(o, mix, d); }
   gfx.ghost(null);
+}
+
+// ---- Recorded ghosts: each player's best run on each road, kept and replayed as a gold see-through car to race ----
+// While the car runs, 10 samples a second, 5 numbers each: d·10, u·100, y·100 (null when on the ground: found again
+// from the road), turn·1000, nose·1000 (null on the ground). About 12 KB a minute of driving; at most ten minutes kept.
+const GHOST_HZ = 10, GHOST_MAX = 600 * GHOST_HZ * 5, BEST_RGB = [1, .78, .2];
+const ghostKey = (key, r) => key + '-ghost-' + r;
+const ghosts = new Map(); // storage key -> { m, time, p } or null (read once)
+function ghostFor(key, r) {
+  const k = ghostKey(key, r);
+  if (!ghosts.has(k)) { let g = null; try { g = JSON.parse(localStorage.getItem(k)); } catch {} ghosts.set(k, g && Array.isArray(g.p) && g.p.length >= 10 ? g : null); }
+  return ghosts.get(k);
+}
+// the ghost this player races on this road: none if their garage's best is now below it (that game was erased)
+function myGhost() { const g = ghostFor(seat.key, roadNow); return g && g.m <= roadSave(roadNow).best + .05 ? g : null; }
+// a finished run beats any run that didn't finish; then the faster time, or the longer distance
+const beats = (a, b) => !b || (a.time ? !b.time || a.time < b.time : !b.time && a.m > b.m);
+function recGhost() {
+  const r = seat.rec; if (!r || (S.mode !== 'run' && S.mode !== 'stop') || r.length >= GHOST_MAX || S.runT < r.length / 5 / GHOST_HZ - 1e-6) return;
+  let y = null;
+  if (S.air) y = S.y; else if (S.ramp) { const R = S.ramp; y = baseY(S.u, S.d) + clamp((S.d - (R.d - R.hl)) / (2 * R.hl), 0, 1) * R.h; }
+  r.push(Math.round(S.d * 10), Math.round(S.u * 100), y == null ? null : Math.round(y * 100), Math.round((S.hd + S.hk) * 1000), S.air ? Math.round(S.ap * 1000) : null);
+}
+// at the end of a run: it becomes the ghost when it beats the one kept (or there is none yet)
+function keepGhost(m, time) {
+  const p = seat.rec; seat.rec = null;
+  if (!p || p.length < 10 || (saveOff && seat.key === SAVE_KEY) || !beats({ m, time }, myGhost())) return;
+  const k = ghostKey(seat.key, roadNow), g = { v: 1, m, time, p }; ghosts.set(k, g);
+  try { localStorage.setItem(k, JSON.stringify(g)); } catch {}
+}
+// where the ghost is t seconds after its launch (it waits where it stopped once its run is over)
+function ghostPose(g, t) {
+  const p = g.p, n = p.length / 5; let k = Math.min(t * GHOST_HZ, n - 1.0001); if (k < 0) k = 0;
+  const a = Math.floor(k) * 5, b = a + 5, f = k - Math.floor(k), L = j => p[a + j] + (p[b + j] - p[a + j]) * f;
+  const d = L(0) / 10, u = L(1) / 100, yA = p[a + 2], yB = p[b + 2];
+  const y = yA == null && yB == null ? baseY(u, d) : ((yA == null ? baseY(p[a + 1] / 100, p[a] / 10) * 100 : yA) * (1 - f) + (yB == null ? baseY(p[b + 1] / 100, p[b] / 10) * 100 : yB) * f) / 100;
+  const pitch = p[a + 4] != null && p[b + 4] != null ? L(4) / 1000 : groundPitch(d);
+  return { d, u, y, yaw: Math.atan2(curveDX(d), 1) + L(3) / 1000, pitch, done: t * GHOST_HZ >= n - 1 };
+}
+// this player's best run, racing alongside from the launch (only while they drive)
+function bestPose(mix, myD) {
+  seat.bestOn = false;
+  if (S.mode !== 'run' && S.mode !== 'stop') return null;
+  const g = myGhost(); if (!g) return null;
+  const q = ghostPose(g, mix(PREV.runT, S.runT));
+  if (Math.abs(q.d - myD) > 120) return null;
+  q.a = .45 * clamp((q.d - cam.z - 3) / 7, 0, 1); if (q.a < .05) return null; // fading as it comes up to the camera
+  return q;
+}
+const mGh = M4.make();
+function drawBest(q) {
+  M4.place(mGh, surf(curveX, q.d) - q.u, q.y, q.d, q.yaw, q.pitch, 0);
+  gfx.draw(carModel.body, mGh);
+  for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, -q.d * 2.5); gfx.draw(wheelMesh, M4.mul(mWheel, mGh, mTmp)); }
+  seat.bestOn = true; seat.bestAt = [mGh[12], mGh[13] + carModel.top + .6, mGh[14]]; // where its star goes
+}
+// a gold star over the best-run ghost, in this view (a lane, or the whole screen)
+let soloBox = null;
+function bestTag(box) {
+  let g = box.querySelector('.gh.best');
+  if (!g) { g = document.createElement('div'); g.className = 'gh best'; g.innerHTML = '<b>★</b>'; box.append(g); }
+  const at = seat.bestOn && gfx.project(seat.bestAt[0], seat.bestAt[1], seat.bestAt[2], ghostAt);
+  const show = !!at && Math.abs(at[0]) < 1.1 && Math.abs(at[1]) < 1.1;
+  if (g.hidden !== !show) g.hidden = !show;
+  if (show) g.style.transform = `translate(${((at[0] + 1) * 50).toFixed(1)}%,${((1 - at[1]) * 50).toFixed(1)}%)`;
+}
+function soloTag(on) {
+  if (!on) { if (soloBox && !soloBox.hidden) soloBox.hidden = true; return; }
+  if (!soloBox) { soloBox = document.createElement('div'); soloBox.className = 'lane solo'; document.body.append(soloBox); }
+  if (soloBox.hidden) soloBox.hidden = false;
+  bestTag(soloBox);
 }
 
 // One player's view of the road, into part of the screen (x, y from the bottom left, as WebGL counts).
@@ -1606,8 +1680,8 @@ function frame(now) {
   // one view per player: the whole screen, or a lane each (quarters for four, with that setting)
   const split = seats.length > 1 && !['title', 'garage', 'slots', 'settings'].includes(S.mode);
   document.body.classList.toggle('split', split);
-  if (!split) { viewW = canvas.width; viewH = canvas.height; drawView(dt, now, mix, 0, 0, canvas.width, canvas.height); laneTagsOff(); }
-  else { for (let i = 0; i < seats.length; i++) { const [x, y, w, h] = laneRect(i, seats.length); viewW = w; viewH = h; useSeat(seats[i]); drawView(dt, now, mix, x, y, w, h); laneTag(i, seats[i], x, y, w, h); } useSeat(seats[0]); }
+  if (!split) { viewW = canvas.width; viewH = canvas.height; drawView(dt, now, mix, 0, 0, canvas.width, canvas.height); soloTag(true); laneTagsOff(); }
+  else { for (let i = 0; i < seats.length; i++) { const [x, y, w, h] = laneRect(i, seats.length); viewW = w; viewH = h; useSeat(seats[i]); drawView(dt, now, mix, x, y, w, h); laneTag(i, seats[i], x, y, w, h); bestTag(laneTags[i]); } soloTag(false); useSeat(seats[0]); }
   const d = mix(PREV.d, S.d);
 
   // the numbers, changed only when they change
@@ -1669,7 +1743,7 @@ reset(); setMode('title'); // (reset gives the extras their per-run state: witho
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { get S() { return S; }, get sfx() { return sfx; }, get seats() { return seats; }, useSeat, phones: { ...phoneLink, sent: n => sentTo.get(n) || [], fake() { host = { send: (n, t) => { const a = sentTo.get(n) || []; a.push(t); if (a.length > 60) a.shift(); sentTo.set(n, a); } }; } }, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
+window.rrDebug = { get S() { return S; }, ghost: () => myGhost(), get bestOn() { return !!seat.bestOn; }, get sfx() { return sfx; }, get seats() { return seats; }, useSeat, phones: { ...phoneLink, sent: n => sentTo.get(n) || [], fake() { host = { send: (n, t) => { const a = sentTo.get(n) || []; a.push(t); if (a.length > 60) a.shift(); sentTo.set(n, a); } }; } }, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
   save, stats, canGlide, setMode, action, press, visTris, hasPart: i => RREcon.hasPart(save, ROAD.extra, i), get extra() { return extraOf(); }, econ: RREcon,
   get things() { return things; }, get road() { return roadNow; }, roads: ROADS,
   setRoad: i => { reset(); loadRoad(i); setCar(); }, // the bots pick a road between runs, like the title's picker
