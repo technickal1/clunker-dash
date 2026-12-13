@@ -32,9 +32,35 @@ for (const layout of ['lanes', 'quads']) {
   check((await R(() => rrDebug.seats.length)) === 4, 'four phones get four cars');
   check((await told(15))?.full === true, 'a fifth phone is told all four cars are taken');
   check((await told(12))?.player?.name === 'Player 2', 'each phone is told which player it is');
+  if (layout === 'lanes') {
+    // the family, as in House Horde: each phone picks who it is, nobody can be picked twice, each edits only themselves
+    const say = (n, t) => R(([n, t]) => rrDebug.phones.heard(n, t), [n, t]);
+    check((await told(12))?.fam?.length === 6 && (await told(12)).me === -1, 'each phone gets the family list and nobody is picked yet');
+    await say(12, 'F 2');
+    check((await told(12))?.me === 2 && (await told(12)).player?.name === 'Ava' && (await told(13))?.fam?.[2]?.taken === true, 'a phone picks who it is, and the others see them taken');
+    await say(13, 'F 2');
+    check((await told(13))?.me === -1, "someone another phone is playing can't be picked");
+    await say(12, 'N 2 name Zoë'); await say(12, 'N 3 name Nope');
+    const f = await told(13);
+    check(f?.fam?.[2]?.name === 'Zoë' && f.fam[3].name === 'Leo', 'a phone renames only its own person');
+    check(/Zoë/.test(await R(() => localStorage.getItem('rr-family'))), 'the family is remembered on the TV');
+    await say(12, 'N 2 color #4aa3ff');
+    let g = (await told(12)).fam;
+    check(g[2].color === '#4aa3ff' && g[0].color === '#ffc83d', "taking the colour of someone who isn't playing swaps it with them");
+    await say(13, 'F 0'); await say(12, 'N 2 pattern Stripes');
+    g = (await told(12)).fam;
+    check(g[2].pattern === 'Checks' && g[0].pattern === 'Stripes', "someone who's playing keeps their pattern");
+    await say(13, 'N 0 name <b>x'); await wait(200);
+  }
   await R(() => rrDebug.phones.heard(15, 'K Enter 1')); // the fifth phone presses: nothing happens anywhere
   await R(() => rrDebug.setMode('ready')); await wait(800);
   check((await modes()).every(m => m === 'ready'), 'everyone gets ready together');
+  if (layout === 'lanes') {
+    const tags = await R(() => [...document.querySelectorAll('.lane .tag span')].map(e => e.textContent));
+    check(tags[1] === 'Zoë' && tags[2] === '<b>x' && tags[0] === 'Player 1', 'the lanes show who is playing (' + tags.join(', ') + ')');
+    const cols = await R(() => [...document.querySelectorAll('.lane')].map(e => e.style.getPropertyValue('--me')));
+    check(new Set(cols).size === cols.length, 'every lane has its own colour (' + cols.join(' ') + ')');
+  }
   // one phone holds: only its car pulls back
   await R(() => rrDebug.phones.heard(13, 'K Enter 1'));
   check(JSON.stringify(await modes()) === JSON.stringify(['ready', 'ready', 'pull', 'ready']), "a phone pulls back only its own car's spring");
@@ -58,6 +84,7 @@ for (const layout of ['lanes', 'quads']) {
   for (let i = 0; i < 90; i++) { const m = await modes(); if (m[0] === 'end' && m.slice(1).some(x => x !== 'end' && x !== 'wait')) { await R(() => rrDebug.action()); check((await modes())[0] === 'end', "OK on the end card waits while other cars still drive"); break; } if (!m.some(x => ['run', 'stop', 'pull'].includes(x))) break; await wait(500); }
   for (let i = 0; i < 90 && (await modes()).some(x => ['run', 'stop', 'pull'].includes(x)); i++) await wait(500);
   const card = await R(() => ({ title: document.getElementById('endTitle').textContent, rows: document.querySelectorAll('#endParty li').length }));
+  if (layout === 'lanes') check(await R(() => !document.querySelector('#endParty b b') && /<b>x/.test(document.getElementById('endParty').textContent)), "a name is shown as typed, never as page code");
   check(card.title === 'Round over!' && card.rows === 3, `the end card lists everyone who drove (${card.title}, ${card.rows} rows)`);
   await pg.screenshot({ path: path.join(ROOT, `tools/out/party-${layout}-end.png`) });
   await wait(1000); await R(() => rrDebug.action()); await wait(300);

@@ -12,6 +12,7 @@ const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.h
 
 // ---------- Save ----------
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // Three games (save slots), picked on the title's Load Game card; rr-slot says which one is being played. Game 1 keeps
 // the old key, so a save from before the slots is simply Game 1. Switching games reloads the page.
 const SLOT_KEYS = ['rr-save', 'rr-save-2', 'rr-save-3'];
@@ -528,13 +529,64 @@ const newInput = () => ({ keys: new Set(), phone: 0, phoneAt: 0, touch: 0, lift:
 // one seat and nothing else changes. Keeping each player's state in their own seat means one player's phone can never
 // move another player's car (the bug House Horde's lanes were built to avoid).
 const newCam = () => ({ x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1, shift: 0 });
-const makeSeat = n => ({ n, S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0, snap: true, modeAt: 0, toast: '', toastAt: 0, result: null, sentButton: '', sentFly: false });
+const makeSeat = n => ({ n, m: -1, S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0, snap: true, modeAt: 0, toast: '', toastAt: 0, result: null, sentButton: '', sentFly: false });
 const seats = [makeSeat(0)];
 let seat = seats[0], S = seat.S, PREV = seat.PREV, input = seat.input, smoke = seat.smoke, dust = seat.dust, cam = seat.cam;
 function useSeat(s) { seat = s; S = s.S; PREV = s.PREV; input = s.input; smoke = s.smoke; dust = s.dust; cam = s.cam; }
-// Each player's look, as in House Horde: a colour and a pattern each, so nobody depends on colour alone.
-const SEAT_LOOK = [{ name: 'Player 1', color: '#4aa3ff', pattern: 'Stripes' }, { name: 'Player 2', color: '#ff5a5f', pattern: 'Dots' }, { name: 'Player 3', color: '#ffc83d', pattern: 'Checks' }, { name: 'Player 4', color: '#3ddc84', pattern: 'Zigzag' }];
 const MAX_SEATS = 4;
+// ---------- The family: who plays, as in House Horde ----------
+// Six people, each with a name, a face, a colour and a pattern (no two share a colour or a pattern). Each phone picks
+// who is playing on it and can change their own name, face, colour and pattern; the TV keeps the list (rr-family).
+// Someone another phone is playing can't be picked twice. A seat nobody has picked for yet shows as "Player 2" etc.
+const FACES = ['👨', '👩', '👧', '👦', '🧔', '👵', '👴', '👶', '🧑', '🦸', '🥷', '🤖', '🦄', '🐱'];
+const PATS = ['Stripes', 'Dots', 'Checks', 'Zigzag', 'Grid', 'Waves'];
+const PAL = ['#4aa3ff', '#ff5a5f', '#ffc83d', '#3ddc84', '#b47cff', '#ff8a3d', '#2fd6c8', '#ff6fb5', '#9aa7b8'];
+const FAM0 = [['Dad', '👨'], ['Mom', '👩'], ['Ava', '👧'], ['Leo', '👦'], ['Gran', '👵'], ['Max', '🧑']].map(([n, e], i) => ({ n, e, c: PAL[i], p: i }));
+const okName = v => typeof v === 'string' && v.trim() !== '';
+// Anything read back from storage is checked, and clashing colours or patterns are moved to free ones.
+function famValid(o) {
+  const ms = Array.isArray(o?.members) ? o.members : [];
+  const f = FAM0.map((d, i) => { const m = ms[i] && typeof ms[i] === 'object' ? ms[i] : {}; return { n: okName(m.n) ? m.n.trim().slice(0, 10) : d.n, e: FACES.includes(m.e) ? m.e : d.e, c: PAL.includes(m.c) ? m.c : d.c, p: Number.isInteger(m.p) && m.p >= 0 && m.p < PATS.length ? m.p : d.p }; });
+  const cs = new Set(), ps = new Set();
+  for (const m of f) {
+    if (cs.has(m.c)) m.c = PAL.find(c => !cs.has(c) && !f.some(z => z !== m && z.c === c)); cs.add(m.c);
+    if (ps.has(m.p)) m.p = PATS.findIndex((_, q) => !ps.has(q) && !f.some(z => z !== m && z.p === q)); ps.add(m.p);
+  }
+  return f;
+}
+const family = famValid((() => { try { return JSON.parse(localStorage.getItem('rr-family')); } catch { return null; } })());
+const famStore = () => { try { localStorage.setItem('rr-family', JSON.stringify({ members: family })); } catch {} };
+let famVer = 0; // goes up with every change, so the lane labels know to redraw
+// How a seat looks: its person, or (nobody picked yet) "Player N" in the first colour and pattern no one else is using.
+function lookOf(s) {
+  if (s.m >= 0) { const m = family[s.m]; return { name: m.n, face: m.e, color: m.c, pattern: PATS[m.p] }; }
+  const used = seats.filter(o => o !== s && (o.m >= 0 || o.n < s.n)).map(lookOf);
+  const color = PAL.find(c => !used.some(u => u.color === c)), pattern = PATS.find(p => !used.some(u => u.pattern === p));
+  return { name: 'Player ' + (s.n + 1), face: '', color, pattern };
+}
+const playedBy = i => seats.find(s => s.m === i);
+// A phone picks who it is ('F i'): not someone another seat is playing.
+function pickMember(s, i) {
+  if (!Number.isInteger(i) || i < -1 || i >= family.length) return false;
+  if (i >= 0) { const o = playedBy(i); if (o && o !== s) return false; }
+  s.m = i; famVer++; return true;
+}
+// A phone changes its own person ('N i what value'). Taking a colour or pattern from someone who isn't playing swaps
+// it with them; from someone who is, it's refused.
+function editMember(s, i, what, v) {
+  if (s.m !== i || !family[i]) return false;
+  const m = family[i];
+  if (what === 'name') { if (!okName(v)) return false; m.n = v.trim().slice(0, 10); }
+  else if (what === 'face') { if (!FACES.includes(v)) return false; m.e = v; }
+  else if (what === 'color' || what === 'pattern') {
+    const k = what === 'color' ? 'c' : 'p', val = k === 'c' ? v : PATS.indexOf(v);
+    if (k === 'c' ? !PAL.includes(val) : val < 0) return false;
+    const o = family.find(z => z !== m && z[k] === val);
+    if (o) { if (playedBy(family.indexOf(o))) return false; o[k] = m[k]; }
+    m[k] = val;
+  } else return false;
+  famVer++; famStore(); return true;
+}
 // Runs a function as another seat, then goes back to the one that was current.
 function asSeat(s, f) { const was = seat; useSeat(s); try { return f(); } finally { useSeat(was); } }
 RRPlay.setManual(settings.boosters === 'button');
@@ -1157,7 +1209,7 @@ function showParty() {
   const left = stillDriving(), coins = rows.reduce((n, { r }) => n + (r?.earned || 0), 0);
   $('endTitle').textContent = left ? 'Waiting for ' + left + (left > 1 ? ' cars…' : ' car…') : 'Round over!';
   $('endCoins').textContent = '+' + fmt(coins);
-  el.innerHTML = rows.map(({ s, r }) => `<li style="--me:${SEAT_LOOK[s.n].color}"><i class="pat-${SEAT_LOOK[s.n].pattern}"></i><span>${SEAT_LOOK[s.n].name}</span><b>${r ? fmt(distOf(r.m)) + ' ' + distUnit() + (r.best ? ' ★' : '') : '…'}</b></li>`).join('');
+  el.innerHTML = rows.map(({ s, r }) => { const L = lookOf(s); return `<li style="--me:${L.color}"><i class="pat-${L.pattern}">${L.face}</i><span>${esc(L.name)}</span><b>${r ? fmt(distOf(r.m)) + ' ' + distUnit() + (r.best ? ' ★' : '') : '…'}</b></li>`; }).join('');
 }
 // Each phone hears about its own player's car (only); a phone with no seat (all four taken) is told so.
 function tellPhones(only) {
@@ -1171,9 +1223,11 @@ function tellPhones(only) {
 function tellPhone(n) {
   const label = { title: 'OK', ready: 'Hold to pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
   const g = !!stats().glide, run = S.mode === 'run' || S.mode === 'stop';
-  seat.sentButton = buttonNow(); seat.sentFly = flyNow(); const look = SEAT_LOOK[seat.n];
+  seat.sentButton = buttonNow(); seat.sentFly = flyNow(); const look = lookOf(seat);
   // pad: which controls the phone shows. act: what its action button does now. fly: the glider's nose is steerable.
-  const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: seat.sentButton, fly: seat.sentFly, auto: autoExtra(), manual: manualExtra(), player: seats.length > 1 ? { n: seat.n + 1, name: look.name, color: look.color, pattern: look.pattern } : null });
+  const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: seat.sentButton, fly: seat.sentFly, auto: autoExtra(), manual: manualExtra(), player: seats.length > 1 || seat.m >= 0 ? { n: seat.n + 1, name: look.name, face: look.face, color: look.color, pattern: look.pattern } : null,
+    // the family, for the phone's "Who's playing?" sheet: who this phone is (me), who's taken, and the choices to edit with
+    me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
   host.send(n, t);
 }
 // The road's extra when it's built and works by itself (the phone says so on its idle button), else ''.
@@ -1194,9 +1248,9 @@ function showJoin() {
 }
 // What the TV does when a phone comes, speaks and goes. The tests drive these too, with pretend phones (rrDebug.phones).
 const phoneLink = {
-  open: n => { const s = seatFor(n); phones.set(n, s); showJoin(); tellPhones(); pop(s ? (s.n ? SEAT_LOOK[s.n].name + ' joined' : 'Phone connected') : 'All four cars are taken', ''); },
+  open: n => { const s = seatFor(n); phones.set(n, s); showJoin(); tellPhones(); pop(s ? (s.n ? lookOf(s).name + ' joined' : 'Phone connected') : 'All four cars are taken', ''); },
   heard: (n, t) => { const s = phones.get(n); if (!s) return; asSeat(s, () => heardFrom(t)); },
-  gone: n => { if (!phones.has(n)) return; const s = phones.get(n); phones.delete(n); if (s) asSeat(s, () => { input.phone = 0; input.lift = 0; input.keys.clear(); }); if (s && s.n) leave(s); showJoin(); }, // nothing it held stays held
+  gone: n => { if (!phones.has(n)) return; const s = phones.get(n); phones.delete(n); if (s) asSeat(s, () => { input.phone = 0; input.lift = 0; input.keys.clear(); }); if (s && s.n) leave(s); else if (s) { s.m = -1; famVer++; } if (s) tellPhones(); showJoin(); }, // nothing it held stays held
 };
 if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
   hhHost({
@@ -1208,6 +1262,8 @@ if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
 function heardFrom(t) {
       if (t.startsWith('A ')) { const x = parseFloat(t.slice(2)); if (Number.isFinite(x)) { input.phone = clamp(x, -1, 1); input.phoneAt = performance.now(); } return; }
       if (t.startsWith('Y ')) { const y = parseFloat(t.slice(2)); if (Number.isFinite(y)) { input.lift = clamp(y, -1, 1); input.liftAt = performance.now(); } return; }
+      if (t.startsWith('F ')) { if (pickMember(seat, +t.slice(2))) { tellPhones(); if (seats.length > 1) pop(lookOf(seat).name + (seat.n ? '' : ' is playing'), ''); } else tellPhones(seat); return; }
+      if (t.startsWith('N ')) { const m = /^N (\d) (name|face|color|pattern) (.+)$/s.exec(t); if (m && editMember(seat, +m[1], m[2], m[3])) tellPhones(); else tellPhones(seat); return; }
       if (t === 'S pad button' || t === 'S pad swipe') { if (!seat.n) setPad(t.slice(6)); return; } // the phone's own style switch
       const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
       if (m) press(m[1], m[2] === '1');
@@ -1250,10 +1306,10 @@ const laneTags = [];
 function laneTag(i, s, x, y, w, h) {
   let el = laneTags[i];
   if (!el) { el = laneTags[i] = document.createElement('div'); el.className = 'lane'; el.innerHTML = '<div class="tag"><i></i><span></span><b></b></div><p class="say"></p><div class="pow"><i></i></div>'; document.body.append(el); }
-  const L = SEAT_LOOK[s.n], W = canvas.width, H = canvas.height, st = s.S;
+  const L = lookOf(s), W = canvas.width, H = canvas.height, st = s.S;
   const key = [x, y, w, h, W, H].join();
   if (el.dataset.at !== key) { el.dataset.at = key; Object.assign(el.style, { left: x / W * 100 + '%', width: w / W * 100 + '%', top: (H - y - h) / H * 100 + '%', height: h / H * 100 + '%' }); }
-  if (el.dataset.n !== String(s.n)) { el.dataset.n = s.n; el.style.setProperty('--me', L.color); el.querySelector('.tag i').className = 'pat-' + L.pattern; el.querySelector('.tag span').textContent = L.name; }
+  const who = s.n + ':' + famVer; if (el.dataset.n !== who) { el.dataset.n = who; el.style.setProperty('--me', L.color); const i = el.querySelector('.tag i'); i.className = 'pat-' + L.pattern; i.textContent = L.face; el.querySelector('.tag span').textContent = L.name; }
   const d = fmt(distOf(Math.max(0, st.d))) + ' ' + distUnit(), b = el.querySelector('.tag b'); if (b.textContent !== d) b.textContent = d;
   const toast = performance.now() - s.toastAt < 1500 ? s.toast : '';
   const say = toast || { ready: (s.n ? 'Hold' : HOLD) + ' to pull back', pull: 'Let go to launch!', wait: 'Next round soon', end: s.result?.best ? 'New best! ★' : 'Done' }[st.mode] || '';

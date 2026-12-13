@@ -53,7 +53,8 @@ color:#d8f6ff;font-size:calc(22*var(--u))}
 #meter i{position:absolute;inset:0;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(0deg,#4ec3ff,#7ae86a 55%,#ffe066)}
 #meterGold{position:absolute;left:0;right:0;top:0;height:14%;background:repeating-linear-gradient(135deg,#ffc83d 0 6px,#ff9d2e 6px 12px);opacity:.6}
 #meter.gold{border-color:#ffc83d;box-shadow:0 0 12px #ffc83d}
-#style{padding:calc(8*var(--u)) calc(12*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(16*var(--u));font-weight:700;color:#cfe0ff;white-space:nowrap}
+#style{padding:calc(8*var(--u)) calc(12*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(16*var(--u));font-weight:700;color:#cfe0ff;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+#back{flex:none}
 /* The other style, "Steer + button": a steering strip (slide left and right) above one big action button that says what
    it does right now (launch, Turbo, Parachute, Drop, OK). The touchpad above still swipes in menus. */
 #act{display:none;position:relative;border-radius:calc(28*var(--u));background:#34466e;border:calc(4*var(--u)) solid #ffffff22;font-size:calc(34*var(--u));font-weight:800;line-height:1.1;padding:calc(10*var(--u));touch-action:none}
@@ -67,6 +68,25 @@ body.btn #drop{display:none!important}
 #touch.fly::before,#touch.fly::after{position:absolute;left:0;right:0;font-size:calc(16*var(--u));color:#5fd3e8;pointer-events:none}#touch.fly::before{content:"▲ fly up";top:5%}#touch.fly::after{content:"▼ dive";bottom:5%}
 body.player{box-shadow:inset 0 0 0 8px var(--me)}
 #small[data-who]::before{content:attr(data-who) ' · ';color:var(--me);font-weight:800}
+/* Who's playing: the family list from the TV, as in House Horde. Pick who you are; then change your own name, face,
+   colour and pattern. Someone another phone is playing can't be picked. */
+#whoBtn{display:flex;align-items:center;gap:calc(6*var(--u));padding:calc(6*var(--u)) calc(12*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(18*var(--u));white-space:nowrap;max-width:40%;overflow:hidden;flex:none}
+#whoBtn i,.mem i,#opts .sw{display:inline-grid;place-items:center;flex:none;border-radius:50%;background-color:var(--c,#34466e);font:normal calc(20*var(--u))/1 sans-serif;width:calc(30*var(--u));height:calc(30*var(--u))}
+#who{position:fixed;inset:0;z-index:5;background:#1d2b4af2;display:flex;flex-direction:column;gap:calc(10*var(--u));
+padding:calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
+#who h2{margin:0;font-size:calc(28*var(--u));text-align:center}
+#fam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(8*var(--u));flex:1;min-height:0}
+.mem{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(4*var(--u));border-radius:calc(18*var(--u));background:#2a3a5e;border:calc(4*var(--u)) solid var(--c);font-size:calc(20*var(--u));min-width:0;overflow:hidden}
+.mem i{width:calc(56*var(--u));height:calc(56*var(--u));font-size:calc(36*var(--u))}
+.mem.sel{background:var(--c);color:#1d2b4a}.mem:disabled{opacity:.35}.mem small{font-size:calc(14*var(--u))}
+#edit{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:calc(8*var(--u))}
+#edit input{min-width:0;font:inherit;border:0;border-radius:calc(14*var(--u));padding:calc(8*var(--u)) calc(10*var(--u));-webkit-user-select:text;user-select:text;touch-action:auto}
+#edit button,#whoDone{padding:calc(8*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(18*var(--u))}
+#whoDone{background:#e8683a;font-size:calc(22*var(--u))}
+#opts{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:calc(8*var(--u));flex:1;min-height:0;align-content:center}
+#opts button{aspect-ratio:1;border-radius:calc(14*var(--u));background:#2a3a5e;font:normal calc(32*var(--u))/1 sans-serif;display:grid;place-items:center;border:calc(4*var(--u)) solid transparent}
+#opts button.sel{border-color:#fff}#opts button:disabled{opacity:.3}
+#opts .sw{width:62%;height:auto;aspect-ratio:1}
 </style></head><body>
 <div id="connect" class="screen">
   <div id="codeSide"><h1>Clunker <b>Dash</b></h1>
@@ -77,10 +97,16 @@ body.player{box-shadow:inset 0 0 0 8px var(--me)}
   <div id="keys"></div>
 </div>
 <div id="pad" class="screen" hidden>
-  <div id="top"><span id="status">Connecting…</span><button id="style" hidden>Swipe pad</button><button id="back">Pause</button></div>
+  <div id="top"><span id="status">Connecting…</span><button id="whoBtn" hidden><i></i><span></span></button><button id="style" hidden>Swipe pad</button><button id="back">Pause</button></div>
   <div id="area"><div id="touch"><div id="big">Waiting…</div><div id="small"></div><span class="side" style="left:6%">◀</span><span class="side" style="right:6%">▶</span><div id="drop">▼ Swipe down here for the glider ▼</div><div id="dot"></div><div id="flash"></div></div>
     <button id="act"><span id="actBig">OK</span><small id="actSmall"></small></button>
     <div id="meter" hidden><i></i><div id="meterGold"></div></div></div>
+</div>
+<div id="who" hidden>
+  <h2 id="whoTitle">Who's playing?</h2>
+  <div id="fam"></div><div id="opts" hidden></div>
+  <div id="edit" hidden><input id="myname" maxlength="10" enterkeyhint="done" aria-label="Your name"><button data-o="face">Face</button><button data-o="color">Colour</button><button data-o="pattern">Pattern</button></div>
+  <button id="whoDone">Done</button>
 </div>
 <script src="link.js"></script>
 <script>
@@ -111,7 +137,7 @@ function dial(words, isCode) {
   $('note').textContent = 'Connecting…';
   ws = hhDial(words, id, s => { if (s && s.secret) { tv = { secret: s.secret, name: s.name || 'TV' }; store('tv', JSON.stringify(tv)); } });
   ws.words = words;
-  ws.onopen = () => { echoAt = Date.now(); tries = 0; typed = ''; showTyped(); history.replaceState(null, '', location.pathname); $('connect').hidden = true; $('pad').hidden = false; $('status').textContent = '✓ ' + (tv ? tv.name : 'the TV'); buzz(30); };
+  ws.onopen = () => { asked = false; echoAt = Date.now(); tries = 0; typed = ''; showTyped(); history.replaceState(null, '', location.pathname); $('connect').hidden = true; $('pad').hidden = false; $('status').textContent = '✓ ' + (tv ? tv.name : 'the TV'); buzz(30); };
   ws.onmessage = e => { if (e.data.startsWith('P ')) { echoAt = Date.now(); return; } try { show(JSON.parse(e.data)); } catch {} };
   ws.onclose = () => {
     ws = null;
@@ -135,6 +161,7 @@ function show(o) {
   $('style').textContent = btn ? '⇄ Swipe pad' : '⇄ Steer + button'; // what a tap switches to
   $('meter').hidden = !LAUNCH.test(mode); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
   // with others playing: this phone's player, in their colour, as their lane on the TV shows it
+  family(o);
   const me = o.player; document.body.style.setProperty('--me', me && /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : 'transparent'); document.body.classList.toggle('player', !!me);
   if (me) $('small').dataset.who = me.name; else delete $('small').dataset.who;
   if (o.full) { $('big').textContent = 'All four cars are taken'; $('small').textContent = 'You can join when someone leaves'; return; }
@@ -153,6 +180,45 @@ function show(o) {
   $('actBig').textContent = ab; $('actSmall').textContent = as; $('act').className = look;
   $('back').textContent = mode === 'title' ? '—' : mode === 'pause' || mode === 'settings' ? 'Back' : mode === 'ready' ? 'Garage' : /^(end|garage)$/.test(mode) ? 'Title' : 'Pause';
 }
+
+// ---- who's playing (the family list the TV keeps) ----
+let fam = null, me = -1, choice = '', asked = false, tvSeen = null;
+const PATTERN = { Stripes: 'repeating-linear-gradient(45deg,#fff9 0 3px,transparent 3px 8px)', Dots: 'radial-gradient(#fffb 28%,transparent 32%) 0 0/50% 50%', Checks: 'conic-gradient(#fffa 25%,transparent 0 50%,#fffa 0 75%,transparent 0) 0 0/50% 50%', Zigzag: 'linear-gradient(135deg,#fff9 25%,transparent 25%) 0 0/40% 40%,linear-gradient(225deg,#fff9 25%,transparent 25%) 0 0/40% 40%', Grid: 'linear-gradient(#fff9 2px,transparent 2px) 0 0/33% 33%,linear-gradient(90deg,#fff9 2px,transparent 2px) 0 0/33% 33%', Waves: 'radial-gradient(circle at 50% 0,transparent 40%,#fff9 42% 55%,transparent 57%) 0 0/50% 50%' };
+const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const hex = v => /^#[0-9a-f]{6}$/i.test(v) ? v : '#34466e';
+const swatch = m => `style="--c:${hex(m.color)};background:${PATTERN[m.pattern] || 'none'},${hex(m.color)}"`;
+function family(o) {
+  if (!Array.isArray(o.fam)) return;
+  fam = o.fam; me = Number.isInteger(o.me) ? o.me : -1; tvSeen = o;
+  const m = fam[me], b = $('whoBtn'); b.hidden = false;
+  b.firstElementChild.outerHTML = m ? `<i ${swatch(m)}>${esc(m.face)}</i>` : '<i>?</i>'; b.lastElementChild.textContent = m ? m.name : "Who's playing?";
+  if (me >= 0) store('me', me);
+  // back on the TV: be the same person as last time (if nobody else is), else ask once
+  if (me < 0 && !asked) { asked = true; const was = parseInt(store('me'), 10); if (fam[was] && !fam[was].taken) send('F ' + was); else openWho(); }
+  if (!$('who').hidden) drawWho();
+}
+function openWho() { if (!fam) return; choice = ''; $('who').hidden = false; drawWho(); }
+function drawWho() {
+  const m = fam[me];
+  $('whoTitle').textContent = choice ? 'Your ' + (choice === 'color' ? 'colour' : choice) : "Who's playing?";
+  $('fam').hidden = !!choice; $('opts').hidden = !choice; $('edit').hidden = !m || !!choice;
+  if (!choice) $('fam').innerHTML = fam.map((f, i) => `<button class="mem${i === me ? ' sel' : ''}" data-f="${i}" style="--c:${hex(f.color)}"${f.taken ? ' disabled' : ''}><i ${swatch(f)}>${esc(f.face)}</i>${esc(f.name)}${f.taken ? '<small>playing</small>' : ''}</button>`).join('');
+  if (m && document.activeElement !== $('myname')) $('myname').value = m.name;
+  if (!choice || !m) return;
+  const o = tvSeen, mine = v => (choice === 'color' ? m.color : choice === 'pattern' ? m.pattern : m.face) === v;
+  // a colour or pattern that someone else is playing with can't be taken; one from someone who isn't is swapped
+  const busy = v => fam.some(f => f !== m && f.playing && (choice === 'color' ? f.color : f.pattern) === v);
+  const list = choice === 'face' ? o.faces : choice === 'color' ? o.colors : o.patterns;
+  $('opts').style.setProperty('--n', choice === 'pattern' ? 3 : choice === 'color' ? 3 : 4);
+  $('opts').innerHTML = list.map(v => `<button data-v="${esc(v)}"${mine(v) ? ' class="sel"' : ''}${choice !== 'face' && busy(v) ? ' disabled' : ''}>${choice === 'face' ? esc(v) : `<span class="sw" ${swatch(choice === 'color' ? { color: v, pattern: m.pattern } : { color: m.color, pattern: v })}></span>`}</button>`).join('');
+}
+$('whoBtn').addEventListener('click', () => { buzz(10); openWho(); });
+$('fam').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b || b.disabled) return; buzz(20); send('F ' + b.dataset.f); });
+$('edit').addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (!b) return; buzz(10); choice = b.dataset.o; drawWho(); });
+$('opts').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b || b.disabled || me < 0) return; buzz(20); send('N ' + me + ' ' + choice + ' ' + b.dataset.v); choice = ''; drawWho(); });
+$('myname').addEventListener('change', e => { const v = e.target.value.trim(); if (v && me >= 0) send('N ' + me + ' name ' + v); });
+$('myname').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+$('whoDone').addEventListener('click', () => { buzz(10); if (document.activeElement) document.activeElement.blur(); if (choice) { choice = ''; drawWho(); } else $('who').hidden = true; });
 
 // ---- the touchpad ----
 const pad = $('touch'), dot = $('dot');
