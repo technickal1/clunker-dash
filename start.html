@@ -18,12 +18,16 @@ a:active,.cast:active{filter:brightness(1.2)}a:focus-visible,.cast:focus-visible
 .play{background:#e8683a}.pad{background:#34466e}.cast{background:#1f7a8c;color:inherit;font:inherit;cursor:pointer}.cast[hidden]{display:none}
 @media(orientation:landscape){nav{grid-template-columns:1fr 1fr;width:min(100%,calc(760*var(--u)))}}
 @media(orientation:landscape){nav:has(.cast:not([hidden])){grid-template-columns:1fr 1fr 1fr;width:min(100%,calc(1100*var(--u)))}}
+#found{display:grid;justify-items:center;gap:calc(8*var(--u));text-align:center;background:#ffc83d;color:#1d2b4a;border-radius:calc(28*var(--u));padding:calc(14*var(--u)) calc(20*var(--u));width:min(100%,calc(520*var(--u)))}
+#found b{font-size:calc(30*var(--u))}#found button{font:inherit;font-weight:800;border:0;border-radius:calc(18*var(--u));padding:calc(10*var(--u)) calc(22*var(--u));cursor:pointer}
+#join{background:#1d2b4a;color:#fff;font-size:calc(28*var(--u))!important}#stay{background:#fff8;color:#1d2b4a;font-size:calc(20*var(--u))!important}
 </style></head><body>
 <h1>Clunker <b>Dash</b></h1>
+<div id="found" hidden><b id="foundName">Your TV is playing</b><button id="join">🎮 Join as a controller</button><button id="stay">Stay here</button></div>
 <nav><a class="play" href="index.html?play"><i>🚗</i><b id="here">Play on this phone</b><span>No TV needed</span></a>
 <a class="pad" href="controller.html"><i>🎮</i><b>Be a controller</b><span id="tv">Play together on the TV</span></a>
 <button class="cast" id="cast" hidden><i>📺</i><b>Cast to a TV</b><span>Any Google TV or Chromecast</span></button></nav>
-<script src="cast.js"></script>
+<script src="cast.js"></script><script src="link.js"></script>
 <script>
 // the page fits the device it is on: what doesn't fit is drawn smaller, and nothing scrolls
 const B = document.body, fit = () => { B.style.removeProperty('--u'); const b = parseFloat(getComputedStyle(B).fontSize) / 24; for (let u = b; u > b * .4 && (B.scrollHeight > B.clientHeight + 1 || B.scrollWidth > B.clientWidth + 1);) B.style.setProperty('--u', (u *= .96) + 'px'); };
@@ -35,5 +39,19 @@ try { const tv = JSON.parse(localStorage.getItem('rr-c-tv')); if (tv && tv.name)
 const castBtn = document.getElementById('cast');
 hhCastSender('66690299', castBtn, tv => { try { localStorage.setItem('rr-c-tv', JSON.stringify({ secret: tv.secret, name: String(tv.name || 'TV').slice(0, 30) })); } catch (e) {} location.href = 'controller.html'; });
 new MutationObserver(fit).observe(castBtn, { attributes: true, attributeFilter: ['hidden'] });
+// A TV this device has played with before, already playing: offer to join it (and go there by itself after a few
+// seconds), so nobody starts a second game with its own music by mistake. Nothing plays on this page.
+try {
+  const tv = JSON.parse(localStorage.getItem('rr-c-tv'));
+  if (tv && tv.secret && window.hhFind && window.RTCPeerConnection && crypto.subtle) hhFind(tv.secret, 5000).then(f => {
+    if (!f) return;
+    const box = document.getElementById('found'); let n = 5, t = 0;
+    const tick = () => { document.getElementById('join').textContent = '🎮 Join as a controller (' + n + ')'; if (n-- <= 0) location.href = 'controller.html'; else t = setTimeout(tick, 1000); };
+    document.getElementById('foundName').textContent = (f.name || tv.name || 'Your TV') + ' is playing Clunker Dash';
+    box.hidden = false; fit(); tick();
+    document.getElementById('join').onclick = () => { location.href = 'controller.html'; };
+    document.getElementById('stay').onclick = () => { clearTimeout(t); box.hidden = true; fit(); };
+  });
+} catch (e) {}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script></body></html>

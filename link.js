@@ -105,6 +105,8 @@
     }
     const mail = relay(rooms.map(r => r.name + '/tv'), async (topic, body) => {
       const r = rooms.find(q => topic === q.name + '/tv'), o = r && await r.open(body);
+      // a phone asking whether this TV is on (hhFind): just say so, nothing is opened
+      if (!over && o && typeof o.probe === 'string' && /^[a-z0-9]{6,24}$/.test(o.probe)) return mail.post(r.name + '/' + o.probe, await r.lock({ here: 1, name: to.name }));
       if (over || !o || !/^[a-z0-9]{6,24}$/.test(o.id) || typeof o.sdp !== 'string' || typeof o.try !== 'string') return;
       // the same offer comes over every relay, and again until it is answered
       if (!answers.has(o.try)) { answers.set(o.try, answer(o).catch(() => null)); if (answers.size > 40) answers.delete(answers.keys().next().value); }
@@ -117,6 +119,21 @@
       close() { over = true; for (const p of [...phones.values()]) end(p); mail.close(); },
     };
   };
+
+  /** Is the TV with this secret (or code) on right now? Resolves { name } when it answers, or null after ms. Opens no
+   * link and takes no seat: the start page uses it to offer to join a TV that is already playing. */
+  window.hhFind = (words, ms = 4000) => new Promise(done => {
+    let mail = null, again = 0, over = false;
+    const finish = v => { if (over) return; over = true; clearInterval(again); clearTimeout(late); if (mail) mail.close(); done(v); };
+    const late = setTimeout(() => finish(null), ms);
+    (async () => {
+      const r = await room(words), tag = random(8), ask = await r.lock({ probe: tag });
+      if (over) return;
+      mail = relay([r.name + '/' + tag], async (topic, body) => { const a = await r.open(body); if (a && a.here) finish({ name: typeof a.name === 'string' ? a.name.slice(0, 40) : 'TV' }); });
+      mail.whenUp(line => mail.post(r.name + '/tv', ask, line));
+      again = setInterval(() => mail.post(r.name + '/tv', ask), 1000);
+    })().catch(() => finish(null));
+  });
 
   /** The phone's side: looks like a WebSocket to the page. onsaved gets the TV's secret and name for next time. */
   window.hhDial = (words, id, onsaved) => {

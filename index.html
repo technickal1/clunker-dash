@@ -1,8 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<script>// the installed app on a phone or tablet opens on the start page (play here, or be a controller), once a visit; never on the TV
+<script>// the installed app (or a phone or tablet) opens on the start page (play here, or be a controller), once a visit; never on the TV
 (function () { try { var q = /[?&]play\b/.test(location.search), k = 'rr-play'; if (q) sessionStorage.setItem(k, '1');
 var app = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone;
+// (phones and tablets in a browser too: the start page also spots a TV that is already playing, so a second game
+// with its own music doesn't start by mistake; computers go straight to the game)
+if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) app = true;
 if (app && !q && !window.rrTV && !window.rrApp && !/[?&]split\b/.test(location.search) && !sessionStorage.getItem(k)) { location.replace('start.html'); return; } sessionStorage.setItem(k, '1'); } catch (e) {} })();</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1d2b4a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
