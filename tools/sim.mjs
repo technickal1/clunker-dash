@@ -68,7 +68,7 @@ function playRun(bot, rand) {
   if (S.mode !== 'ready') dbg.setMode('ready');
   if (S.d > 0 || S.flag || S.coins) throw new Error('a new run did not start from the launcher (d ' + S.d + ', flag ' + S.flag + ')');
   waitFrames(20); // the game ignores OK for 300 ms after a screen appears
-  press('Enter');
+  g.key('Enter', true); // hold OK to pull back; letting go launches
   if (S.mode !== 'pull') throw new Error('OK on the ready screen did not start the pull (mode ' + S.mode + ')');
   // when to let go
   const target = bot.launch === 'gold' ? .9 + rand() * .08 : bot.launch === 'good' ? .55 + rand() * .45 : null;
@@ -77,7 +77,7 @@ function playRun(bot, rand) {
   while (S.mode === 'pull') {
     g.frame(); t += FRAME;
     if (t < .32) { prevPower = S.power; continue; }
-    if (target !== null ? S.power >= target || (S.power < prevPower && S.power >= target - .06) : t >= waitT) { press('Enter'); break; }
+    if (target !== null ? S.power >= target || (S.power < prevPower && S.power >= target - .06) : t >= waitT) { g.key('Enter', false); break; }
     prevPower = S.power;
   }
   const power = S.power;
