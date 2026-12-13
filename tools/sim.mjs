@@ -25,12 +25,15 @@ const KINDS = ['launcher', 'car', 'income'];
 
 // ---------- Bots ----------
 // lag: seconds before the bot reacts to what it sees. notice: chance it reacts to a thing on the road at all.
-// launch: how it picks the moment to let go. wobble: chance a frame of random steering (small children).
+// launch: how it picks the moment to let go. wobble: chance a second of a random press (small children).
+// hold: once it presses Left or Right it keeps holding for this many seconds at least (min, max), as people
+// with a remote do, which is how cars overshoot and end up on the grass.
 const BOTS = {
-  pro: { lag: .15, notice: 1, launch: 'gold', wobble: 0 },
-  average: { lag: .35, notice: .75, launch: 'good', wobble: 0 },
-  kid: { lag: .6, notice: .35, launch: 'random', wobble: .04 },
-  idle: { lag: 0, notice: 0, launch: 'random', wobble: 0 }, // never steers: shows what steering is worth
+  pro: { lag: .15, notice: 1, launch: 'gold', wobble: 0, hold: [0, 0] },
+  average: { lag: .35, notice: .75, launch: 'good', wobble: 0, hold: [.15, .45] },
+  kid: { lag: .6, notice: .35, launch: 'random', wobble: .25, hold: [.4, 1.2] },
+  idle: { lag: 0, notice: 0, launch: 'random', wobble: 0, hold: [0, 0] },
+  wild: { lag: .6, notice: .3, launch: 'random', wobble: 1.2, hold: [.5, 1.5] }, // a toddler mashing Left and Right // never steers: shows what steering is worth
 };
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
@@ -50,7 +53,7 @@ function buy(kind) {
   if (!(p <= save.coins)) return false;
   save.coins -= p; save[kind]++; return true;
 }
-const EDGE = 4.85; // matches game.js: RW - 1.15
+const RW = 6, EDGE = 4.85; // match game.js: the road's half width, and RW - 1.15
 
 const press = (k) => { g.key(k, true); g.key(k, false); };
 const waitFrames = (n) => { for (let i = 0; i < n; i++) g.frame(); };
@@ -78,7 +81,7 @@ function playRun(bot, rand) {
   const power = S.power;
   // drive
   const decisions = [], lagN = Math.round(bot.lag / FRAME);
-  let held = 0, frames = 0, scrapeFrames = 0, noticed = new Map();
+  let held = 0, holdT = 0, frames = 0, scrapeFrames = 0, grassFrames = 0, noticed = new Map();
   const setSteer = (s) => {
     if (s === held) return;
     if (held === 1) g.key('ArrowRight', false); if (held === -1) g.key('ArrowLeft', false);
@@ -87,22 +90,27 @@ function playRun(bot, rand) {
   };
   while (S.mode !== 'end') {
     decisions.push(decide(bot, rand, noticed));
-    setSteer(decisions.length > lagN ? decisions.shift() : 0);
+    let want = decisions.length > lagN ? decisions.shift() : 0;
+    // a press, once started, is held for a while; a random press now and then (a child pressing for fun)
+    if (holdT > 0) { holdT -= FRAME; want = held; }
+    else if (bot.wobble && rand() < bot.wobble * FRAME) { want = rand() < .5 ? -1 : 1; holdT = .3 + rand() * .7; }
+    else if (want && want !== held) holdT = bot.hold[0] + rand() * (bot.hold[1] - bot.hold[0]);
+    setSteer(want);
     g.frame(); frames++;
     if (S.scrape > .2) scrapeFrames++;
+    if (Math.abs(S.u) > RW - .3) grassFrames++;
     if (!Number.isFinite(S.d) || !Number.isFinite(S.v) || !Number.isFinite(S.u)) throw new Error('NaN in the car state: ' + JSON.stringify({ d: S.d, v: S.v, u: S.u }));
     if (frames > 60 * 240) throw new Error('a run went on for 4 minutes without ending (d ' + Math.round(S.d) + ', v ' + S.v.toFixed(2) + ', mode ' + S.mode + ')');
   }
   setSteer(0);
   const hits = { boost: 0, cone: 0, puddle: 0 }, seen = { boost: 0, cone: 0, puddle: 0 };
   for (const th of things) { if (th.d <= S.d + 3) seen[th.kind]++; if (th.hit) hits[th.kind]++; }
-  return { dist: Math.round(S.d), power: +power.toFixed(3), perfect: S.perfect, flags: S.flag, finished: S.finished, runT: +S.runT.toFixed(1), top: +S.topSpeed.toFixed(1), hits, seen, scrapeS: +(scrapeFrames * FRAME).toFixed(1) };
+  return { dist: Math.round(S.d), power: +power.toFixed(3), perfect: S.perfect, flags: S.flag, finished: S.finished, runT: +S.runT.toFixed(1), top: +S.topSpeed.toFixed(1), hits, seen, scrapeS: +(scrapeFrames * FRAME).toFixed(1), grassS: +(grassFrames * FRAME).toFixed(1), crashes: S.damage | 0 };
 }
 
 /** Which way the bot wants to steer this frame: aim for boost strips, go round cones and puddles, stay off the edges. */
 function decide(bot, rand, noticed) {
   if (bot.notice === 0) return 0;
-  if (bot.wobble && rand() < bot.wobble) return rand() < .5 ? -1 : 1;
   const ahead = Math.max(14, S.v * 1.7);
   let target = clamp(S.u, -3, 3), aim = null;
   for (let i = 0; i < things.length; i++) {
@@ -213,6 +221,8 @@ try {
     P(`- Runs that reach the finish take ${fin.length ? median(fin.map(r => r.runT)) + ' s (median)' : '-'}; runs that stop short take ${median(runsAll.filter(r => !r.finished).map(r => r.runT))} s.`);
     P(`- Perfect launches: ${Math.round(mean(runsAll.map(r => r.perfect ? 1 : 0)) * 100)}%. Roads finished: ${runsAll.filter(r => r.finished).length} of ${runsAll.length} runs.`);
     const hit = k => { const h = runsAll.reduce((s, r) => s + r.hits[k], 0), n = runsAll.reduce((s, r) => s + r.seen[k], 0); return n ? Math.round(h / n * 100) + '%' : '-'; };
+    const crashed = runsAll.filter(r => r.crashes > 0).length;
+    P(`- Off the road: ${mean(runsAll.map(r => r.grassS)).toFixed(1)} s a run on the grass. Runs with a crash into a tree or rock: ${Math.round(crashed / runsAll.length * 100)}% (${mean(runsAll.map(r => r.crashes)).toFixed(2)} crashes a run).`);
     P(`- Things driven over, of those reached: boosts ${hit('boost')}, cones ${hit('cone')}, puddles ${hit('puddle')}. Time scraping the edge: ${mean(runsAll.map(r => r.scrapeS)).toFixed(1)} s a run.`);
     P();
     P(`| Run | Distance m | Coins earned | Run length s | Launcher / Car / Coins after shopping |`);
