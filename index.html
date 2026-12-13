@@ -24,8 +24,8 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 #coins{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(34*var(--u));font-weight:800;color:#ffd75e}
 #speedo{position:absolute;right:var(--pad);top:var(--top);width:calc(128*var(--u));height:calc(128*var(--u));border-radius:50%;display:grid;place-content:center;text-align:center;line-height:.9}
 #speed{font-size:calc(56*var(--u));font-weight:800}#speedo small{font-size:calc(28*var(--u));color:#cfe0ff}
-#roadbar{position:absolute;left:50%;top:var(--top);width:calc(560*var(--u));margin-left:calc(-280*var(--u))}
-#roadName{text-align:center;font-size:calc(28*var(--u));margin-bottom:calc(6*var(--u))}
+#roadbar{position:absolute;left:50%;top:calc(var(--top) + 26*var(--u));width:calc(560*var(--u));margin-left:calc(-280*var(--u))}
+#roadName{text-align:center;font-size:calc(28*var(--u));margin-top:calc(8*var(--u))}
 #track{position:relative;height:calc(18*var(--u));border-radius:calc(9*var(--u));background:#ffffff55;border:calc(3*var(--u)) solid #fff}
 #flags i{position:absolute;top:calc(-26*var(--u));transform:translateX(-50%);font-style:normal;font-size:calc(34*var(--u));line-height:1}
 #markerRun{position:absolute;inset:0;will-change:transform}
@@ -49,13 +49,15 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 #logo{display:grid;gap:calc(14*var(--u));justify-items:start}
 #logo h1{margin:0;font-size:calc(124*var(--u));line-height:.85;font-weight:800}
 #logo h1 b{display:block;color:#ffc83d}
-#go{padding:calc(12*var(--u)) calc(36*var(--u));font-size:calc(42*var(--u));font-weight:800;background:#e8683a;animation:breathe2 1.4s ease-in-out infinite}
+#titleMenu{display:grid;gap:calc(14*var(--u));justify-items:start}
+#titleMenu button{min-width:calc(330*var(--u));padding:calc(10*var(--u)) calc(36*var(--u));font:800 calc(42*var(--u)) B,system-ui,sans-serif;color:#fff;background:#34466e;border-color:transparent;cursor:pointer}
+#titleMenu button.on{background:#e8683a;border-color:#fff;animation:breathe2 1.4s ease-in-out infinite}
 @keyframes breathe2{50%{transform:scale(1.06)}}
 #titleBest{font-size:calc(30*var(--u))}
-#join{width:calc(360*var(--u));padding:calc(20*var(--u));display:grid;gap:calc(8*var(--u));justify-items:center;text-align:center;font-size:calc(28*var(--u))}
+#join{width:calc(380*var(--u));padding:calc(20*var(--u));display:grid;gap:calc(8*var(--u));justify-items:center;text-align:center;font-size:calc(28*var(--u))}
 #join>b{font-size:calc(40*var(--u));line-height:1}
 #joinQr{width:calc(230*var(--u));height:calc(230*var(--u));background:#fff;border-radius:calc(14*var(--u))}
-#joinUrl{color:#ffd75e;font-weight:800;word-break:break-all}
+#joinUrl{color:#ffd75e;font-weight:800;display:grid}#joinUrl span{white-space:nowrap}
 #joinCode{display:flex;gap:calc(8*var(--u))}
 #joinCode b{width:calc(62*var(--u));height:calc(84*var(--u));border-radius:calc(14*var(--u));background:#fff;color:#1d2b4a;font:800 calc(70*var(--u))/calc(92*var(--u)) B,sans-serif}
 /* Cards */
@@ -64,8 +66,8 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 #endDist{font-size:calc(110*var(--u));font-weight:800;line-height:.95;color:#ffd75e}
 .row{display:flex;gap:calc(28*var(--u));font-size:calc(36*var(--u))}
 .hint{margin-top:calc(8*var(--u));padding:calc(8*var(--u)) calc(30*var(--u));border-radius:calc(22*var(--u));background:#e8683a;font-size:calc(36*var(--u));font-weight:800}
-#pause button{width:calc(440*var(--u));min-height:calc(76*var(--u));border-radius:calc(22*var(--u));border:calc(5*var(--u)) solid transparent;background:#34466e;color:#fff;font:800 calc(38*var(--u)) B,system-ui,sans-serif;cursor:pointer}
-#pause button.on{background:#e8683a;border-color:#fff;transform:scale(1.04)}
+#pause button,#settings button{width:calc(520*var(--u));min-height:calc(76*var(--u));border-radius:calc(22*var(--u));border:calc(5*var(--u)) solid transparent;background:#34466e;color:#fff;font:800 calc(38*var(--u)) B,system-ui,sans-serif;cursor:pointer}
+#pause button.on,#settings button.on{background:#e8683a;border-color:#fff;transform:scale(1.04)}
 #touchMenu{position:fixed;right:var(--pad);top:calc(var(--top) + 150*var(--u));width:calc(84*var(--u));height:calc(84*var(--u));border-radius:50%;border:calc(4*var(--u)) solid #fff;background:#1d2b4acc;color:#fff;font:800 calc(36*var(--u)) B,sans-serif;display:none}
 @media (pointer:coarse){body:not(.tv)[data-mode=run] #touchMenu,body:not(.tv)[data-mode=pull] #touchMenu,body:not(.tv)[data-mode=ready] #touchMenu{display:block}}
 #turn{position:fixed;inset:0;z-index:20;background:#1d2b4a;display:none;place-content:center;text-align:center;gap:16px;font-size:24px;padding:24px}#turn b{font-size:64px}
@@ -75,15 +77,15 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 <canvas id="view"></canvas>
 <div id="hud" hidden>
   <div id="left" class="out"><div id="dist">0 m</div><div id="coins">🪙 <span id="coinCount">0</span></div></div>
-  <div id="roadbar" class="out"><div id="roadName"></div><div id="track"><div id="flags"></div><div id="markerRun"><div id="marker"></div></div></div></div>
-  <div id="speedo" class="panel"><span id="speed">0</span><small>km/h</small></div>
+  <div id="roadbar" class="out"><div id="track"><div id="flags"></div><div id="markerRun"><div id="marker"></div></div></div><div id="roadName"></div></div>
+  <div id="speedo" class="panel"><span id="speed">0</span><small id="speedUnit">mph</small></div>
 </div>
 <div id="power" hidden><div id="powerGold"></div><div id="powerFill"></div></div>
 <div id="prompt" class="panel" hidden></div>
 <div id="pop" class="out" hidden></div>
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
-  <div id="logo" class="out"><h1>Rust to<b>Rocket</b></h1><div id="go" class="panel">Press OK to play</div><div id="titleBest"></div></div>
+  <div id="logo" class="out"><h1>Rust to<b>Rocket</b></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel">Settings</button></div><div id="titleBest"></div></div>
   <div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
 </div>
 <div id="end" class="card panel" hidden>
@@ -93,9 +95,15 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 </div>
 <div id="pause" class="card panel" hidden>
   <h2>Paused</h2>
-  <button data-do="resume">Keep going</button><button data-do="restart">Start the run again</button><button data-do="title">Title screen</button><button data-do="quit" id="quitBtn">Leave the game</button>
+  <button data-do="resume">Keep going</button><button data-do="restart">Start the run again</button><button data-do="settings">Settings</button><button data-do="title">Title screen</button><button data-do="quit" id="quitBtn">Leave the game</button>
 </div>
 <div id="turn"><b>↻</b>Turn your phone sideways to play.<br>Or open the controller to steer the TV.</div>
+<div id="settings" class="card panel" hidden>
+  <h2>Settings</h2>
+  <button data-do="units">Speed: <span id="setUnits">Miles per hour</span></button>
+  <button data-do="music">Music: <span id="setMusic">On</span></button>
+  <button data-do="done">Done</button>
+</div>
 <div id="nogl" hidden>This device can't draw the game (WebGL is off).</div>
 <script>if(window.rrTV)document.body.classList.add('tv')</script>
 <script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="game.js"></script>

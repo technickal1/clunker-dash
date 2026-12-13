@@ -26,9 +26,9 @@ const M4 = {
   place(o, x, y, z, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = 1, sz = 1) {
     const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
     // R = Ry(yaw) * Rx(pitch) * Rz(roll)
-    const r00 = c * cr + s * sp * sr, r01 = cp * sr, r02 = -s * cr + c * sp * sr;
-    const r10 = -c * sr + s * sp * cr, r11 = cp * cr, r12 = s * sr + c * sp * cr;
-    const r20 = s * cp, r21 = -sp, r22 = c * cp;
+    const r00 = c * cr - s * sp * sr, r01 = cp * sr, r02 = -s * cr - c * sp * sr;
+    const r10 = -c * sr - s * sp * cr, r11 = cp * cr, r12 = s * sr - c * sp * cr;
+    const r20 = s * cp, r21 = sp, r22 = c * cp;
     o[0] = r00 * sx; o[1] = r01 * sx; o[2] = r02 * sx; o[3] = 0;
     o[4] = r10 * sy; o[5] = r11 * sy; o[6] = r12 * sy; o[7] = 0;
     o[8] = r20 * sz; o[9] = r21 * sz; o[10] = r22 * sz; o[11] = 0;
@@ -78,7 +78,9 @@ class Mesh {
     for (let i = 0; i < n; i++) {
       const a = i / n * 6.2832, b = (i + 1) / n * 6.2832;
       this.quad(p(a, r, -w / 2), p(b, r, -w / 2), p(b, r, w / 2), p(a, r, w / 2), i & 1 ? tire : tire.map(v => v * 1.25), m);
-      for (const x of [-w / 2, w / 2]) { this.tri(p(a, r, x), p(b, r, x), [x, 0, 0], tire, m); this.tri(p(a, r * .55, x * 1.02), p(b, r * .55, x * 1.02), [x * 1.02, 0, 0], hub, m); }
+      // the hubcap in six light and dark slices, so you can see the wheel roll
+      const cap = Math.floor(i / (n / 6)) % 2 ? hub : hub.map(v => v * .5);
+      for (const x of [-w / 2, w / 2]) { this.tri(p(a, r, x), p(b, r, x), [x, 0, 0], tire, m); this.tri(p(a, r * .6, x * 1.04), p(b, r * .6, x * 1.04), [x * 1.04, 0, 0], cap, m); }
     }
   }
   /** A lumpy ball, for treetops and bushes. */

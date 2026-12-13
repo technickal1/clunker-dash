@@ -15,6 +15,9 @@ const SAVE_KEY = 'rr-save';
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
 const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
+const settings = Object.assign({ units: 'mph', music: true }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
+const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 
 // ---------- The road ----------
 const RW = 6;              // half the road's width
@@ -33,31 +36,60 @@ const curveDX = d => (curveX(d + .5) - curveX(d - .5));
 const curveDDX = d => (curveX(d + 2) - 2 * curveX(d) + curveX(d - 2)) / 4;
 const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (5.5 * Math.sin(d * .0105 - 1.3) + 2.2 * Math.sin(d * .027 + .5)); };
 const slopeAt = d => roadY(d + .5) - roadY(d - .5);
+// The road is drawn straight between rows 5 m apart; things on it follow those straight pieces, not the smooth curve.
+const surf = (f, d) => { const a = Math.floor(d / 5) * 5, t = (d - a) / 5; return f(a) * (1 - t) + f(a + 5) * t; };
 const groundY = (u, d) => {
   const a = Math.abs(u); if (a < RW + 1.5) return roadY(d) - .04;
   const e = a - RW - 1.5;
   return roadY(d) + Math.pow(e, 1.3) * .1 + Math.max(0, e - 22) * (.7 + .6 * Math.sin(d * .013 + u * .05)) * .55 + (hash(u * 3 | 0, d * 3 | 0) - .5) * Math.min(e, 6) * .22;
 };
 
-// ---------- Coins on the road: lines that weave, so steering is worth it ----------
-const COIN_VALUE = 2;
-const roadCoins = (() => {
-  const out = [], end = ROAD.flags[ROAD.flags.length - 1];
-  for (let d = 70, n = 0; d < end; n++) {
-    const len = 6 + (hash(n, 5) * 4 | 0), amp = 1 + hash(n, 6) * 3, mid = (hash(n, 7) - .5) * 4, ph = hash(n, 8) * 6;
-    for (let i = 0; i < len; i++) out.push({ d: d + i * 3.4, u: clamp(mid + amp * Math.sin(ph + i * .45), -EDGE + .4, EDGE - .4), got: false });
-    d += len * 3.4 + 22 + hash(n, 9) * 30;
+// Coins come from distance (and flag bonuses), not pickups on the road.
+const PAY_PER_M = 1;
+
+// ---------- Things on the road: boost strips to aim for, cones and puddles to dodge ----------
+// Steering well means going farther, and going farther is what pays.
+const BOOST = { hw: 1.1, hl: 2.5 }, PUDDLE = { hw: 1.7, hl: 2.3 }, CONE = { hw: .35, hl: .35 };
+const things = (() => {
+  const out = [], end = ROAD.flags[ROAD.flags.length - 1], lane = EDGE - 1.3;
+  let side = 1;
+  for (let d = 40, n = 0; d < end - 25; n++) {
+    const r = hash(n, 11), u = side * (.3 + hash(n, 12) * .7) * lane;
+    if (n % 3 === 0 || r < .3) out.push({ kind: 'boost', d, u, ...BOOST });
+    else if (r < .6) { // a short row of cones across part of the road, with a way round
+      for (let i = -1; i <= 1; i++) out.push({ kind: 'cone', d: d + i * .4, u: clamp(u + i * 1.5, -EDGE + .3, EDGE - .3), ...CONE });
+    } else out.push({ kind: 'puddle', d, u, ...PUDDLE });
+    side = -side;
+    d += 26 + hash(n, 13) * 20 + Math.min(40, d * .03);
   }
-  return out;
+  for (const t of out) t.hit = 0;
+  return out.sort((a, b) => a.d - b.d);
 })();
-function coinMesh() {
-  const m = new Mesh(), N = 10, r = .55, t = .09, gold = [255, 200, 40], edge = [220, 150, 20];
-  for (let i = 0; i < N; i++) {
-    const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, p = (q, z) => [Math.cos(q) * r, Math.sin(q) * r, z];
-    m.tri([0, 0, t], p(a, t), p(b, t), gold, [0, 0, 0]); m.tri([0, 0, -t], p(b, -t), p(a, -t), gold, [0, 0, 0]);
-    m.quad(p(a, -t), p(b, -t), p(b, t), p(a, t), edge, [0, 0, 0]);
+let thingAt = 0; // the first thing not yet behind the car
+function boostMesh() {
+  const m = new Mesh(), y = .02, base = [235, 110, 30], arrow = [255, 225, 70];
+  m.quad([-1.1, 0, -2.5], [1.1, 0, -2.5], [1.1, 0, 2.5], [-1.1, 0, 2.5], base, 'flat');
+  for (let z = -2.1; z < 2; z += 1.4) { // chevrons pointing ahead, so it reads without its color
+    m.quad([-.85, y, z], [0, y, z + .8], [0, y, z + 1.25], [-.85, y, z + .45], arrow, 'flat');
+    m.quad([0, y, z + .8], [.85, y, z], [.85, y, z + .45], [0, y, z + 1.25], arrow, 'flat');
   }
-  m.box(-.08, -.3, t, .08, .3, t + .03, [255, 236, 150]); m.box(-.08, -.3, -t - .03, .08, .3, -t, [255, 236, 150]); // a stripe, so a coin reads without its color
+  return m;
+}
+function coneMesh() {
+  const m = new Mesh();
+  m.box(-.38, 0, -.38, .38, .07, .38, [60, 60, 66]);
+  m.cyl(0, .07, 0, .32, .9, .04, 8, [245, 110, 25]);
+  m.cyl(0, .4, 0, .2, .55, .16, 8, [250, 250, 250]); // white band
+  return m;
+}
+function puddleMesh() {
+  const m = new Mesh(), N = 12, c = [70, 125, 200], hi = [170, 205, 240];
+  for (let i = 0; i < N; i++) {
+    const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, ra = .8 + hash(i, 21) * .25, rb = .8 + hash((i + 1) % N, 21) * .25;
+    m.tri([0, 0, 0], [Math.cos(b) * 1.7 * rb, 0, Math.sin(b) * 2.3 * rb], [Math.cos(a) * 1.7 * ra, 0, Math.sin(a) * 2.3 * ra], c, 'flat');
+  }
+  m.quad([-.6, .01, -.5], [.1, .01, -.3], [.1, .01, -.15], [-.6, .01, -.35], hi, 'flat'); // shine
+  m.quad([.2, .01, .5], [.8, .01, .7], [.8, .01, .82], [.2, .01, .62], hi, 'flat');
   return m;
 }
 
@@ -152,7 +184,7 @@ function springMesh() {
   return m;
 }
 function plateMesh() { const m = new Mesh(); m.box(-1.1, .12, -.35, 1.1, 1.8, 0, [228, 70, 52]); m.box(-.9, .3, -.36, .9, .5, -.33, [255, 200, 40]); return m; }
-function shadowMesh() { const m = new Mesh(); m.quad([-1.05, 0, -2.1], [1.05, 0, -2.1], [1.05, 0, 2.1], [-1.05, 0, 2.1], [64, 66, 74], 'flat'); return m; }
+function shadowMesh() { const m = new Mesh(), c = [58, 60, 68]; m.quad([-1.3, 0, -2.3], [1.3, 0, -2.3], [1.3, 0, 2.4], [-1.3, 0, 2.4], c, 'flat'); m.quad([-1.1, 0, 2.4], [1.1, 0, 2.4], [.9, 0, 2.7], [-.9, 0, 2.7], c, 'flat'); m.quad([-.9, 0, -2.6], [.9, 0, -2.6], [1.1, 0, -2.3], [-1.1, 0, -2.3], c, 'flat'); return m; }
 function mountainsMesh() {
   const m = new Mesh(), R = ROAD.mountain;
   for (let i = 0; i < 40; i++) {
@@ -173,8 +205,8 @@ let carModel, wheelMesh;
 function buildModels() {
   const car = CARS[0].make();
   carModel = { body: gfx.upload(car.body), wheel: car.wheel };
-  const w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 10, [40, 40, 48], [190, 190, 200]); wheelMesh = gfx.upload(w);
-  meshes.coin = gfx.upload(coinMesh()); meshes.spring = gfx.upload(springMesh()); meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
+  const w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 20, [38, 38, 46], [200, 202, 212]); wheelMesh = gfx.upload(w);
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.spring = gfx.upload(springMesh()); meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 buildModels();
@@ -221,7 +253,6 @@ const steerInput = () => {
 };
 
 // ---------- Game steps, 60 a second whatever the frame rate, so every device pays the same ----------
-let coinAt = 0; // the first coin not yet behind the car
 const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 3.2;
 function step() {
   const st = stats();
@@ -238,7 +269,8 @@ function step() {
   const slope = slopeAt(S.d);
   let a = -9.8 * slope * .92 - st.roll - .0021 * S.v * S.v;
   if (S.mode === 'stop') a -= 3.5;
-  S.v = clamp(S.v + a * DT, 0, st.top);
+  S.v = clamp(S.v + a * DT, 0, Math.max(st.top, S.v));
+  if (S.v > st.top) S.v -= (S.v - st.top) * DT * .7; // a boost fades back to top speed
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
   const want = steerInput() * (3.4 + .07 * S.v);
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
@@ -249,10 +281,17 @@ function step() {
   S.scrape = Math.max(0, S.scrape - DT);
   S.d += S.v * DT;
   S.spin += S.v * DT / carModel.wheel.r;
-  while (coinAt < roadCoins.length && roadCoins[coinAt].d < S.d - 2) coinAt++;
-  for (let i = coinAt; i < roadCoins.length && roadCoins[i].d < S.d + 2; i++) { const c = roadCoins[i]; if (!c.got && Math.abs(c.d - S.d) < 1.8 && Math.abs(c.u - S.u) < 1.35) { c.got = true; S.coins += Math.round(COIN_VALUE * st.income); } }
   if (S.springD < S.d - 1.95 && S.springD < -1.95) S.springD = Math.min(-1.95, S.d - 1.95);
   S.topSpeed = Math.max(S.topSpeed, S.v);
+  while (thingAt < things.length && things[thingAt].d < S.d - 4) thingAt++;
+  if (S.mode === 'run') for (let i = thingAt; i < things.length && things[i].d < S.d + 4; i++) {
+    const t = things[i];
+    if (t.hit || Math.abs(t.d - S.d) > t.hl + 1.8 || Math.abs(t.u - S.u) > t.hw + .85) continue;
+    t.hit = S.runT;
+    if (t.kind === 'boost') { S.v = Math.min(st.top + 8, S.v + 7); pop('Boost!', 'gold'); }
+    else if (t.kind === 'cone') { t.hitV = S.v; S.v *= .72; pop('Bonk!', ''); }
+    else { S.v *= .8; pop('Splash!', ''); }
+  }
   const R = ROAD;
   while (S.flag < R.flags.length && S.d >= R.flags[S.flag]) {
     const b = Math.round(R.bonus[S.flag] * st.income); S.coins += b;
@@ -274,19 +313,18 @@ function letGo() {
 }
 function finish() {
   const st = stats(), dist = Math.max(0, Math.round(S.d));
-  const earned = Math.round(dist * .5 * st.income) + S.coins;
+  const earned = Math.round(dist * PAY_PER_M * st.income) + S.coins;
   const best = dist > save.best;
   save.coins += earned; save.best = Math.max(save.best, dist); save.runs++; store();
   $('endDist').textContent = dist + ' m';
   $('endCoins').textContent = '+' + earned;
   $('endBest').textContent = best && save.runs > 1 ? 'New best!' : 'Best: ' + save.best + ' m';
-  $('endTop').textContent = Math.round(S.topSpeed * 3.6) + ' km/h';
+  $('endTop').textContent = 'Top ' + speedOf(S.topSpeed) + ' ' + settings.units;
   $('endTitle').textContent = S.finished ? 'Road complete!' : S.perfect ? 'Great launch!' : 'Nice run!';
   setMode('end');
 }
 function reset() {
-  touches.clear(); input.touch = 0; snap = true; coinAt = 0;
-  for (const c of roadCoins) c.got = false;
+  touches.clear(); input.touch = 0; snap = true; thingAt = 0; for (const t of things) t.hit = 0;
   Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false });
 }
 
@@ -295,16 +333,18 @@ let before = 'ready', menuAt = 0, modeAt = 0, snap = false;
 // What to call the action button here
 const OK = TV ? 'Press OK' : matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Press Space';
 function setMode(m) {
-  if (m === 'pause') before = S.mode;
+  if ((m === 'pause' || m === 'settings') && S.mode !== 'pause' && S.mode !== 'settings') before = S.mode;
   S.mode = m; modeAt = performance.now();
   document.body.dataset.mode = m;
-  if (m === 'title') $('go').textContent = OK + ' to play'; $('again').textContent = OK + ' to go again';
+  if (m === 'title') $('again').textContent = OK + ' to go again';
   $('title').hidden = m !== 'title';
   $('end').hidden = m !== 'end';
   $('pause').hidden = m !== 'pause';
+  $('settings').hidden = m !== 'settings';
   $('power').hidden = m !== 'pull';
   $('hud').hidden = m === 'title';
-  if (m === 'pause') { menuAt = 0; focusMenu(); }
+  if (m === 'pause' || m === 'settings' || m === 'title') { menuAt = 0; focusMenu(); }
+  if (m === 'settings') showSettings();
   prompt(m === 'ready' ? OK + ' to pull back' : m === 'pull' ? OK + ' to let go!' : '');
   if (window.rrApp?.top) rrApp.top(m === 'title');
   tellPhones();
@@ -312,15 +352,24 @@ function setMode(m) {
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
 function pop(text, kind) { const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
-const menuItems = () => [...$('pause').querySelectorAll('button:not([hidden])')];
+// Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
+const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu' };
+const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
 function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i === menuAt)); }
-function choose(what) {
-  if (what === 'resume') setMode(before === 'pause' ? 'ready' : before);
+let settingsFrom = 'title';
+function choose(what, step = 1) {
+  if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
+  else if (what === 'play') setMode('ready');
   else if (what === 'restart') { reset(); setMode('ready'); }
   else if (what === 'title') { reset(); setMode('title'); }
   else if (what === 'quit') window.rrApp?.quit?.();
+  else if (what === 'settings') { settingsFrom = S.mode; setMode('settings'); }
+  else if (what === 'done') setMode(settingsFrom === 'pause' ? 'pause' : 'title');
+  else if (what === 'units') { settings.units = settings.units === 'mph' ? 'km/h' : 'mph'; keepSettings(); showSettings(); shown.speed = -1; $('speedUnit').textContent = settings.units; }
+  else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
 }
-$('pause').addEventListener('click', e => { const b = e.target.closest('button'); if (b) choose(b.dataset.do); });
+function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles per hour' : 'Kilometers per hour'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; }
+for (const id of ['pause', 'settings', 'titleMenu']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do); } });
 $('quitBtn').hidden = !window.rrApp?.quit;
 
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
@@ -329,7 +378,8 @@ function action() {
   const since = performance.now() - modeAt;
   if (S.mode === 'end' && since < 900 || (S.mode === 'ready' || S.mode === 'pull') && since < 300) return;
   switch (S.mode) {
-    case 'title': setMode('ready'); break;
+    case 'title': menuItems()[menuAt]?.click(); break;
+    case 'settings': menuItems()[menuAt]?.click(); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
     case 'pull': letGo(); break;
     case 'end': reset(); setMode('ready'); break;
@@ -338,15 +388,19 @@ function action() {
 }
 function back() {
   if (S.mode === 'pause') choose('resume');
+  else if (S.mode === 'settings') choose('done');
   else if (S.mode === 'title') {}
   else if (S.mode === 'ready' || S.mode === 'end') { reset(); setMode('title'); }
   else setMode('pause');
 }
 function press(key, down) {
+  if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); return; }
   if (key === 'Back') { if (down) back(); return; }
   if (down) input.keys.add(key); else input.keys.delete(key);
-  if (down && S.mode === 'pause' && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = menuItems().length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
+  const items = down && MENUS[S.mode] ? menuItems() : [];
+  if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
+  if (items.length && S.mode === 'settings' && (key === 'ArrowLeft' || key === 'ArrowRight')) { const b = items[menuAt]; if (b && b.dataset.do !== 'done') choose(b.dataset.do); }
 }
 // The TV app: every remote and game controller.
 window.onRemoteKey = (player, key, down) => press(key, down);
@@ -365,7 +419,29 @@ canvas.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) { to
 const lift = e => { touches.delete(e.pointerId); touchSteer(); };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 $('touchMenu').addEventListener('click', () => back());
-for (const id of ['title', 'end']) $(id).addEventListener('click', e => { if (!e.target.closest('#join')) action(); });
+$('end').addEventListener('click', () => action());
+$('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button')) choose('play'); });
+
+// ---------- Music: one loop, gapless through Web Audio ----------
+const music = { ctx: null, gain: null, buf: null, src: null, loading: false };
+function startMusic() {
+  if (!settings.music) return;
+  try {
+    if (!music.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; music.ctx = new AC(); music.gain = music.ctx.createGain(); music.gain.gain.value = .5; music.gain.connect(music.ctx.destination); }
+    if (music.ctx.state === 'suspended' && !document.hidden) music.ctx.resume();
+    if (music.src) return;
+    if (!music.buf) {
+      if (music.loading) return; music.loading = true;
+      fetch('music.mp3').then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => music.ctx.decodeAudioData(b, ok, no)))
+        .then(b => { music.buf = b; music.loading = false; startMusic(); }).catch(e => { music.loading = false; console.log('music: ' + (e && e.message)); });
+      return;
+    }
+    const src = music.ctx.createBufferSource(); src.buffer = music.buf; src.loop = true; src.connect(music.gain); src.start(); music.src = src;
+  } catch (e) { console.log('music: ' + e.message); }
+}
+function stopMusic() { if (music.src) { try { music.src.stop(); } catch {} music.src = null; } }
+document.addEventListener('visibilitychange', () => { if (!music.ctx) return; if (document.hidden) music.ctx.suspend(); else if (settings.music) music.ctx.resume(); });
+addEventListener('pointerdown', () => startMusic(), { capture: true });
 
 // ---------- Phones as controllers (link.js) ----------
 // A phone opens controller.html, types the four digits shown here (or scans the code), and from then on finds this
@@ -376,14 +452,15 @@ const roomCode = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 
 const secret = (() => { let s = ls('rr-secret'); if (!s) { s = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); ls('rr-secret', s); } return s; })();
 function tellPhones() {
   if (!host || !phones.size) return;
-  const label = { title: 'Start', ready: 'Pull back', pull: 'Let go!', run: '', stop: '', end: 'Go again', pause: 'OK' }[S.mode];
+  const label = { title: 'OK', ready: 'Pull back', pull: 'Let go!', run: '', stop: '', end: 'Go again', pause: 'OK', settings: 'OK' }[S.mode];
   const t = JSON.stringify({ mode: S.mode, label });
   for (const n of phones.keys()) host.send(n, t);
 }
 function showJoin() {
   const url = SITE + 'controller.html#' + roomCode;
   $('joinCode').innerHTML = [...roomCode].map(c => `<b>${c}</b>`).join('');
-  $('joinUrl').textContent = SITE.replace(/^https:\/\//, '') + 'controller.html';
+  const short = SITE.replace(/^https?:\/\//, '') + 'pad', cut = short.indexOf('/');
+  $('joinUrl').innerHTML = cut > 0 ? `<span>${short.slice(0, cut)}</span><span>${short.slice(cut)}</span>` : short;
   if (window.hhQr) { const q = hhQr(url), svg = $('joinQr'); svg.setAttribute('viewBox', `0 0 ${q.s} ${q.s}`); svg.firstElementChild.setAttribute('d', q.d); }
   $('phoneCount').textContent = phones.size ? phones.size + (phones.size === 1 ? ' phone' : ' phones') + ' connected' : '';
 }
@@ -421,7 +498,7 @@ function frame(now) {
   // the frame rate goes to the TV's log every 10 seconds of driving, for tuning
   if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, d: Math.round(S.d) })); fpsN = fpsT = 0; } }
 
-  const d = S.d, cx = curveX(d), cy = roadY(d), yaw = Math.atan2(curveDX(d), 1) + clamp(-S.vu * .05, -.3, .3), pitch = Math.atan(slopeAt(d) * 2) * .5;
+  const d = S.d, cx = surf(curveX, d), cy = surf(roadY, d) + .02, yaw = Math.atan2(curveDX(d), 1) + clamp(-S.vu * .05, -.3, .3), pitch = Math.atan(slopeAt(d) * 2) * .5;
   const carX = cx - S.u, carY = cy;
   // where the camera wants to be
   let ex, ey, ez, lx, ly, lz, fov = 1;
@@ -429,6 +506,9 @@ function frame(now) {
     titleT += dt;
     const a = .6 + Math.sin(titleT * .25) * .5;
     ex = carX + Math.sin(a) * 7.5; ey = carY + 2.6; ez = d + Math.cos(a) * 7.5; lx = carX; ly = carY + 1; lz = d + .5;
+  } else if (S.mode === 'end') {
+    // high behind and to one side, above any flag banner the car stopped under
+    ex = carX + 4; ey = carY + 9.5; ez = d - 7; lx = carX; ly = carY + .5; lz = d + 2;
   } else {
     const back = S.mode === 'run' || S.mode === 'stop' ? 9 : 10.5, b = d - back;
     ex = curveX(b) - S.u * .6; ey = roadY(b) + (S.mode === 'run' || S.mode === 'stop' ? 4.2 : 4.8); ez = b;
@@ -448,23 +528,29 @@ function frame(now) {
     gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, -8.4, 0, 0, 0, 1, 1, len));
     gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, S.springD + .05));
   }
-  // coins ahead
-  const turn = now / 300;
-  for (let i = coinAt; i < roadCoins.length; i++) { const c = roadCoins[i]; if (c.d > d + 160) break; if (c.got) continue; gfx.draw(meshes.coin, M4.place(mTmp, curveX(c.d) - c.u, roadY(c.d) + .85, c.d, turn + c.d * .1)); }
+  // boost strips, cones and puddles ahead
+  for (let i = thingAt; i < things.length; i++) {
+    const t = things[i]; if (t.d > d + 170) break;
+    const x = surf(curveX, t.d) - t.u, y = surf(roadY, t.d), ty = Math.atan2(curveDX(t.d), 1);
+    if (t.kind === 'cone') {
+      if (!t.hit) gfx.draw(meshes.cone, M4.place(mTmp, x, y, t.d, ty));
+      else { const k = S.runT - t.hit; if (k < 1.4) gfx.draw(meshes.cone, M4.place(mTmp, x + Math.sign(t.u - S.u || 1) * -2 * k, y + 5 * k - 9 * k * k, t.d + (t.hitV || 10) * .8 * k, ty + k * 9, k * 7)); }
+    } else gfx.draw(t.kind === 'boost' ? meshes.boost : meshes.puddle, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d))));
+  }
   // the car, its shadow and wheels
-  gfx.draw(meshes.shadow, M4.place(mTmp, carX, carY + .05, d, yaw, pitch));
+  gfx.draw(meshes.shadow, M4.place(mTmp, carX, carY + .04, d, yaw, pitch));
   const bounce = S.mode === 'run' ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = clamp(-S.vu * .02, -.08, .08);
   M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
   gfx.draw(carModel.body, mCar);
-  for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, S.spin); gfx.draw(wheelMesh, M4.mul(mWheel, mCar, mTmp)); }
+  for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, -S.spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
   gfx.end();
 
   // the numbers, changed only when they change
-  const dist = Math.max(0, Math.round(d)), kmh = Math.round(S.v * 3.6), R = ROAD, total = R.flags[R.flags.length - 1];
+  const dist = Math.max(0, Math.round(d)), kmh = speedOf(S.v), R = ROAD, total = R.flags[R.flags.length - 1];
   if (dist !== shown.dist) { hud.dist.textContent = dist + ' m'; shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
-  const coins = S.mode === 'end' ? save.coins : save.coins + S.coins; if (coins !== shown.coins) { hud.coins.textContent = coins; shown.coins = coins; }
+  const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * PAY_PER_M * stats().income); if (coins !== shown.coins) { hud.coins.textContent = coins; shown.coins = coins; }
   if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleX(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
 }
 
@@ -474,9 +560,11 @@ const flagMarks = $('flags');
 ROAD.flags.forEach((f, i) => { const e = document.createElement('i'); e.style.left = (f / ROAD.flags[ROAD.flags.length - 1] * 100) + '%'; e.textContent = i === ROAD.flags.length - 1 ? '🏁' : '⚑'; flagMarks.append(e); });
 $('coinCount').textContent = save.coins;
 $('titleBest').textContent = save.best ? 'Best ' + save.best + ' m · ' + save.coins + ' coins' : '';
+$('speedUnit').textContent = settings.units;
 setMode('title');
 keepPieces(0, true);
+if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { S, save, stats, setMode, action, press };
+window.rrDebug = { S, save, stats, setMode, action, press, things };
 })();

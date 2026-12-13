@@ -103,7 +103,7 @@ function show(o) {
   const act = $('act'), label = o.label || '';
   act.textContent = label || (mode === 'run' || mode === 'stop' ? 'Steer!' : 'Waiting…');
   act.classList.toggle('idle', !label);
-  $('menuKeys').hidden = mode !== 'pause';
+  $('menuKeys').hidden = !/^(pause|settings|title)$/.test(mode);
   $('back').textContent = mode === 'title' ? '—' : mode === 'pause' ? 'Back' : 'Pause';
 }
 
