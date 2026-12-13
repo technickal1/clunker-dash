@@ -1,4 +1,4 @@
 # The update screen on the TV shows the first three lines (the biggest changes, short enough to read from the couch).
+New bonus road: Sky Hop, after Volcano
+Better lighting, shadows and car bounce
 Camera rides close behind the car
-Three save games: pick one under Games
-Ramps only where an extra needs them
