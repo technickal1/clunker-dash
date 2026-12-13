@@ -791,7 +791,7 @@ function step() {
     seat.hits[t.id] = S.runT;
     if (t.kind === 'boost') { S.v += 3; pop('Boost!', 'gold'); }
     else if (t.kind === 'cone') { seat.hitV[t.id] = S.v; if (!(Math.abs(t.d - S.bonkD) < 2) && !RRPlay.plowed('cone', st, pop)) { S.v *= ROAD.penalty?.cone ?? .75; pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
-    else if (t.kind === 'puddle') { S.v *= ROAD.penalty?.puddle ?? .8; pop('Splash!', ''); }
+    else if (t.kind === 'puddle') { S.v *= ROAD.penalty?.puddle ?? .8; pop('Splash!', ''); if (S === seats[0].S) playSfx('splash', .8); }
     else { // the road's own hazards; the snowplow shoves the soft ones aside and the heat shield shrugs off the hard ones
       const hz = ROAD.hazards?.[t.kind]; if (!hz || RRPlay.plowed(t.kind, st, pop, hz.plow)) continue;
       const keep = RRPlay.shield(t.kind, st, pop, hz.crash); if (keep != null) { S.v *= keep; continue; }
@@ -1263,22 +1263,24 @@ function startMusic() {
 function stopMusic() { music.el?.pause(); if (music.src) { try { music.src.stop(); } catch {} music.src = null; } }
 document.addEventListener('visibilitychange', () => { if (music.el) { if (document.hidden) music.el.pause(); else if (settings.music) startMusic(); } if (!music.ctx) return; if (document.hidden) music.ctx.suspend(); else if (settings.music) music.ctx.resume(); });
 
-// ---------- Sound effects (Nick's picks, 2026-12-13): a boing as the spring lets go, a whoosh as the car flies off, and
-// tires rolling while the car is on the road, louder and higher the faster it goes, kept under the music.
+// ---------- Sound effects (Nick's picks, 2026-12-13): a boing as the spring lets go, a whoosh as the car flies off, the
+// inside of a car driving while it is on the road (louder and higher the faster it goes, kept under the music), wind
+// while the glider is up, and a splash through a puddle.
 // sfx/ holds them trimmed and small (credits in sfx/CREDITS.txt). As with the music, the TV plays them through <audio>
-// elements (Android's media player); elsewhere through Web Audio, where the tires' loop is gapless and their volume works
+// elements (Android's media player); elsewhere through Web Audio, where the loops are gapless and their volume works
 // on iPads too.
-const sfx = { ctx: null, gain: null, bufs: {}, els: {}, tires: null, tiresGain: null, at: 0, want: 0, rate: 1 };
+const SHOTS = { boing: .8, whoosh: .55, splash: .7 }, LOOPS = ['drive', 'wind'];
+const sfx = { ctx: null, gain: null, bufs: {}, els: {}, loops: {}, at: 0 };
 function sfxWake() {
-  if (TV) { for (const k of ['boing', 'whoosh']) if (!sfx.els[k]) { const e = new Audio('sfx/' + k + '.mp3'); e.preload = 'auto'; e.volume = k === 'boing' ? .8 : .55; sfx.els[k] = e; }
-    if (!sfx.tires) { const e = new Audio('sfx/tires.wav'); e.loop = true; e.preload = 'auto'; e.volume = 0; e.preservesPitch = false; sfx.tires = e; }
+  if (TV) { for (const k in SHOTS) if (!sfx.els[k]) { const e = new Audio('sfx/' + k + '.mp3'); e.preload = 'auto'; e.volume = SHOTS[k]; sfx.els[k] = e; }
+    for (const k of LOOPS) if (!sfx.loops[k]) { const e = new Audio('sfx/' + k + '.wav'); e.loop = true; e.preload = 'auto'; e.volume = 0; e.preservesPitch = false; sfx.loops[k] = { el: e }; }
     return; }
   if (!sfx.ctx) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     try { sfx.ctx = new AC({ latencyHint: 'playback' }); } catch { sfx.ctx = new AC(); }
     sfx.gain = sfx.ctx.createGain(); sfx.gain.gain.value = .8; sfx.gain.connect(sfx.ctx.destination);
-    for (const [k, f] of [['boing', 'boing.mp3'], ['whoosh', 'whoosh.mp3'], ['tires', 'tires.wav']])
-      fetch('sfx/' + f).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => sfx.ctx.decodeAudioData(b, ok, no))).then(b => { sfx.bufs[k] = b; }).catch(() => {});
+    for (const f of [...Object.keys(SHOTS).map(k => k + '.mp3'), ...LOOPS.map(k => k + '.wav')])
+      fetch('sfx/' + f).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => sfx.ctx.decodeAudioData(b, ok, no))).then(b => { sfx.bufs[f.split('.')[0]] = b; }).catch(() => {});
   }
   if (sfx.ctx.state === 'suspended' && !document.hidden) sfx.ctx.resume();
 }
@@ -1289,22 +1291,29 @@ function playSfx(k, vol = 1) {
   const src = sfx.ctx.createBufferSource(), g = sfx.ctx.createGain(); g.gain.value = vol * (k === 'whoosh' ? .7 : 1);
   src.buffer = b; src.connect(g); g.connect(sfx.gain); src.start();
 }
-// Called every frame: the tires' loop follows the first player's car (silent in the air, off the road's run, or paused).
-function tireSound(st) {
-  const rolling = (st.mode === 'run' || st.mode === 'stop') && !st.air && st.v > .8 && !document.hidden;
-  const want = rolling ? Math.min(1, st.v / 35) * .42 : 0, rate = .75 + .55 * Math.min(1, st.v / 70);
+// One looping sound at a volume (0 = silent and, on the TV, paused) and a speed (1 = as recorded; higher is higher).
+function loopSfx(k, want, rate, tell) {
   if (TV) {
-    const e = sfx.tires; if (!e) return;
+    const e = sfx.loops[k]?.el; if (!e) return;
     if (want > 0 && e.paused) e.play().catch(() => {});
-    if (++sfx.at % 6 && want > 0) return; // the media player is told about 10 times a second, not 60
+    if (!tell && want > 0) return; // the media player is told about 10 times a second, not 60
     e.volume = Math.max(0, Math.min(1, want)); if (want > 0) e.playbackRate = rate; else if (!e.paused) e.pause();
     return;
   }
-  if (!sfx.ctx || !sfx.bufs.tires) return;
-  if (!sfx.tires) { const src = sfx.ctx.createBufferSource(); src.buffer = sfx.bufs.tires; src.loop = true; sfx.tiresGain = sfx.ctx.createGain(); sfx.tiresGain.gain.value = 0; src.connect(sfx.tiresGain); sfx.tiresGain.connect(sfx.gain); src.start(); sfx.tires = src; }
-  const t = sfx.ctx.currentTime; sfx.tiresGain.gain.setTargetAtTime(want, t, .08); sfx.tires.playbackRate.setTargetAtTime(rate, t, .1);
+  if (!sfx.ctx || !sfx.bufs[k]) return;
+  let l = sfx.loops[k];
+  if (!l) { const src = sfx.ctx.createBufferSource(), g = sfx.ctx.createGain(); src.buffer = sfx.bufs[k]; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(sfx.gain); src.start(); l = sfx.loops[k] = { src, g }; }
+  const t = sfx.ctx.currentTime; l.g.gain.setTargetAtTime(want, t, k === 'wind' ? .25 : .08); l.src.playbackRate.setTargetAtTime(rate, t, .1);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { sfx.tires?.pause?.(); sfx.ctx?.suspend(); } else sfx.ctx?.resume(); });
+// Called every frame: the loops follow the first player's car. Driving: on the road (silent in the air, off the road's
+// run, or paused). Wind: while the glider is up, louder the faster it flies.
+function carSound(st) {
+  const on = (st.mode === 'run' || st.mode === 'stop') && !document.hidden, tell = ++sfx.at % 6 === 0;
+  const rolling = on && !st.air && st.v > .8, flying = on && st.gliding;
+  loopSfx('drive', rolling ? Math.min(1, st.v / 35) * .2 : 0, .8 + .45 * Math.min(1, st.v / 70), tell);
+  loopSfx('wind', flying ? (.14 + .12 * Math.min(1, st.v / 60)) : 0, .9 + .25 * Math.min(1, st.v / 80), tell);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { for (const k in sfx.loops) sfx.loops[k].el?.pause(); sfx.ctx?.suspend(); } else sfx.ctx?.resume(); });
 addEventListener('pointerdown', () => { startMusic(); sfxWake(); }, { capture: true });
 
 // ---------- Phones as controllers (link.js) ----------
@@ -1735,7 +1744,7 @@ function frame(now) {
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
   if (lost || document.hidden) return;
   if (S.mode !== 'pause') { acc += dt; let n = 0; while (acc >= DT && n++ < 6) { for (const s of seats) { useSeat(s); step(); } useSeat(seats[0]); acc -= DT; } if (acc > DT) acc = DT; }
-  tireSound(seats[0].S);
+  carSound(seats[0].S);
   // Steps come 60 a second, frames whenever the screen wants them (120 on some tablets): the car is drawn between its
   // last two steps, so it glides rather than judders. (al: how far between, 0 to 1.)
   const al = S.mode === 'pause' ? 1 : clamp(acc / DT, 0, 1), mix = (a, b) => a + (b - a) * al;
