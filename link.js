@@ -158,13 +158,20 @@
       main.onclose = end;
       main.onmessage = e => { if (e.data.startsWith('S ')) onsaved(JSON.parse(e.data.slice(2))); else if (s.onmessage) s.onmessage(e); };
       pc.onconnectionstatechange = () => { if (/failed|closed/.test(pc.connectionState)) end(); };
+      pc.oniceconnectionstatechange = () => { s.ice = pc.iceConnectionState; };
       await pc.setLocalDescription();
       await gathered(pc);
       if (s.readyState === 3) return;
       const offer = await r.lock({ id, try: tag, sdp: pc.localDescription.sdp });
       mail = relay([r.name + '/' + tag], async (topic, body) => {
         const a = await r.open(body);
-        if (a && pc.signalingState === 'have-local-offer') { s.stage = 'answered'; clearInterval(again); await pc.setRemoteDescription({ type: 'answer', sdp: home(a.sdp) }).catch(end); }
+        if (a && pc.signalingState === 'have-local-offer') {
+          s.stage = 'answered'; clearInterval(again);
+          // what the TV offered to be reached on, for the page to show if the direct link fails
+          const at = home(a.sdp).split(/\r?\n/).filter(l => l.startsWith('a=candidate')).map(l => l.split(' ')[4]);
+          s.tvAt = at.find(x => /^\d/.test(x)) || (at.length ? 'a .local name' : 'no address');
+          await pc.setRemoteDescription({ type: 'answer', sdp: home(a.sdp) }).catch(end);
+        }
       });
       mail.whenUp(line => { if (s.stage === 'start') s.stage = 'relay'; mail.post(r.name + '/tv', offer, line); });
       again = setInterval(() => mail.post(r.name + '/tv', offer), 2500);

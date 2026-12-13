@@ -166,7 +166,14 @@ function dial(words, isCode) {
   ws.onclose = () => {
     ws = null;
     // what went wrong, as far as this side can tell
-    const why = { start: "Can't reach the pairing service from this device. Is it online? (A school or work device may block it.)", relay: "No TV answered that code. Is Clunker Dash open on the TV? Check the code.", answered: 'Found the TV, but couldn\'t link up. Is this device on the same Wi-Fi as the TV?' }[me.stage] || "Couldn't find that TV. Check the code.";
+    const why = { start: "Can't reach the pairing service from this device. Is it online? (A school or work device may block it.)", relay: "No TV answered that code. Is Clunker Dash open on the TV? Check the code.", answered: 'The TV answered, but the direct link to it didn\'t connect. Trying again…' }[me.stage] || "Couldn't find that TV. Check the code.";
+    // the TV answered (the code was right) but the direct link didn't come up: try once more by itself, then say
+    // where the TV said it was, so a family member can compare it with this device's network
+    if (me.stage === 'answered' && $('pad').hidden) {
+      if (!me.again) { $('note').textContent = why; const w = me.words; retry = setTimeout(() => { dial(w, fromCode); if (ws) ws.again = true; }, 600); return; }
+      if (fromCode) { typed = ''; showTyped(); }
+      return showConnect('The TV answered, but the direct link to it didn\'t connect (TV at ' + (me.tvAt || '?') + ', link ' + (me.ice || 'not started') + '). Try once more, or tell us these details.');
+    }
     if (fromCode && $('pad').hidden) { typed = ''; showTyped(); return showConnect(why); }
     // it was working: keep trying with the saved secret, a little slower each time
     if (tv && tries < 8) { tries++; $('status').textContent = 'Reconnecting…'; show({}); retry = setTimeout(() => dial(tv.secret, false), Math.min(8000, 800 * tries)); }
