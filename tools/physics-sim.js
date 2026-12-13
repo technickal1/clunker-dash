@@ -6,7 +6,7 @@ const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 function hash(a, b) { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
 const RW = 6, EDGE = RW - 1.15;
 const FLAGS = [150, 400, 800, 1300], BONUS = [20, 50, 100, 250];
-const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (5.5 * Math.sin(d * .0105 - 1.3) + 2.2 * Math.sin(d * .027 + .5)); };
+const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (5.5 * (.45 + .55 * smooth((d - 200) / 400)) * Math.sin(d * .0105 - 1.3) + 2.2 * Math.sin(d * .027 + .5)); };
 const slopeAt = d => roadY(d + .5) - roadY(d - .5);
 const things = (() => {
   const out = [], end = FLAGS[FLAGS.length - 1], lane = EDGE - 1.3;
