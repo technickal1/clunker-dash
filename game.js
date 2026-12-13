@@ -485,7 +485,7 @@ function letGo() {
   if (S.mode !== 'pull') return;
   const p = S.power, st = stats();
   S.perfect = p >= GOLD;
-  S.v = st.launch * (.4 + .6 * p) * (S.perfect ? 1.15 : 1); // a weak pull is a weak launch, even with a big spring
+  S.v = Math.max(13, st.launch * (.4 + .6 * p)) * (S.perfect ? 1.15 : 1); // at least 13 m/s, so a first weak pull still reaches the first bonus // a weak pull is a weak launch, even with a big spring
   S.mode = 'run'; S.runT = 0;
   pop(S.perfect ? 'Perfect!' : p > .6 ? 'Good launch' : 'Off you go', S.perfect ? 'gold' : '');
   setMode('run');
