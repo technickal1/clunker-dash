@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3d2113"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Bun Baron">
+<title>Bun Baron controller</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="../idle-kit/style.css"><link rel="stylesheet" href="../idle-kit/controller.css">
+</head><body>
+<div class="screen" id="connect"><h1>Bun <b>Baron</b></h1><h2>Type the code on the TV</h2>
+  <div id="digits"><b></b><b></b><b></b><b></b></div><div id="keys"></div><button id="saved" hidden></button><div id="note"></div></div>
+<div class="screen" id="who" hidden><h2>Who's playing?</h2><div id="fam"></div></div>
+<div class="screen" id="playing" hidden><div id="app"><div id="meBar"><span id="meName"></span><span id="crown">👑 Biggest bakery!</span><button id="modeBtn">🤝 Teamwork</button></div><div id="game"></div></div></div>
+<div class="over" id="pick" hidden><div class="sheet"><h2>How are we playing?</h2><div class="modes" id="modes" style="flex-direction:column"></div></div></div>
+<div class="over" id="confirm" hidden><div class="sheet"><h2>🌰 Secret Recipe</h2><p>Start the bakery over from one mixing bowl. The Golden Pecans stay for good: each one makes everything pay 2% more.</p><div class="big" id="confirmGain"></div>
+  <div class="row"><button id="townYes">Start fresh</button><button class="quiet" id="townNo">Not yet</button></div></div></div>
+<script src="theme.js"></script><script src="../idle-kit/econ.js"></script><script src="../idle-kit/ui.js"></script><script src="../../link.js"></script>
+<script src="../idle-kit/controller.js"></script>
+</body></html>

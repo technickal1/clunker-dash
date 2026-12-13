@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3d2113"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Bun Baron">
+<title>Bun Baron (prototype)</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="../idle-kit/style.css">
+</head><body>
+<canvas id="fx"></canvas>
+<div id="app">
+  <div id="game"></div>
+  <div id="rivals"></div>
+  <aside id="join"><h2>Play with a phone</h2><svg id="joinQr" viewBox="0 0 10 10"><path d="" fill="#3a2214"/></svg><div id="joinCode"></div>
+    <ul id="who"></ul><div class="hint" id="joinHint">Scan, or open the controller and type the code</div></aside>
+</div>
+<div class="over" id="away" hidden><div class="sheet"><h2>Welcome back!</h2><p id="awayWhy">Your bakers kept baking</p><div class="big" id="awayCash">$0</div><button data-nav data-do="awayOk">Yum!</button></div></div>
+<div class="over" id="pick" hidden><div class="sheet"><h2>How are we playing?</h2><div class="modes" id="modes"></div></div></div>
+<div class="over" id="confirm" hidden><div class="sheet"><h2>🌰 Secret Recipe</h2><p id="confirmWhy"></p><div class="big" id="confirmGain"></div>
+  <div class="row"><button data-nav data-do="townYes">Start fresh</button><button class="quiet" data-nav data-do="townNo">Not yet</button></div></div></div>
+<div id="toast"></div>
+<script src="theme.js"></script><script src="../idle-kit/econ.js"></script><script src="../idle-kit/ui.js"></script>
+<script src="../../qr.js"></script><script src="../../link.js"></script>
+<script src="../idle-kit/game.js"></script>
+</body></html>

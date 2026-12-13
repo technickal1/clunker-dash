@@ -1,0 +1,9 @@
+/* the start page (the kit's start.js) */
+body{--u:min(calc(100vw/760),calc(100vh/1300));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(30*var(--u));color:#fff3dc;text-align:center;padding:calc(16px + env(safe-area-inset-top)) 16px}
+h1{margin:0;font-size:calc(110*var(--u));line-height:1}h1 b{color:#ffb547}.tag{font-size:calc(32*var(--u));color:#f3d9b6;margin-top:calc(-16*var(--u))}
+nav{display:grid;gap:calc(24*var(--u));width:min(100%,calc(560*var(--u)))}
+nav a,#found button{display:grid;justify-items:center;gap:calc(6*var(--u));padding:calc(24*var(--u));border-radius:calc(36*var(--u));color:#3a2214;text-decoration:none;background:linear-gradient(#fff7e8,#eec58b);box-shadow:0 calc(8*var(--u)) 0 #8a5a2e;font-size:calc(30*var(--u))}
+nav a i{font-style:normal;font-size:calc(90*var(--u))}nav a b{font-size:calc(48*var(--u))}
+nav a.pad{background:linear-gradient(#ffe68a,#ffc83d)}
+#found{display:grid;gap:calc(14*var(--u));background:#1b0e07cc;padding:calc(22*var(--u));border-radius:calc(30*var(--u));width:min(100%,calc(600*var(--u)))}#found[hidden]{display:none}
+#found b{font-size:calc(38*var(--u))}#found button{font-size:calc(36*var(--u))}#stay{background:#d9bf98!important}

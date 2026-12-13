@@ -1,0 +1,22 @@
+/* the phone controller's own screens (the kit's controller.js) */
+body{--u:min(calc(100vw/760),calc(100vh/1500))}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:calc(26*var(--u));padding:calc(16px + env(safe-area-inset-top)) calc(24*var(--u)) calc(16px + env(safe-area-inset-bottom));color:#fff3dc;text-align:center}
+.screen[hidden]{display:none}
+.screen h1{margin:0;font-size:calc(80*var(--u))}.screen h1 b{color:#ffb547}
+.screen h2{margin:0;font-size:calc(52*var(--u))}
+#digits{display:flex;gap:calc(14*var(--u))}#digits b{display:grid;place-items:center;width:calc(110*var(--u));height:calc(130*var(--u));border-radius:calc(22*var(--u));background:#fff3dc;color:#3a2214;font-size:calc(80*var(--u))}
+#keys{display:grid;grid-template-columns:repeat(3,calc(170*var(--u)));gap:calc(16*var(--u))}
+#keys button,#saved{border-radius:calc(28*var(--u));padding:calc(18*var(--u));font-size:calc(52*var(--u));background:linear-gradient(#fff2da,#f1cf9c);color:#3a2214;box-shadow:0 calc(6*var(--u)) 0 #8a5a2e}
+#saved{font-size:calc(38*var(--u));background:linear-gradient(#ffe68a,#ffc83d)}
+#note{min-height:2.4em;font-size:calc(30*var(--u));color:#f3d9b6;max-width:calc(680*var(--u))}
+#fam{display:grid;grid-template-columns:1fr 1fr;gap:calc(20*var(--u));width:100%}
+#fam button{display:grid;justify-items:center;gap:calc(6*var(--u));padding:calc(20*var(--u));border-radius:calc(30*var(--u));background:linear-gradient(#fff7e8,#eec58b);color:#3a2214;border-bottom:calc(14*var(--u)) solid var(--me);font-size:calc(40*var(--u))}
+#fam button i{font-style:normal;font-size:calc(90*var(--u))}#fam button:disabled{opacity:.35}
+#playing{padding:0;color:var(--ink)}
+#playing #app{position:absolute;inset:0;grid-template-columns:1fr;grid-template-rows:auto auto 1fr}
+#meBar{display:flex;align-items:center;justify-content:space-between;gap:calc(12*var(--u));font-size:calc(28*var(--u));color:#f3d9b6;grid-column:1}
+#meBar span{display:flex;align-items:center;gap:calc(8*var(--u))}#meBar i{font-style:normal;font-size:1.4em}
+#meBar button{border-radius:calc(20*var(--u));padding:calc(6*var(--u)) calc(16*var(--u));background:#ffffff22;color:#fff3dc}
+#crown{display:none}.crowned #crown{display:inline}
+body.fx #app{animation:flash .45s}
+@keyframes flash{30%{box-shadow:inset 0 0 calc(80*var(--u)) var(--fx)}}

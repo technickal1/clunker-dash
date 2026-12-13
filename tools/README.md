@@ -23,3 +23,7 @@ Nothing here ships with the game (the Pages publish skips `tools/`).
   `node tools/econ-real.mjs probe ROAD [SPEED,...]` shows how far bots get on one road at bare, middle and full levels.
 - First time on a new machine: `cd tools && npm install && npx playwright install chromium`.
 - `.github/workflows/test.yml` runs both on every push and pull request.
+- `node tools/idle-sim.mjs [vendor-cart|bun-baron] [taps a second] [minutes]` plays the idle prototypes' economy
+  (`prototypes/idle-kit`) with a bot and reports when each helper is hired and when the first prestige is worth it.
+- `node tools/idle.mjs [shots]` opens both idle prototypes in Chromium: the remote, buying, helpers, prestige, time
+  away, pretend phones in Teamwork and Rivals, portrait "Play on this phone" and the controller, with frame times.
