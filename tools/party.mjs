@@ -75,6 +75,8 @@ for (const layout of ['lanes', 'quads']) {
   for (let i = 0; i < 8; i++) { await R(() => rrDebug.phones.heard(12, 'A -0.9')); await wait(100); }
   const us = await R(() => rrDebug.seats.map(s => s.S.u));
   check(Math.abs(us[1]) > .5 && Math.abs(us[0]) < .3 && Math.abs(us[2]) < .3 && Math.abs(us[3]) < .3, 'a phone steers only its own car (' + us.map(u => u.toFixed(1)).join(', ') + ')');
+  const ghosts = await R(() => document.querySelectorAll('.lane .gh:not([hidden])').length);
+  check(ghosts > 0, `the others' cars show as ghosts with their faces over them (${ghosts} faces)`);
   await pg.screenshot({ path: path.join(ROOT, `tools/out/party-${layout}-run.png`) });
   // a phone drops mid-run while holding left: it lets go, and its car leaves; a new phone waits for the next round
   await R(() => { rrDebug.phones.heard(14, 'K ArrowLeft 1'); rrDebug.phones.gone(14); rrDebug.phones.gone(14); });
