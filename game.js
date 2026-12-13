@@ -343,9 +343,9 @@ function letGo() {
 function finish() {
   const st = stats(), dist = Math.max(0, Math.round(S.d));
   const drive = Math.round(dist * PAY_PER_M * st.income), earned = drive + S.coins;
-  const best = dist > save.best;
-  save.coins += earned; save.best = Math.max(save.best, dist); save.runs++; store(); showBest();
-  $('endDist').textContent = fmt(distOf(S.d)) + ' ' + distUnit();
+  const m = Math.round(Math.max(0, S.d) * 10) / 10, best = m > save.best; // the best keeps tenths, so feet shown never disagree with it
+  save.coins += earned; save.best = Math.max(save.best, m); save.runs++; store(); showBest();
+  $('endDist').textContent = fmt(distOf(m)) + ' ' + distUnit();
   $('endCoins').textContent = '+' + fmt(earned);
   $('endBest').innerHTML = PIN + ' ' + (best && save.runs > 1 ? 'New best!' : 'Best ' + fmt(distOf(save.best)) + ' ' + distUnit());
   $('endTop').textContent = 'Top ' + speedOf(S.topSpeed) + ' ' + settings.units;
@@ -555,9 +555,10 @@ function frame(now) {
     const behind = ROAD.flags.some(f => f > d - 11 && f < d + 1), s = behind ? -1 : 1;
     ex = carX + 4; ey = carY + 9.5; ez = d - 7 * s; lx = carX; ly = carY + .5; lz = d + 2 * s;
   } else {
-    const back = S.mode === 'run' || S.mode === 'stop' ? 9 : 10.5, b = d - back;
-    ex = curveX(b) - S.u * .6; ey = roadY(b) + (S.mode === 'run' || S.mode === 'stop' ? 4.2 : 4.8); ez = b;
-    const ah = d + 14; lx = curveX(ah) - S.u * .5; ly = roadY(ah) + 1.1; lz = ah;
+    const moving = S.mode === 'run' || S.mode === 'stop', back = moving ? 9 : 10.5, b = d - back;
+    ex = curveX(b) - S.u * .6; ey = roadY(b) + (moving ? 4.2 : 5.6); ez = b;
+    // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
+    const ah = d + (moving ? 14 : 5); lx = curveX(ah) - S.u * .5; ly = roadY(ah) + (moving ? 1.1 : .2); lz = ah;
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
   const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); snap = false;
@@ -597,7 +598,7 @@ function frame(now) {
   if (dist !== shown.dist) { hud.dist.textContent = fmt(dist); shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * PAY_PER_M * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
-  if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleX(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
+  if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleY(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
 }
 
 // ---------- Start ----------

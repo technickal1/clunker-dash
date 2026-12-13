@@ -61,10 +61,11 @@ function RRGarage(o) {
     if (at < CARDS.length) lastCard = at;
   }
   const affordable = () => CARDS.findIndex(c => E.canBuy(o.save, c.kind));
-  // Start on the cheapest card that can be bought, or on Go when nothing can.
+  // Start on Go, so a quick second OK never buys by accident; Up goes to the cheapest card that can be bought.
   function open() {
     const n = E.next(o.save);
-    at = n && !n.short ? CARDS.findIndex(c => c.kind === n.kind) : CARDS.length;
+    lastCard = n && !n.short ? CARDS.findIndex(c => c.kind === n.kind) : 0;
+    at = CARDS.length;
     openedAt = performance.now();
     show(); focus();
   }

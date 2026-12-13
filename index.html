@@ -38,9 +38,9 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 @keyframes breathe{50%{transform:translateX(-50%) scale(1.06)}}
 /* The launch bar. The gold end is striped as well as gold, so it reads without color. */
-#power{position:fixed;left:50%;bottom:calc(130*var(--u));width:calc(620*var(--u));height:calc(58*var(--u));margin-left:calc(-310*var(--u));border-radius:calc(29*var(--u));overflow:hidden;background:#1d2b4acc;border:calc(5*var(--u)) solid #fff;pointer-events:none}
-#powerFill{position:absolute;inset:0;transform-origin:left;transform:scaleX(0);background:linear-gradient(90deg,#4ec3ff,#7ae86a 55%,#ffe066)}
-#powerGold{position:absolute;top:0;bottom:0;right:0;width:14%;background:repeating-linear-gradient(135deg,#ffc83d 0 calc(10*var(--u)),#ff9d2e calc(10*var(--u)) calc(20*var(--u)));opacity:.55}
+#power{position:fixed;right:calc(var(--pad) + 36*var(--u));bottom:calc(150*var(--u));width:calc(58*var(--u));height:calc(380*var(--u));border-radius:calc(29*var(--u));overflow:hidden;background:#1d2b4acc;border:calc(5*var(--u)) solid #fff;pointer-events:none}
+#powerFill{position:absolute;inset:0;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(0deg,#4ec3ff,#7ae86a 55%,#ffe066)}
+#powerGold{position:absolute;top:0;left:0;right:0;height:14%;background:repeating-linear-gradient(135deg,#ffc83d 0 calc(10*var(--u)),#ff9d2e calc(10*var(--u)) calc(20*var(--u)));opacity:.55}
 #powerGold::after{content:'★';position:absolute;inset:0;display:grid;place-items:center;font-size:calc(34*var(--u));color:#fff}
 #power.gold{border-color:#ffc83d;box-shadow:0 0 calc(30*var(--u)) #ffc83d}
 #power.gold #powerGold{opacity:1}
@@ -65,7 +65,7 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 #joinCode{display:flex;gap:calc(8*var(--u))}
 #joinCode b{width:calc(62*var(--u));height:calc(84*var(--u));border-radius:calc(14*var(--u));background:#fff;color:#1d2b4a;font:800 calc(70*var(--u))/calc(92*var(--u)) B,sans-serif}
 /* Cards */
-.card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);min-width:calc(560*var(--u));padding:calc(30*var(--u)) calc(44*var(--u));display:grid;gap:calc(10*var(--u));justify-items:center;text-align:center}
+.card{position:fixed;left:50%;top:calc(50% + 40*var(--u));transform:translate(-50%,-50%);min-width:calc(560*var(--u));padding:calc(30*var(--u)) calc(44*var(--u));display:grid;gap:calc(10*var(--u));justify-items:center;text-align:center}
 .card h2{margin:0;font-size:calc(52*var(--u));line-height:1}
 #endDist{font-size:calc(110*var(--u));font-weight:800;line-height:.95;color:#ffd75e}
 .row{display:flex;gap:calc(28*var(--u));font-size:calc(36*var(--u))}
