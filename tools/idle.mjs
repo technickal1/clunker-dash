@@ -29,11 +29,18 @@ for (const game of ['vendor-cart', 'bun-baron']) {
   const p = await ctx.newPage(); watch(p);
   await p.goto(base + game + '/index.html'); await p.waitForTimeout(500);
   const G = 'window.vcDebug';
+  ok(await p.evaluate(G + '.layer()') === 'help', 'the first visit opens How to play');
+  await shot(p, game + '-help.png');
+  await p.keyboard.press('Enter');
+  ok(!await p.evaluate(G + '.layer()'), 'OK closes it');
   ok(await p.evaluate(() => document.querySelector('.focus')?.classList.contains('sell')), 'the remote starts on the first stall');
+  ok(await p.evaluate(() => document.querySelector('.sell.hint') && /Tap it/.test(document.querySelector('.tip').textContent)), 'the tip says to tap, and that stall is ringed');
+  await p.waitForTimeout(2600);
+  ok(await p.evaluate(G + '.team.cash') >= 1, 'the first stall sells by itself, slowly');
   const fits = await p.evaluate(() => { const a = document.getElementById('app'); return a.scrollHeight <= a.clientHeight + 1 && [...document.querySelectorAll('.card')].every(c => c.scrollHeight <= c.clientHeight + 2); });
   ok(fits, 'the TV screen fits with nothing cut off');
-  await p.keyboard.press('Enter'); await p.waitForTimeout(900);
-  ok(await p.evaluate(G + '.team.cash') >= 1, 'OK on a stall sells (cash ' + await p.evaluate(G + '.team.cash') + ')');
+  const c1 = await p.evaluate(G + '.team.cash'); for (let k = 0; k < 4; k++) await p.keyboard.press('Enter'); await p.waitForTimeout(200);
+  ok(await p.evaluate(G + '.team.cash') > c1, 'OK on a stall hurries a sale');
   for (let k = 0; k < 6; k++) { await p.keyboard.press('Enter'); await p.waitForTimeout(700); }
   await p.keyboard.press('ArrowDown');
   ok(await p.evaluate(() => document.querySelector('.focus')?.classList.contains('buy')), 'Down goes to Buy');
@@ -80,14 +87,14 @@ for (const game of ['vendor-cart', 'bun-baron']) {
   const c0 = await p.evaluate(G + '.team.n[1]'); await p.evaluate(G + '.team.cash = 1e4'); await p.evaluate(`${G}.link.heard(2, 'B 1')`);
   ok(await p.evaluate(G + '.team.n[1]') === c0 + 1, 'Teamwork: a phone buys for the family');
   ok(await p.evaluate(G + '.sent.some(([n, t]) => n === 2 && t === "H buy")'), 'that phone buzzes for it');
-  await p.evaluate(`${G}.link.heard(1, 'T 1')`); await p.waitForTimeout(3300);
+  for (let k = 0; k < 4; k++) await p.evaluate(`${G}.link.heard(1, 'T 0')`); await p.waitForTimeout(300);
   ok(await p.evaluate(G + '.sent.some(([n, t]) => n === 1 && t === "H sell")'), 'a phone that tapped buzzes when the sale lands');
   sent = await p.evaluate(G + '.sent.filter(([n, t]) => n === 1 && t[0] === "{").map(([, t]) => JSON.parse(t)).pop()');
   ok(sent && sent.b && sent.b.st.length === 6 && sent.play === 'team', 'phones get the same market the TV shows');
   // Rivals
   await p.evaluate(`${G}.act(null, 'mode', 0)`); await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
   ok(await p.evaluate(G + '.settings.play') === 'rivals' && await p.evaluate(() => document.body.classList.contains('rivals')), 'the remote picks Rivals');
-  await p.evaluate(`${G}.link.heard(1, 'T 0')`); await p.waitForTimeout(800);
+  for (let k = 0; k < 4; k++) await p.evaluate(`${G}.link.heard(1, 'T 0')`); await p.waitForTimeout(300);
   ok(await p.evaluate(G + '.rivalOf(2).cash') > 0, 'Rivals: a phone sells in its own market');
   await shot(p, game + '-rivals.png');
   await p.evaluate(`${G}.settings.play = 'team'; localStorage.clear()`);
@@ -97,8 +104,9 @@ for (const game of ['vendor-cart', 'bun-baron']) {
   const ph = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const q = await ph.newPage(); watch(q);
   await q.goto(base + game + '/index.html?play'); await q.waitForTimeout(500);
-  await q.tap('.card .sell'); await q.waitForTimeout(800);
-  ok(await q.evaluate('vcDebug.team.cash') >= 1, 'phone: a tap sells');
+  await q.tap('#help [data-act=helpClose]');
+  for (let k = 0; k < 4; k++) await q.tap('.card .sell'); await q.waitForTimeout(300);
+  ok(await q.evaluate('vcDebug.team.cash') >= 1, 'phone: taps sell');
   const fitsP = await q.evaluate(() => { const a = document.getElementById('app'); return a.scrollHeight <= a.clientHeight + 1 && [...document.querySelectorAll('.card')].every(c => c.scrollHeight <= c.clientHeight + 2) && getComputedStyle(document.getElementById('join')).display === 'none'; });
   ok(fitsP, 'phone: portrait fits, no TV panel');
   await q.evaluate(`(() => { const s = vcDebug.team; s.cash = 5e5; for (let i = 0; i < 4; i++) { s.buy = 10; vcDebug.act(null, 'buy', i); } vcDebug.act(null, 'hire', 0); })()`); await q.waitForTimeout(300);

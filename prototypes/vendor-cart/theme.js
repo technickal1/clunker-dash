@@ -12,7 +12,7 @@ window.THEME = {
     { id: 'robots', name: 'Robot Shop', icon: '🤖', helper: { name: 'Professor Bolt', face: '🧑‍🔬' } },
   ],
   w: {
-    sell: 'sell', sells: 'sells', selling: 'selling', market: 'market',
+    sell: 'sell', sells: 'sells', selling: 'selling', market: 'market', stall: 'stall', stalls: 'stalls', helper: 'vendor',
     stars: 'Market Stars', starIcon: '⭐', prestige: 'New Town',
     prestigeWhy: 'Pack up and start over in a bigger town with one magnet cart.',
     away: 'Your vendors kept selling', tapHint: 'Tap a stall to sell!',

@@ -60,6 +60,8 @@ const tapper = [];
 function act(who, kind, i, el) {
   sfxWake();
   if (kind === 'mode') return openPick();
+  if (kind === 'help') return overlay('help');
+  if (kind === 'helpClose') { try { localStorage.setItem(T.id + '-seenHelp', '1'); } catch {} return overlay(null); }
   const s = marketOf(who); if (!s) return;
   if (kind === 'tap') { if (B.tap(s, i)) { tapper[i] = who; if (s === team) pressFx(i); } else if (who != null && !s.n[i]) hapt(who, 'no'); }
   else if (kind === 'buy') {
@@ -271,8 +273,8 @@ function frame(now) {
   dt = Math.min(dt, .25);
   B.tick(team, dt, done);
   for (const i of done) {
-    if (tapper[i] != null) { hapt(tapper[i], 'sell'); tapper[i] = null; }
-    if (!document.body.classList.contains('rivals') && now - (lastBurst[i] || 0) > 280) { lastBurst[i] = now; burst(i, team.helper[i] ? 1 : 4); if (!team.helper[i]) blip(400 + i * 60, .06); }
+    const tapped = tapper[i] !== undefined; if (tapped && tapper[i] != null) hapt(tapper[i], 'sell'); delete tapper[i];
+    if (!document.body.classList.contains('rivals') && now - (lastBurst[i] || 0) > 280) { lastBurst[i] = now; burst(i, tapped ? 4 : 1); if (tapped) blip(400 + i * 60, .06); }
   }
   team.at = Date.now();
   for (const seat of seats.values()) if (seat.m >= 0) {
@@ -287,6 +289,7 @@ document.body.classList.toggle('rivals', settings.play === 'rivals' && !PLAY);
 if (PLAY) settings.play = 'team';
 refresh(); fit(); setTimeout(fit, 300);
 showAway(B.away(team), W.away + ' while you were away');
+try { if (!localStorage.getItem(T.id + '-seenHelp') && !layer) overlay('help'); } catch {}
 focusFirst();
 requestAnimationFrame(frame);
 

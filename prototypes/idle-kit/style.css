@@ -16,7 +16,15 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none;paddin
 .brand{grid-column:1/-1;display:none}
 
 /* header: cash, buy amount, New Town, mode */
-.top{grid-column:1;display:flex;align-items:center;gap:calc(22*var(--u))}
+.top{grid-column:1;display:flex;flex-wrap:wrap;align-items:center;gap:calc(14*var(--u)) calc(22*var(--u))}
+.tip{flex-basis:100%;order:9;padding:calc(10*var(--u)) calc(22*var(--u));border-radius:calc(24*var(--u));background:#0005;color:var(--cream);font-size:calc(30*var(--u));line-height:1.2}
+.top .helpBtn{width:calc(70*var(--u));padding:calc(12*var(--u)) 0;font-size:calc(36*var(--u))}
+/* the button the tip is about: a ring that beats (transform and opacity only) */
+.buy,.hire,.town{position:relative}
+.hint::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 calc(6*var(--u)) var(--gold);animation:blink 1.1s ease-in-out infinite;pointer-events:none}
+.sell.hint::after{border-radius:50%}
+.howto ol{margin:0;padding:0;list-style:none;display:grid;gap:calc(14*var(--u));text-align:left;font-size:calc(32*var(--u));max-width:calc(1100*var(--u))}
+.howto li{display:grid;grid-template-columns:calc(64*var(--u)) 1fr;align-items:center;gap:calc(14*var(--u))}.howto li b{font-size:calc(46*var(--u));text-align:center}
 .logo{font:800 calc(58*var(--u))/1 B;color:var(--cream);letter-spacing:-.01em;text-shadow:0 calc(4*var(--u)) 0 #0006;white-space:nowrap;margin-right:calc(6*var(--u))}
 .logo b{color:#ffb547}
 .cashBox{flex:1;display:grid;min-width:0}
@@ -109,6 +117,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none;paddin
 #toast.on{opacity:1}
 
 @keyframes ring{50%{outline-color:#fff6c8;outline-offset:calc(9*var(--u))}}
+@keyframes blink{50%{opacity:.15}}
 @keyframes beat{50%{transform:scale(1.06);opacity:.2}}
 @keyframes wobble{50%{transform:rotate(-4deg) scale(1.03)}}
 @keyframes slide{to{transform:translateX(calc(104*var(--u)))}}
@@ -118,7 +127,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none;paddin
   body{--u:min(calc(100vw/760),calc(100vh/1500));font-size:calc(30*var(--u))}
   #app{grid-template-columns:1fr;grid-template-rows:auto 1fr;padding:calc(16px + env(safe-area-inset-top)) calc(18*var(--u)) calc(14px + env(safe-area-inset-bottom));gap:calc(16*var(--u))}
   #join{display:none}
-  .top{flex-wrap:wrap;gap:calc(14*var(--u))}.cashBox{flex-basis:100%;text-align:center}.top button{flex:1}
+  .top{flex-wrap:wrap;gap:calc(14*var(--u))}.cashBox{flex-basis:100%;text-align:center}.top button{flex:1}.top .helpBtn{flex:none}.tip{font-size:calc(26*var(--u))}
   .board{grid-template-columns:1fr;grid-template-rows:repeat(6,1fr);gap:calc(14*var(--u))}
   .card{grid-template-columns:calc(120*var(--u)) 1fr calc(230*var(--u));grid-template-rows:auto auto;padding:calc(12*var(--u)) calc(16*var(--u));gap:calc(6*var(--u)) calc(14*var(--u))}
   .sell{grid-row:1/3;width:calc(120*var(--u));height:calc(120*var(--u))}.ico{font-size:calc(66*var(--u))}

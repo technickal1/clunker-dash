@@ -38,6 +38,7 @@ const send = t => ws && ws.readyState === 1 && ws.send(t);
 // ---- what the TV says ----
 const ui = VCUI.build($('game'), (kind, i) => {
   if (kind === 'tap') { send('T ' + i); buzz([6]); const b = ui.cards[i].sell; b.classList.add('press'); setTimeout(() => b.classList.remove('press'), 90); }
+  else if (kind === 'help') $('help').hidden = false; else if (kind === 'helpClose') $('help').hidden = true;
   else if (kind === 'buy') send('B ' + i); else if (kind === 'hire') send('R ' + i); else if (kind === 'amount') send('X');
   else if (kind === 'town') { if (last && last.b && last.b.gain >= 1) { $('confirmGain').textContent = '+' + B.count(last.b.gain) + ' ' + W.starIcon; $('confirm').hidden = false; } else buzz([8, 30, 8]); }
 });

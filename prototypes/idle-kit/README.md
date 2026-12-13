@@ -10,14 +10,17 @@ for a permanent bonus), built on one shared engine so Nick can compare the two t
 
 ## How it plays
 
-- **Six stalls.** Tap one (OK on the remote) to make a sale. It pays for every cart that stall has. Buy more carts
+- **Six stalls.** Every open stall sells by itself, slowly (4× slower than full speed). Tap one (OK on the remote) to
+  hurry a sale along. A sale pays for every cart that stall has. Buy more carts
   (×1, ×10, ×100 or Max). At 25, 50, 100, 200... carts a stall works twice as fast.
-- **Helpers** (vendors or bakers) work a stall by themselves, and keep working while the game is closed (up to 12 hours,
-  shown on a "Welcome back" card).
+- **Helpers** (vendors or bakers) make their stall 4× faster. Everything keeps selling while the game is closed (up to
+  12 hours, shown on a "Welcome back" card).
+- **Tips:** a line under the header says what to do next and rings that button; "?" (and the first visit) opens How to
+  play.
 - **Prestige** ("New Town" or "Secret Recipe"): start over from one stall and keep the stars (Market Stars or Golden
   Pecans) you earned: 10 at $1 M earned in all, 100 at $100 M. Each one adds 2% to everything, for good.
-- Balance (`node tools/idle-sim.mjs`, a bot tapping 3 times a second): first helper at 2.3 min, first prestige worth
-  10 stars at 4.8 min, every helper by 22 min.
+- Balance (`node tools/idle-sim.mjs`, a bot tapping 3 times a second): first helper at 1.3 min, first prestige worth
+  10 stars at 6.6 min (2.8 and 8.2 min for a player tapping once every 2 seconds).
 
 ## The party kit (clunker-dash/kit/README.md)
 

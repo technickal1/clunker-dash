@@ -17,6 +17,8 @@
   const named = (root.THEME && root.THEME.stations) || NUMBERS.map((_, i) => ({ id: 's' + i, name: 'Stall ' + (i + 1), icon: '🛒', helper: { name: 'Helper ' + (i + 1), face: '🙂' } }));
   const STATIONS = NUMBERS.map((n, i) => ({ ...named[i], ...n, helper: { ...named[i].helper, cost: n.helperCost } }));
   const MILESTONES = [25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
+  const SLOW = 0.25; // a stall with no helper sells by itself, 4x slower; hiring its helper makes it full speed
+  const TAP = 0.25; // a tap hurries a sale along by a quarter
   const STAR_BONUS = 0.02; // each Market Star
   const AWAY_CAP = 12 * 3600; // the most time away that pays, in seconds
   // Market Stars for everything ever earned: 10 at $1M, 100 at $100M, 1,000 at $10B.
@@ -40,31 +42,32 @@
   const mult = s => 1 + STAR_BONUS * s.stars;
   const speedUps = n => MILESTONES.filter(m => n >= m).length;
   const timeOf = (s, i) => STATIONS[i].time / 2 ** speedUps(s.n[i]);
+  const speedOf = (s, i) => s.helper[i] ? 1 : SLOW;
+  const waitOf = (s, i) => timeOf(s, i) / speedOf(s, i); // seconds a sale really takes
   const payOf = (s, i) => STATIONS[i].pay * s.n[i] * mult(s);
   const nextMilestone = n => MILESTONES.find(m => m > n) || 0;
   // What k more machines cost, and how many the cash buys now (at least 1 is shown, even when it can't be bought).
   const costOf = (s, i, k) => { const t = STATIONS[i]; return t.cost * t.grow ** s.n[i] * (t.grow ** k - 1) / (t.grow - 1); };
   function maxOf(s, i) { const t = STATIONS[i]; return Math.max(0, Math.floor(Math.log(s.cash * (t.grow - 1) / (t.cost * t.grow ** s.n[i]) + 1) / Math.log(t.grow))); }
   const amountOf = (s, i) => s.buy === 'max' ? Math.max(1, maxOf(s, i)) : s.buy;
-  // Cash a second from the stalls that sell by themselves.
-  const rate = s => STATIONS.reduce((r, t, i) => r + (s.helper[i] && s.n[i] ? payOf(s, i) / timeOf(s, i) : 0), 0);
+  // Cash a second, from every open stall (they all sell by themselves).
+  const rate = s => STATIONS.reduce((r, t, i) => r + (s.n[i] ? payOf(s, i) / waitOf(s, i) : 0), 0);
 
   function earn(s, v) { s.cash += v; s.earned += v; s.life += v; }
   // Time passes: every stall that is selling moves on. Returns the stalls that made a sale, for the page to show.
   function tick(s, dt, out = []) {
     out.length = 0;
     for (let i = 0; i < 6; i++) {
-      if (!s.n[i] || !(s.run[i] || s.helper[i])) continue;
-      const T = timeOf(s, i); s.prog[i] += dt;
+      if (!s.n[i]) continue;
+      const T = timeOf(s, i); s.prog[i] += dt * speedOf(s, i);
       if (s.prog[i] < T) continue;
-      const k = s.helper[i] ? Math.floor(s.prog[i] / T) : 1;
-      earn(s, k * payOf(s, i)); out.push(i);
-      if (s.helper[i]) s.prog[i] -= k * T; else { s.prog[i] = 0; s.run[i] = 0; }
+      const k = Math.floor(s.prog[i] / T);
+      earn(s, k * payOf(s, i)); out.push(i); s.prog[i] -= k * T;
     }
     return out;
   }
-  // A tap: start that stall's sale (a stall with a vendor is already selling).
-  function tap(s, i) { if (!s.n[i] || s.run[i] || s.helper[i]) return false; s.run[i] = 1; s.prog[i] = 0; return true; }
+  // A tap hurries that stall's sale along.
+  function tap(s, i) { if (!s.n[i]) return false; s.prog[i] += TAP * timeOf(s, i); return true; }
   // Buy machines. Returns how many, or 0. A milestone reached is reported so the page can celebrate it.
   function buy(s, i) {
     const k = amountOf(s, i), c = costOf(s, i, k);
@@ -74,7 +77,7 @@
   }
   function hire(s, i) { const c = STATIONS[i].helper.cost; if (s.helper[i] || !s.n[i] || s.cash < c) return false; s.cash -= c; s.helper[i] = 1; return true; }
   const cycleBuy = s => { s.buy = { 1: 10, 10: 100, 100: 'max', max: 1 }[s.buy]; return s.buy; };
-  // Time away (the game was closed or the TV asleep): stalls with a vendor kept selling. Returns what they made.
+  // Time away (the game was closed or the TV asleep): every stall kept selling (slowly without its helper). Returns what they made.
   function away(s, now = Date.now()) {
     const sec = Math.min(AWAY_CAP, Math.max(0, (now - s.at) / 1000)); s.at = now;
     const v = rate(s) * sec; if (v > 0) earn(s, v);
@@ -99,6 +102,6 @@
   }
   const count = v => v < 1e4 ? String(Math.floor(v)) : money(v).slice(1).replace(' ', '');
 
-  const VC = { STATIONS, MILESTONES, STAR_BONUS, AWAY_CAP, fresh, load, mult, timeOf, payOf, costOf, maxOf, amountOf, nextMilestone, speedUps, rate, tick, tap, buy, hire, cycleBuy, away, starsFor, starsToGain, newTown, worth, money, count };
+  const VC = { STATIONS, MILESTONES, SLOW, speedOf, waitOf, STAR_BONUS, AWAY_CAP, fresh, load, mult, timeOf, payOf, costOf, maxOf, amountOf, nextMilestone, speedUps, rate, tick, tap, buy, hire, cycleBuy, away, starsFor, starsToGain, newTown, worth, money, count };
   if (typeof module === 'object' && module.exports) module.exports = VC; else root.VC = VC;
 })(typeof window !== 'undefined' ? window : globalThis);

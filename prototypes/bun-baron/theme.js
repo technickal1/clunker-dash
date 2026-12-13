@@ -12,7 +12,7 @@ window.THEME = {
     { id: 'palace', name: 'Pecan Palace', icon: '🏰', helper: { name: 'Duke Drizzle', face: '🤴' } },
   ],
   w: {
-    sell: 'bake', sells: 'bakes', selling: 'baking', market: 'bakery',
+    sell: 'bake', sells: 'bakes', selling: 'baking', market: 'bakery', stall: 'station', stalls: 'stations', helper: 'baker',
     stars: 'Golden Pecans', starIcon: '🌰', prestige: 'Secret Recipe',
     prestigeWhy: 'Start the bakery over from one mixing bowl.',
     away: 'Your bakers kept baking', tapHint: 'Tap a station to bake!',
