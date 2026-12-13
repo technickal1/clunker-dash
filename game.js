@@ -774,11 +774,18 @@ canvas.addEventListener('pointerup', () => { if (S.mode === 'pull') letGo(); });
 $('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button')) choose('play'); });
 
 // ---------- Music: one loop, gapless through Web Audio ----------
-const music = { ctx: null, gain: null, buf: null, src: null, loading: false };
+const music = { ctx: null, gain: null, buf: null, src: null, loading: false, el: null };
+// On the TV the music plays through an <audio> element instead: Android's own media player keeps big buffers on its own
+// threads, where Web Audio on the Chromecast stuttered while the game was busy drawing (Nick, 2026-12-13).
 function startMusic() {
   if (!settings.music) return;
+  if (TV) {
+    if (!music.el) { music.el = new Audio('music.mp3'); music.el.loop = true; music.el.volume = .5; music.el.preload = 'auto'; }
+    if (music.el.paused && !document.hidden) music.el.play().catch(e => console.log('music: ' + e.message));
+    return;
+  }
   try {
-    if (!music.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; music.ctx = new AC(); music.gain = music.ctx.createGain(); music.gain.gain.value = .5; music.gain.connect(music.ctx.destination); }
+    if (!music.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; try { music.ctx = new AC({ latencyHint: 'playback' }); } catch { music.ctx = new AC(); } /* big buffers: smooth over busy frames */ music.gain = music.ctx.createGain(); music.gain.gain.value = .5; music.gain.connect(music.ctx.destination); }
     if (music.ctx.state === 'suspended' && !document.hidden) music.ctx.resume();
     if (music.src) return;
     if (!music.buf) {
@@ -790,8 +797,8 @@ function startMusic() {
     const src = music.ctx.createBufferSource(); src.buffer = music.buf; src.loop = true; src.connect(music.gain); src.start(); music.src = src;
   } catch (e) { console.log('music: ' + e.message); }
 }
-function stopMusic() { if (music.src) { try { music.src.stop(); } catch {} music.src = null; } }
-document.addEventListener('visibilitychange', () => { if (!music.ctx) return; if (document.hidden) music.ctx.suspend(); else if (settings.music) music.ctx.resume(); });
+function stopMusic() { music.el?.pause(); if (music.src) { try { music.src.stop(); } catch {} music.src = null; } }
+document.addEventListener('visibilitychange', () => { if (music.el) { if (document.hidden) music.el.pause(); else if (settings.music) startMusic(); } if (!music.ctx) return; if (document.hidden) music.ctx.suspend(); else if (settings.music) music.ctx.resume(); });
 addEventListener('pointerdown', () => startMusic(), { capture: true });
 
 // ---------- Phones as controllers (link.js) ----------
