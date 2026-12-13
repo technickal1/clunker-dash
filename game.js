@@ -8,7 +8,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const pick = (a, i) => a[((i % a.length) + a.length) % a.length];
 const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const TV = !!window.rrTV;
-const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.hostname) ? new URL('.', location.href).href : 'https://technickal1.github.io/rust-to-rocket/';
+const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.hostname) ? new URL('.', location.href).href : 'https://technickal1.github.io/clunker-dash/';
 
 // ---------- Save ----------
 const SAVE_KEY = 'rr-save';

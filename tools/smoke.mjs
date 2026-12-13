@@ -145,14 +145,13 @@ async function pass(browser, base, name, { tv = false, slow = 0 } = {}) {
       await page.waitForTimeout(700);
       await page.screenshot({ path: path.join(OUT, `${name}-4-garage.png`) });
       const lv = () => page.evaluate(() => { const s = window.rrDebug.save; return { coins: s.coins, launcher: s.launcher, car: s.car, income: s.income }; });
-      // the garage opens on Go; Up moves to a card (the cheapest one that can be bought)
-      await tap('ArrowUp'); await page.waitForTimeout(150);
-      const kind = await page.evaluate(() => document.querySelector('#cards .on')?.dataset.kind || 'launcher');
-      const before = await lv(), price = await page.evaluate(k => window.rrDebug.price?.(k, window.rrDebug.save[k]), kind);
-      await tap('Enter'); await page.waitForTimeout(300);
-      const after = await lv();
-      if (price <= before.coins && !(after[kind] === before[kind] + 1 && after.coins === before.coins - price)) throw new Error(`OK on the ${kind} card did not buy it (coins ${before.coins}, price ${price}, levels ${JSON.stringify(after)})`);
-      run.bought = kind + ' ' + (after[kind] - before[kind]);
+      // The garage opens on Go; Up moves to the cheapest card that can be bought, and OK buys it.
+      const before = await lv(), canBuy = await page.evaluate(() => ['launcher', 'car', 'income'].some(k => typeof RREcon !== 'undefined' && RREcon.canBuy(window.rrDebug.save, k)));
+      await tap('ArrowUp'); await page.waitForTimeout(200); await tap('Enter'); await page.waitForTimeout(300);
+      const after = await lv(), up = ['launcher', 'car', 'income'].filter(k => after[k] === before[k] + 1);
+      const price = up.length === 1 ? await page.evaluate(([k, l]) => window.rrDebug.price?.(k, l), [up[0], before[up[0]]]) : NaN;
+      if (canBuy && !(up.length === 1 && after.coins === before.coins - price)) throw new Error(`Up then OK in the garage did not buy one upgrade (before ${JSON.stringify(before)}, after ${JSON.stringify(after)})`);
+      run.bought = up.length;
       await tap('ArrowDown'); await page.waitForTimeout(150); await tap('Enter');
       await waitMode('ready', 3000);
     });
