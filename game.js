@@ -420,6 +420,7 @@ function step() {
   if (S.air) {
     S.airT += DT;
     S.vy -= 9.8 * DT;
+    if (canGlide() && S.vy < 1.5) glide(); // the wings open by themselves near the top of every jump
     if (S.gliding && ((S.glideT += DT) > st.glide.time || S.finished)) S.gliding = false; // they hold it up for so long, and not past the finish
     if (S.gliding && S.vy < -st.glide.sink) S.vy += (-st.glide.sink - S.vy) * Math.min(1, DT * 5);
     S.y += S.vy * DT;
@@ -473,7 +474,7 @@ function crashCheck() {
     pop(S.damage >= 3 ? 'Ouch, the car is wrecked!' : 'Crash!', '');
   }
 }
-// Down in the air opens the glider's wings (once a jump); Down again folds them, to drop onto something.
+// The glider's wings open by themselves near the top of a jump (once a jump); Down folds them, to drop onto something.
 const canGlide = () => S.air && !S.gliding && !S.glided && !S.finished && !!stats().glide;
 function glide() {
   if (S.gliding) { S.gliding = false; return; }
@@ -559,7 +560,7 @@ $('quitBtn').hidden = !window.rrApp?.quit;
 
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
 // Launching: hold OK to pull back, let go to launch. (Down is kept free for the glider.)
-const GLIDE_PROMPT = matchMedia('(pointer: coarse)').matches && !TV ? 'Tap here to glide!' : 'Press ▼ to glide!';
+const DROP_PROMPT = matchMedia('(pointer: coarse)').matches && !TV ? 'Tap here to drop' : 'Press ▼ to drop';
 const HOLD = TV ? 'Hold OK' : matchMedia('(pointer: coarse)').matches ? 'Hold' : 'Hold Space';
 function launchPrompt(m) { return m === 'ready' ? HOLD + ' to pull back' : m === 'pull' ? 'Let go to launch!' : ''; }
 function action() {
@@ -588,7 +589,7 @@ function press(key, down) {
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
-  if (key === 'ArrowDown' && (S.mode === 'run' || S.mode === 'stop')) { if (down) glide(); return; }
+  if (key === 'ArrowDown' && (S.mode === 'run' || S.mode === 'stop')) { if (down && S.gliding) glide(); return; } // fold the wings
   if (down) input.keys.add(key); else input.keys.delete(key);
   if (S.mode === 'garage') { if (down) garage.key(key); return; }
   const items = down && MENUS[S.mode] ? menuItems() : [];
@@ -613,7 +614,7 @@ const lift = e => { touches.delete(e.pointerId); touchSteer(); };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 $('touchMenu').addEventListener('click', () => back());
 $('end').addEventListener('click', () => action());
-$('prompt').addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { e.stopPropagation(); glide(); } }); // touch: the prompt is the glide button
+$('prompt').addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { e.stopPropagation(); if (S.gliding) glide(); } }); // touch: the prompt is the drop button
 canvas.addEventListener('pointerup', () => { if (S.mode === 'pull') letGo(); });
 $('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button')) choose('play'); });
 
@@ -654,7 +655,7 @@ function tellPower() { // the phone's meter follows the pull, about 15 times a s
 function tellPhones() {
   if (!host || !phones.size) return;
   const label = { title: 'OK', ready: 'Hold to pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
-  const t = JSON.stringify({ mode: S.mode, label, glide: !!stats().glide });
+  const g = !!stats().glide, t = JSON.stringify({ mode: S.mode, label, glide: g, down: g && (S.mode === 'run' || S.mode === 'stop') ? 'Swipe down to drop' : '' }); // the glider opens by itself; Down drops
   for (const n of phones.keys()) host.send(n, t);
 }
 function showJoin() {
@@ -780,7 +781,7 @@ function frame(now) {
   if (dist !== shown.dist) { hud.dist.textContent = fmt(dist); shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * PAY_PER_M * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
-  if (S.mode === 'run' || S.mode === 'stop') prompt(canGlide() ? GLIDE_PROMPT : '');
+  if (S.mode === 'run' || S.mode === 'stop') prompt(S.gliding ? DROP_PROMPT : '');
   // glider parts found, while the glider is still to be built: one icon per part, filled when found, and "1/3"
   { const n = save.glider ? -2 : RREcon.found(save, 'glider'); if (n !== shown.parts) { shown.parts = n; const el = $('parts'); el.hidden = n < 0; if (n >= 0) { const of = RREcon.EXTRAS.glider.parts; el.innerHTML = Array.from({ length: of }, (_, i) => `<i class="part${i < n ? ' got' : ''}"></i>`).join('') + `<span>${n}/${of}</span>`; } } }
   if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleY(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }

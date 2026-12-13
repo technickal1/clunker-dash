@@ -98,8 +98,6 @@ function playRun(bot, rand) {
     else if (bot.wobble && rand() < bot.wobble * FRAME) { want = rand() < .5 ? -1 : 1; holdT = .3 + rand() * .7; }
     else if (want && want !== held) holdT = bot.hold[0] + rand() * (bot.hold[1] - bot.hold[0]);
     setSteer(want);
-    // the glider: Down once the car is near the top of a jump; a kid notices late, or not at all
-    if (dbg.canGlide?.() && S.vy < 1.5 && rand() < (bot.notice ? (bot.lag < .3 ? 1 : bot.lag < .5 ? .05 : .01) : 0)) { g.key('ArrowDown', true); g.key('ArrowDown', false); }
     g.frame(); frames++;
     if (S.scrape > .2) scrapeFrames++;
     if (Math.abs(S.u) > RW - .3) grassFrames++;
