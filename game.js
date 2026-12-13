@@ -1199,9 +1199,10 @@ function frame(now) {
     ex = carX + 4; ey = carY + 9.5; ez = d - 7; lx = carX; ly = carY + .5; lz = d + 2;
     if (port) { ex = carX + 2.5; ey = carY + 7; ez = d - 6; shift = PORT_SHIFT.end; } // the car under the card
   } else {
-    const C = port ? CAMS_P[settings.cam] || CAMS_P.close : camOf(), moving = S.mode === 'run' || S.mode === 'stop', back = moving ? C.back : 10.5, b = d - back;
+    const C = port ? CAMS_P[settings.cam] || CAMS_P.close : camOf(), moving = S.mode === 'run' || S.mode === 'stop', fast = moving ? clamp((S.v - 30) / 60, 0, 1) : 0, back = moving ? C.back + 2.2 * fast * (C.back < 6 ? 1 : .3) : 10.5, // at rocket speeds the close camera eases back a little, so the whole car stays on screen
+    b = d - back;
     const follow = Math.abs(u) > RW ? .9 : C.back < 6 ? .75 : .6; // off the road (or riding close), the camera follows the car out
-    ex = curveX(b) - u * follow; ey = roadY(b) + (moving ? C.up : 5.6) + air * .75 + wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
+    ex = curveX(b) - u * follow; ey = roadY(b) + (moving ? C.up + .5 * fast : 5.6) + air * .75 + wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
     // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
     const ah = d + (moving ? C.ahead : 5); lx = curveX(ah) - u * (follow - .1); ly = roadY(ah) + (moving ? C.look : .2) + air * .6; lz = ah;
     if (S.fall) { ly = Math.min(ly, carY) - 2; lz = d + 6; } // falling: look down after it

@@ -139,7 +139,7 @@ public class MainActivity extends Activity {
         web.requestFocus();
         // Without this the TV's Wi-Fi naps between messages, and steering from a phone lags.
         wifi = getApplicationContext().getSystemService(WifiManager.class).createWifiLock(
-                Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "rust-to-rocket");
+                Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "clunker-dash");
         wifi.setReferenceCounted(false);
         open(getIntent());
     }
