@@ -87,7 +87,6 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 #join{width:calc(380*var(--u));padding:calc(20*var(--u));display:grid;gap:calc(8*var(--u));justify-items:center;text-align:center;font-size:calc(28*var(--u))}
 #join>b{font-size:calc(40*var(--u));line-height:1}
 #joinQr{width:calc(230*var(--u));height:calc(230*var(--u));background:#fff;border-radius:calc(14*var(--u))}
-#joinUrl{color:#ffd75e;font-weight:800;display:grid}#joinUrl span{white-space:nowrap}
 #joinCode{display:flex;gap:calc(8*var(--u))}
 #joinCode b{width:calc(62*var(--u));height:calc(84*var(--u));border-radius:calc(14*var(--u));background:#fff;color:#1d2b4a;font:800 calc(70*var(--u))/calc(92*var(--u)) B,sans-serif}
 /* Cards */
@@ -312,7 +311,7 @@ body.split #end{z-index:3}
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
   <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel half">Settings</button><button data-do="slots" class="panel half">Load Game</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div><a id="padLink" href="controller.html">Playing on a TV? Steer it from here</a></div>
-  <div id="titleNote" class="panel" hidden></div><div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
+  <div id="titleNote" class="panel" hidden></div><div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><div id="joinCode"></div><span id="phoneCount"></span></div>
 </div>
 <div id="end" class="card panel" hidden>
   <h2 id="endTitle">Nice run!</h2><div id="endDist">0 m</div>
