@@ -21,7 +21,7 @@ for (const layout of ['lanes', 'quads']) {
   console.log(`-- four players, ${layout}`);
   const pg = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = []; pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => { if (m.type() === 'error' && !/WebSocket|mqtt/i.test(m.text())) errors.push(m.text()); });
-  await pg.addInitScript(l => { window.rrTV = true; localStorage.setItem('rr-settings', JSON.stringify({ split: l })); }, layout);
+  await pg.addInitScript(l => { window.rrTV = true; localStorage.setItem('rr-settings', JSON.stringify({ split: l, play: 'rivals' })); }, layout);
   await pg.goto('http://localhost:8768/index.html');
   await pg.waitForFunction('window.rrDebug', null, { timeout: 30000 });
   const R = (f, a) => pg.evaluate(f, a), wait = ms => pg.waitForTimeout(ms);

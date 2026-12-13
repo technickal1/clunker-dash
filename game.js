@@ -44,7 +44,7 @@ const roadSave = (i, sv = seat.bank) => (sv.roads || (sv.roads = []))[i] || (sv.
 // pad: the phone's controls ('swipe' touchpad, or 'button': a steering strip and an action button). boosters: 'auto', or
 // 'button' (the turbo and parachute wait for Down / the phone's button). pitch: the glider steers up and down too (a trial).
 // cam: how close the camera rides behind the car while driving (CAMS).
-const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close', split: 'lanes', garages: 'own' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close', split: 'lanes', play: 'team' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -618,7 +618,10 @@ function personSave(i) {
   if (RREcon.unlocked) o.open = Math.min(ROADS.length - 1, Math.max(o.open | 0, RREcon.unlocked(o)));
   return o;
 }
-const ownGarage = s => s.n > 0 && s.m >= 0 && settings.garages !== 'family';
+// Teamwork (the default) or Rivals, picked before a round with others (hhModes in link.js, the party kit)
+const MODES = window.hhModes || { list: [{ id: 'team', name: 'Teamwork', icon: '🤝', line: '' }, { id: 'rivals', name: 'Rivals', icon: '🏁', line: '' }], of: id => MODES.list.find(m => m.id === id) || MODES.list[0] }; // (link.js isn't loaded in the headless sim)
+const team = () => settings.play !== 'rivals';
+const ownGarage = s => s.n > 0 && s.m >= 0 && !team();
 // Points a seat at its garage and car for the road being played. Only between runs (a car never changes mid-run).
 function fitSeat(s) {
   if (!ownGarage(s)) { s.person = null; s.drive = s.bank = seats[0].bank; s.key = SAVE_KEY; s.borrow = false; }
@@ -635,6 +638,7 @@ function fitSeat(s) {
 // the furthest it has reached.
 function phoneBuy(s, kind) {
   if (!ownGarage(s) || !s.person) return false;
+  if (s.borrow) return false;
   const b = s.bank, r = b.road | 0, kinds = RREcon.shop(RREcon.EXTRAS[ROADS[r].extra] ? ROADS[r].extra : null);
   if (!kinds.includes(kind) || !RREcon.buy(b, kind)) return false;
   if (RREcon.unlocked) b.open = Math.min(ROADS.length - 1, Math.max(b.open | 0, RREcon.unlocked(b)));
@@ -646,6 +650,8 @@ function phoneBuy(s, kind) {
 function shopFor(s) {
   if (!ownGarage(s) || !s.person) return null;
   const b = s.bank, r = b.road | 0, x = ROADS[r].extra, kinds = RREcon.shop(RREcon.EXTRAS[x] ? x : null);
+  // a road this person hasn't reached in their own garage: nothing to buy for it (the phone always shows the TV's road)
+  if (s.borrow) return { coins: b.coins | 0, road: ROADS[roadNow].name, borrow: true, items: [] };
   const NAME = { launcher: 'Launcher', car: 'Car', income: 'Coins' }, ICON = { launcher: '🎯', car: '🔧', income: '🪙' };
   return { coins: b.coins | 0, road: ROADS[r].name, borrow: s.borrow, items: kinds.map(k => { const lv = b[k] | 0, p = RREcon.price(k, lv, b), E = RREcon.EXTRAS[k]; return { k, name: E ? E.name : NAME[k], icon: E ? '✨' : ICON[k], lv, max: RREcon.MAX[k], price: p === Infinity ? 0 : p, can: p < Infinity && b.coins >= p, locked: !!E && lv < 1 }; }) };
 }
@@ -1019,7 +1025,7 @@ let before = 'ready', menuAt = 0, modeAt = 0;
 const OK = TV ? 'Press OK' : matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Press Space';
 function setMode(m) {
   if (seat.n) { S.mode = m; seat.modeAt = performance.now(); tellPhones(seat); return; } // another player's car: no screens of its own
-  if (seats.length > 1 && (m === 'ready' || m === 'garage' || m === 'title')) guestsTo(m === 'ready' ? 'ready' : 'wait');
+  if (seats.length > 1 && (m === 'ready' || m === 'garage' || m === 'title' || m === 'pick')) guestsTo(m === 'ready' ? 'ready' : 'wait');
   if ((m === 'pause' || m === 'settings') && S.mode !== 'pause' && S.mode !== 'settings') before = S.mode;
   S.mode = m; modeAt = performance.now();
   document.body.dataset.mode = m;
@@ -1029,12 +1035,14 @@ function setMode(m) {
   $('pause').hidden = m !== 'pause';
   $('settings').hidden = m !== 'settings';
   $('slots').hidden = m !== 'slots';
+  $('pick').hidden = m !== 'pick';
   if (m === 'slots') showSlots();
   $('garage').hidden = m !== 'garage';
   if (m === 'garage') garage.open();
   $('power').hidden = m !== 'pull';
-  $('hud').hidden = m === 'title' || m === 'garage' || m === 'slots' || m === 'settings' && settingsFrom === 'title'; // (no run to show from the title)
-  if (m === 'pause' || m === 'settings' || m === 'title') { menuAt = 0; focusMenu(); }
+  $('hud').hidden = m === 'title' || m === 'garage' || m === 'slots' || m === 'pick' || m === 'settings' && settingsFrom === 'title'; // (no run to show from the title)
+  if (m === 'pick') menuAt = settings.play === 'rivals' ? 1 : 0;
+  if (m === 'pause' || m === 'settings' || m === 'title' || m === 'pick') { if (m !== 'pick') menuAt = 0; focusMenu(); }
   if (m === 'settings') showSettings();
   prompt(launchPrompt(m));
   if (window.rrApp?.top) rrApp.top(m === 'title');
@@ -1059,14 +1067,14 @@ let popTimer = 0;
 // (with others playing, a driving player's words go in their own lane, not over everyone's)
 function pop(text, kind) { hapt(haptOf(text)); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
-const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList' };
+const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList', pick: 'pickList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
 function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i === menuAt)); }
 let settingsFrom = 'title';
 function choose(what, step = 1, btn = null) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
   else if (what === 'play') { if (save.moved && !save.movedSeen || save.perRoadSeen === false) { save.movedSeen = true; save.perRoadSeen = true; store(); showBest(); } }
-  if (what === 'play') setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready');
+  if (what === 'play') toRound(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready');
   else if (what === 'restart') { reset(); setMode('ready'); }
   else if (what === 'title') { reset(); setMode('title'); }
   else if (what === 'quit') window.rrApp?.quit?.();
@@ -1086,14 +1094,15 @@ function choose(what, step = 1, btn = null) {
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
   else if (what === 'pad') setPad(settings.pad === 'button' ? 'swipe' : 'button');
   else if (what === 'boosters') { settings.boosters = settings.boosters === 'button' ? 'auto' : 'button'; RRPlay.setManual(settings.boosters === 'button'); keepSettings(); showSettings(); tellPhones(); }
-  else if (what === 'garages') { settings.garages = settings.garages === 'family' ? 'own' : 'family'; keepSettings(); showSettings(); for (const s of seats) if (s.n && !['pull', 'run', 'stop'].includes(s.S.mode)) fitSeat(s); tellPhones(); }
+  else if (what === 'play2') { setPlay(team() ? 'rivals' : 'team'); showSettings(); }
+  else if (what === 'team' || what === 'rivals') { setPlay(what); picked = true; const m = pickNext; pickNext = 'ready'; setMode(m); }
   else if (what === 'split') { settings.split = settings.split === 'quads' ? 'lanes' : 'quads'; keepSettings(); showSettings(); }
   else if (what === 'cam') { const k = Object.keys(CAMS), i = k.indexOf(settings.cam); settings.cam = k[((i < 0 ? 0 : i) + (step < 0 ? k.length - 1 : 1)) % k.length]; keepSettings(); showSettings(); }
   else if (what === 'pitch') { settings.pitch = !settings.pitch; keepSettings(); showSettings(); tellPhones(); }
 }
 function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
-function showSettings() { $('setGarages').textContent = settings.garages === 'family' ? 'Family game' : 'Own garages'; $('setSplit').textContent = settings.split === 'quads' ? 'Quarters' : 'Lanes'; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
-for (const id of ['pause', 'settings', 'titleMenu', 'slots']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do, 1, b); } });
+function showSettings() { $('setPlay').textContent = MODES.of(settings.play).name; $('setSplit').textContent = settings.split === 'quads' ? 'Quarters' : 'Lanes'; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
+for (const id of ['pause', 'settings', 'titleMenu', 'slots', 'pick']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do, 1, b); } });
 // The Load Game card: pick one of the three games (an empty one starts a new game), or erase one (asks first).
 let slotsAt = 'pick', eraseI = 0;
 // The Load Game list: each game's row shows a picture of the road it's on, the road's name, its coins and how far
@@ -1123,6 +1132,15 @@ $('quitBtn').hidden = !window.rrApp?.quit;
 $('toGarage').addEventListener('click', e => { e.stopPropagation(); if (S.mode === 'ready') setMode('garage'); }); // (on the TV the remote's Back does it)
 $('titleRoad').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); pickRoad(b.classList.contains('r') ? 1 : -1); } });
 
+// Before a round with others: Teamwork or Rivals (once, until everyone else has gone). Alone: straight on.
+let picked = false, pickNext = 'ready';
+function toRound(m) { if (seats.length > 1 && !picked) { pickNext = m; setMode('pick'); } else setMode(m); }
+$('pickList').innerHTML = MODES.list.map(o => `<button data-do="${o.id}"><i>${o.icon}</i><b>${o.name}</b><span>${o.line}</span></button>`).join('');
+function setPlay(id) {
+  settings.play = id === 'rivals' ? 'rivals' : 'team'; keepSettings();
+  for (const s of seats) if (s.n && !['pull', 'run', 'stop'].includes(s.S.mode)) fitSeat(s); // everyone's garage, now
+  famVer++; tellPhones();
+}
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
 // Launching: hold OK to pull back, let go to launch. (Down is kept free for the glider.)
 const DROP_PROMPT = matchMedia('(pointer: coarse)').matches && !TV ? 'Tap here to drop' : 'Press ▼ to drop';
@@ -1137,10 +1155,10 @@ function action() {
   if (S.mode === 'end' && since < 900 || (S.mode === 'ready' || S.mode === 'pull') && since < 300) return;
   switch (S.mode) {
     case 'title': menuItems()[menuAt]?.click(); break;
-    case 'settings': case 'slots': menuItems()[menuAt]?.click(); break;
+    case 'settings': case 'slots': case 'pick': menuItems()[menuAt]?.click(); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
     case 'pull': break; // letting go launches, in press()
-    case 'end': reset(); goNewRoad(); setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
+    case 'end': reset(); goNewRoad(); toRound(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
     case 'garage': garage.key('Enter'); break;
     case 'pause': menuItems()[menuAt]?.click(); break;
   }
@@ -1149,6 +1167,7 @@ function back() {
   if (S.mode === 'pause') choose('resume');
   else if (S.mode === 'settings') choose('done');
   else if (S.mode === 'slots') choose('slotsBack');
+  else if (S.mode === 'pick') { reset(); setMode('title'); }
   else if (S.mode === 'title') {}
   else if (S.mode === 'garage') garage.key('Back');
   else if (S.mode === 'ready') setMode('garage'); // skipped past the upgrades: back to the garage (its own Back goes to the title)
@@ -1178,6 +1197,7 @@ function press(key, down) {
   if (down) input.keys.add(key); else input.keys.delete(key);
   if (S.mode === 'garage') { if (down) garage.key(key); return; }
   const items = down && MENUS[S.mode] ? menuItems() : [];
+  if (items.length && S.mode === 'pick' && (key === 'ArrowLeft' || key === 'ArrowRight')) { menuAt = key === 'ArrowLeft' ? 0 : items.length - 1; focusMenu(); return; }
   if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
   if (items.length && S.mode === 'settings' && (key === 'ArrowLeft' || key === 'ArrowRight')) { const b = items[menuAt]; if (b && b.dataset.do !== 'done') choose(b.dataset.do); }
 }
@@ -1314,21 +1334,30 @@ function seatFor(n) {
   asSeat(s, () => { reset(); S.mode = seats[0].S.mode === 'ready' ? 'ready' : 'wait'; }); // joining mid-run: in from the next round
   return s;
 }
-function leave(s) { const i = seats.indexOf(s); famVer++; if (i > 0) seats.splice(i, 1); for (const l of laneTags.splice(0)) l.remove(); if (seats[0].S.mode === 'end') asSeat(seats[0], showParty); } // (the car the end card waited on may be this one)
+function leave(s) { const i = seats.indexOf(s); famVer++; if (i > 0) seats.splice(i, 1); if (seats.length < 2) picked = false; /* (the next group picks again) */ for (const l of laneTags.splice(0)) l.remove(); if (seats[0].S.mode === 'end') asSeat(seats[0], showParty); } // (the car the end card waited on may be this one)
 // The first player moved on: everyone else gets ready too (or waits while the garage or the title is open).
 function guestsTo(m) { for (const s of seats) if (s.n) asSeat(s, () => { fitSeat(s); reset(); S.mode = m; seat.modeAt = performance.now(); seat.result = null; tellPhones(seat); }); }
 // how many other cars are still on the road (the round ends when every car has stopped)
 const stillDriving = () => seats.filter(s => s.n && ['pull', 'run', 'stop'].includes(s.S.mode)).length;
 // The end card with everyone on it: each player's distance, longest first, and a star for a new best.
+let teamKey = '', teamWasBest = false;
 function showParty() {
   const el = $('endParty'); if (!el) return;
   el.hidden = seats.length < 2; if (el.hidden) { document.body.classList.remove('waitCars'); return; }
   const rows = seats.filter(s => s.result || s.S.mode !== 'wait').map(s => ({ s, r: s.result })).sort((a, b) => (b.r?.m ?? -1) - (a.r?.m ?? -1));
   const left = stillDriving(), coins = rows.reduce((n, { r }) => n + (r?.earned || 0), 0);
-  $('endTitle').textContent = left ? 'Waiting for ' + left + (left > 1 ? ' cars…' : ' car…') : 'Round over!';
+  // Teamwork: the distances add up to the team's, against the team best on this road (kept in the TV game)
+  let head = 'Round over!';
+  if (!left && team()) {
+    const tot = Math.round(rows.reduce((n, { r }) => n + (r?.m || 0), 0) * 10) / 10, key = rows.map(({ r }) => r?.m).join() + '|' + roadNow;
+    const rs = roadSave(roadNow, seats[0].bank);
+    if (key !== teamKey) { teamKey = key; teamWasBest = tot > (rs.team || 0); if (teamWasBest) { rs.team = tot; asSeat(seats[0], store); } }
+    head = (teamWasBest ? '★ Team best! ' : '🤝 Team ') + fmt(distOf(tot)) + ' ' + distUnit();
+  }
+  $('endTitle').textContent = left ? 'Waiting for ' + left + (left > 1 ? ' cars…' : ' car…') : head;
   document.body.classList.toggle('waitCars', !!left); // (until then each lane shows its own finish card)
   $('endCoins').textContent = '+' + fmt(coins);
-  el.innerHTML = rows.map(({ s, r }) => { const L = lookOf(s); return `<li style="--me:${L.color}"><i class="pat-${L.pattern}">${L.face}</i><span>${esc(L.name)}</span><b>${r ? fmt(distOf(r.m)) + ' ' + distUnit() + (r.best ? ' ★' : '') : '…'}</b></li>`; }).join('');
+  el.innerHTML = rows.map(({ s, r }, i) => { const L = lookOf(s); return `<li style="--me:${L.color}"${!left && !team() && i === 0 && r ? ' class="win"' : ''}><i class="pat-${L.pattern}">${L.face}</i><span>${esc(L.name)}</span><b>${r ? fmt(distOf(r.m)) + ' ' + distUnit() + (r.best ? ' ★' : '') : '…'}</b></li>`; }).join('');
 }
 // Each phone hears about its own player's car (only); a phone with no seat (all four taken) is told so.
 function tellPhones(only) {
@@ -1346,7 +1375,7 @@ function tellPhone(n) {
   // pad: which controls the phone shows. act: what its action button does now. fly: the glider's nose is steerable.
   const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: seat.sentButton, fly: seat.sentFly, auto: autoExtra(), manual: manualExtra(), player: seats.length > 1 || seat.m >= 0 ? { n: seat.n + 1, name: look.name, face: look.face, color: look.color, pattern: look.pattern } : null,
     // the family, for the phone's "Who's playing?" sheet: who this phone is (me), who's taken, and the choices to edit with
-    shop: shopFor(seat), menu: seat.n ? null : menuFor(), v: LINK_V, me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
+    shop: shopFor(seat), menu: !seat.n ? menuFor() : asSeat(seats[0], () => SHARED.includes(S.mode) && (team() || S.mode === 'pick') ? menuFor() : null), play: MODES.of(settings.play).name, v: LINK_V, me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
   host.send(n, t);
 }
 // ---- The phone as a companion: a copy of what the TV shows, to tap (the first phone; the others have their own garage) ----
@@ -1357,10 +1386,14 @@ function menuFor() {
   const m = S.mode;
   if (m === 'garage') return { k: 'garage', coins: save.coins | 0, at: garage.at, cards: garage.cards(), road: ROAD.name };
   if (m === 'end') { const w = stillDriving(); return { k: 'end', wait: w, title: $('endTitle').textContent, dist: $('endDist').textContent, coins: $('endCoins').textContent, best: $('endBest').textContent, extra: $('endExtra').hidden ? '' : $('endExtra').textContent }; }
+  if (m === 'pick') return { k: 'pick', at: menuAt, items: MODES.list.map(o => o.name), modes: MODES.list };
   if (!MENUS[m]) return null;
   const open = Math.min(ROADS.length - 1, save.open | 0);
   return { k: m, at: menuAt, items: menuItems().map(menuLabel), road: m === 'title' ? { name: ROAD.name, l: roadNow > 0, r: roadNow < open } : null };
 }
+// What the other phones may work too: the Teamwork/Rivals pick, and in Teamwork the shared garage and the result
+const SHARED = ['pick', 'garage', 'end'];
+function guestMenu(t) { asSeat(seats[0], () => { if (SHARED.includes(S.mode) && (team() || S.mode === 'pick') && /^(i|card|next) /.test(t + ' ')) phoneMenu(t); }); }
 function phoneMenu(t) {
   const [what, arg] = t.split(' '), n = parseInt(arg, 10);
   if (what === 'i' && MENUS[S.mode]) { const b = menuItems()[n]; if (b) { menuAt = n; focusMenu(); b.click(); } }
@@ -1414,7 +1447,7 @@ function heardFrom(t) {
       if (t.startsWith('Y ')) { const y = parseFloat(t.slice(2)); if (Number.isFinite(y)) { input.lift = clamp(y, -1, 1); input.liftAt = performance.now(); } return; }
       if (t.startsWith('F ')) { if (pickMember(seat, +t.slice(2))) { tellPhones(); if (seats.length > 1) pop(lookOf(seat).name + (seat.n ? '' : ' is playing'), ''); } else tellPhones(seat); return; }
       if (t.startsWith('G ')) { if (phoneBuy(seat, t.slice(2))) { pop('Bought!', 'gold'); hapt('buy'); tellPhones(seat); } else tellPhones(seat); return; }
-      if (t.startsWith('M ')) { if (!seat.n) phoneMenu(t.slice(2)); return; } // the first phone works the TV's screens from its own copy of them
+      if (t.startsWith('M ')) { if (!seat.n) phoneMenu(t.slice(2)); else guestMenu(t.slice(2)); return; } // the first phone works the TV's screens from its own copy of them
       if (t.startsWith('N ')) { const m = /^N (\d) (name|face|color|pattern) (.+)$/s.exec(t); if (m && editMember(seat, +m[1], m[2], m[3])) tellPhones(); else tellPhones(seat); return; }
       if (t === 'S pad button' || t === 'S pad swipe') { if (!seat.n) setPad(t.slice(6)); return; } // the phone's own style switch
       const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
@@ -1716,7 +1749,7 @@ function frame(now) {
   if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, tris: visTris(), d: Math.round(S.d) })); fpsN = fpsT = 0; } }
 
   // one view per player: the whole screen, or a lane each (quarters for four, with that setting)
-  const split = seats.length > 1 && !['title', 'garage', 'slots', 'settings'].includes(S.mode);
+  const split = seats.length > 1 && !['title', 'garage', 'slots', 'settings', 'pick'].includes(S.mode);
   document.body.classList.toggle('split', split);
   if (!split) { viewW = canvas.width; viewH = canvas.height; drawView(dt, now, mix, 0, 0, canvas.width, canvas.height); soloTag(true); laneTagsOff(); }
   else { for (let i = 0; i < seats.length; i++) { const [x, y, w, h] = laneRect(i, seats.length); viewW = w; viewH = h; useSeat(seats[i]); drawView(dt, now, mix, x, y, w, h); laneTag(i, seats[i], x, y, w, h); bestTag(laneTags[i]); } soloTag(false); useSeat(seats[0]); }
