@@ -1350,8 +1350,6 @@ function tellButton() { if (host && phones.size && (buttonNow() !== seat.sentBut
 function showJoin() {
   const url = SITE + 'controller.html#' + roomCode;
   $('joinCode').innerHTML = [...roomCode].map(c => `<b>${c}</b>`).join('');
-  const short = SITE.replace(/^https?:\/\//, '') + 'pad', cut = short.indexOf('/');
-  $('joinUrl').innerHTML = cut > 0 ? `<span>${short.slice(0, cut)}</span><span>${short.slice(cut)}</span>` : short;
   if (window.hhQr) { const q = hhQr(url), svg = $('joinQr'); svg.setAttribute('viewBox', `0 0 ${q.s} ${q.s}`); svg.firstElementChild.setAttribute('d', q.d); }
   $('phoneCount').textContent = phones.size ? phones.size + (phones.size === 1 ? ' phone' : ' phones') + ' connected' : '';
 }
