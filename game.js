@@ -889,7 +889,7 @@ function setMode(m) {
   $('garage').hidden = m !== 'garage';
   if (m === 'garage') garage.open();
   $('power').hidden = m !== 'pull';
-  $('hud').hidden = m === 'title' || m === 'garage';
+  $('hud').hidden = m === 'title' || m === 'garage' || m === 'slots' || m === 'settings' && settingsFrom === 'title'; // (no run to show from the title)
   if (m === 'pause' || m === 'settings' || m === 'title') { menuAt = 0; focusMenu(); }
   if (m === 'settings') showSettings();
   prompt(launchPrompt(m));
@@ -1047,7 +1047,7 @@ $('touchMenu').addEventListener('click', () => back());
 $('end').addEventListener('click', () => action());
 $('prompt').addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { e.stopPropagation(); useButton(); } }); // touch: the prompt is the drop (or booster) button
 canvas.addEventListener('pointerup', () => { if (S.mode === 'pull') letGo(); });
-$('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button')) choose('play'); });
+$('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button') && !e.target.closest('a')) choose('play'); });
 
 // ---------- Music: one loop, gapless through Web Audio ----------
 const music = { ctx: null, gain: null, buf: null, src: null, loading: false, el: null };
@@ -1134,11 +1134,20 @@ if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
 showJoin();
 
 // ---------- Camera and frame ----------
-const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
+const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1, shift: 0 };
 // The driving camera, by the Camera setting: how far behind (m), how high, how far ahead it looks and how high there.
 // Close (Nick, 2026-12-13) sits low right behind the car so it fills the bottom of the screen; Far is about the old view.
 const CAMS = { close: { back: 5, up: 2.4, ahead: 11, look: .7, name: 'Close' }, medium: { back: 5.4, up: 2.6, ahead: 12, look: 1, name: 'Medium' }, far: { back: 11.5, up: 5, ahead: 14, look: 1.1, name: 'Far' } };
 const camOf = () => CAMS[settings.cam] || CAMS.close;
+// Portrait: a phone or tablet held upright (never the TV). Its screen is narrow, so the camera opens its view taller
+// (to see as much of the road's width as it can), rides higher and further back, and sits the car in the lower part of
+// the screen with the road running up it. The same Camera setting picks Close, Medium or Far.
+const CAMS_P = { close: { back: 5.8, up: 3, ahead: 14, look: 0 }, medium: { back: 7.6, up: 3.9, ahead: 15, look: .2 }, far: { back: 12, up: 6, ahead: 17, look: .5 } };
+// how far each portrait view moves the picture up (share of half the screen), to clear the screen's panels
+const PORT_SHIFT = { run: 0, ready: 0, title: .15, garage: .56, end: 0 };
+const portrait = () => !TV && canvas.height > canvas.width * 1.05;
+// the view's height (radians) for a portrait screen of this shape: tall enough to show about a road's width near the car
+const portraitFov = () => clamp(2 * Math.atan(.48 * canvas.height / canvas.width), 1, 1.6);
 let camD = null; // the car's d the camera last followed
 const mCar = M4.make(), mBase = M4.make(), mTmp = M4.make(), mTmp2 = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
 let wing = 0; // how open the glider's wings are, 0 to 1
@@ -1146,6 +1155,7 @@ const inCar = (x, y, z, yaw, pitch, roll, sx, sy, sz) => M4.mul(mWheel, mCar, M4
 let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0, fpsN = 0, fpsT = 0;
 const hud = { track: $('track'), dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
 let shown = { dist: -1, speed: -1, coins: -1, flagW: -1, power: -1, parts: -1 };
+addEventListener('resize', () => { shown.flagW = shown.dist = -1; }); // turned sideways or upright: the road bar's width changed
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
@@ -1172,20 +1182,24 @@ function frame(now) {
   const air = Math.max(0, carY - under); // how high it flies, for the camera
   const bank = offRoad && !S.air ? Math.atan(groundAt(-u + .6, d) - groundAt(-u - .6, d)) * .8 : 0;
   // where the camera wants to be
-  let ex, ey, ez, lx, ly, lz, fov = 1;
+  const port = portrait(), pf = port ? portraitFov() : 1;
+  let ex, ey, ez, lx, ly, lz, fov = pf, shift = 0;
   if (S.mode === 'garage') {
     titleT += dt;
     const a = Math.sin(titleT * .3) * .55; // swinging slowly across its front, so the launcher's frame stays behind it
     ex = carX + Math.sin(a) * 8.5; ey = carY + 1.4; ez = d + Math.cos(a) * 8.5; lx = carX; ly = carY - 1.7; lz = d;
+    if (port) { ex = carX + Math.sin(a) * 9.5; ez = d + Math.cos(a) * 9.5; ly = carY + .4; fov = 1; shift = PORT_SHIFT.garage; } // in the gap between the coins and the cards
   } else if (S.mode === 'title') {
     titleT += dt;
     const a = .6 + Math.sin(titleT * .25) * .5;
     ex = carX + Math.sin(a) * 7.5; ey = carY + 2.6; ez = d + Math.cos(a) * 7.5; lx = carX; ly = carY + 1; lz = d + .5;
+    if (port) { fov = 1.15; shift = PORT_SHIFT.title; } // between the name and the menu
   } else if (S.mode === 'end') {
     // high behind and to one side, above any flag banner the car stopped under
     ex = carX + 4; ey = carY + 9.5; ez = d - 7; lx = carX; ly = carY + .5; lz = d + 2;
+    if (port) { ex = carX + 2.5; ey = carY + 7; ez = d - 6; shift = PORT_SHIFT.end; } // the car under the card
   } else {
-    const C = camOf(), moving = S.mode === 'run' || S.mode === 'stop', fast = moving ? clamp((S.v - 30) / 60, 0, 1) : 0, back = moving ? C.back + 2.2 * fast * (C.back < 6 ? 1 : .3) : 10.5, // at rocket speeds the close camera eases back a little, so the whole car stays on screen
+    const C = port ? CAMS_P[settings.cam] || CAMS_P.close : camOf(), moving = S.mode === 'run' || S.mode === 'stop', fast = moving ? clamp((S.v - 30) / 60, 0, 1) : 0, back = moving ? C.back + 2.2 * fast * (C.back < 6 ? 1 : .3) : 10.5, // at rocket speeds the close camera eases back a little, so the whole car stays on screen
     b = d - back;
     const follow = Math.abs(u) > RW ? .9 : C.back < 6 ? .75 : .6; // off the road (or riding close), the camera follows the car out
     ex = curveX(b) - u * follow; ey = roadY(b) + (moving ? C.up + .5 * fast : 5.6) + air * .75 + wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
@@ -1193,17 +1207,19 @@ function frame(now) {
     const ah = d + (moving ? C.ahead : 5); lx = curveX(ah) - u * (follow - .1); ly = roadY(ah) + (moving ? C.look : .2) + air * .6; lz = ah;
     if (S.fall) { ly = Math.min(ly, carY) - 2; lz = d + 6; } // falling: look down after it
     if (!moving) { ex = carX - 5.5; ey = roadY(d) + 3.6; ez = d - 7.5; lx = carX - .5; ly = roadY(d) + .5; lz = d - 1.8; } // before the launch: from the side and behind, so the spring and plate show
-    fov = 1 + clamp(S.v / 60, 0, .2);
+    if (!moving && port) { ex = carX - 3.5; ey = roadY(d) + 4.4; ez = d - 8.5; lx = carX - .2; lz = d - 1.6; shift = PORT_SHIFT.ready; }
+    fov = pf + clamp(S.v / 60, 0, .2) * (port ? .6 : 1);
+    if (moving && port) shift = PORT_SHIFT.run;
   }
   if (S.shake > 0) { const j = S.shake * .6; ex += (Math.random() - .5) * j; ey += (Math.random() - .5) * j; }
   // ride along with the car before easing toward the new spot, so at speed the camera doesn't trail metres behind
   if (camD !== null && !snap) { const dz = d - camD; cam.z += dz; cam.az += dz; } camD = d;
   const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); snap = false;
-  cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k;
+  cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k; cam.shift += (shift - cam.shift) * k;
   { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }
 
   const [first, last2] = keepPieces(cam.z, frameCount < 3);
-  gfx.begin(canvas.width, canvas.height, cam.x, cam.y, cam.z, cam.ax, cam.ay, cam.az, cam.fov);
+  gfx.begin(canvas.width, canvas.height, cam.x, cam.y, cam.z, cam.ax, cam.ay, cam.az, cam.fov, cam.shift);
   for (let p = first; p <= last2; p++) gfx.draw(pieces.get(p), mI);
   gfx.multiply(true); for (let p = first; p <= last2; p++) gfx.draw(shades.get(p), mI); gfx.multiply(false); // the trees' and rocks' shadows
   // the launcher's moving parts
