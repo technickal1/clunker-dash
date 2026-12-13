@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Rust to Rocket</string>
+    <style name="Game" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/deep</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
+    <color name="deep">#1d2b4a</color>
+    <string name="back_again">Press Back again to leave Rust to Rocket</string>
+</resources>

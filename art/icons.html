@@ -1,0 +1,18 @@
+<!DOCTYPE html><meta charset=utf-8><style>@font-face{font-family:B;src:url(../fonts/baloo2.woff2)}*{margin:0}body{background:#000}canvas{display:block}</style><body><canvas id=c></canvas><script>
+// Draws the app icons and the TV banner: ?w=512&h=512 or ?w=320&h=180&banner
+const Q=new URLSearchParams(location.search),W=+Q.get('w'),H=+Q.get('h'),c=document.getElementById('c'),g=c.getContext('2d');c.width=W;c.height=H;
+document.fonts.load('800 40px B').then(()=>{
+const s=Math.min(W,H)/100;
+const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#4f8ff0');sky.addColorStop(.62,'#bfe4ff');g.fillStyle=sky;g.fillRect(0,0,W,H);
+g.fillStyle='#6cbf4a';g.beginPath();g.moveTo(0,H*.62);for(let i=0;i<=10;i++)g.lineTo(W*i/10,H*(.58+.05*Math.sin(i*1.7)));g.lineTo(W,H);g.lineTo(0,H);g.fill();
+g.fillStyle='#777d8a';g.beginPath();g.moveTo(W*.47,H*.6);g.lineTo(W*.53,H*.6);g.lineTo(W*.9,H);g.lineTo(W*.1,H);g.fill();
+const car=(x,y,k)=>{g.save();g.translate(x,y);g.scale(k,k);
+ g.fillStyle='#ffb02e';g.beginPath();g.moveTo(-22,8);g.lineTo(-34,22);g.lineTo(-16,16);g.lineTo(-30,32);g.lineTo(-8,18);g.fill();
+ g.fillStyle='#e0542f';g.beginPath();g.roundRect(-14,-6,40,16,4);g.fill();g.fillStyle='#ffd39a';g.beginPath();g.roundRect(-6,-16,20,12,4);g.fill();
+ g.fillStyle='#b13a20';g.beginPath();g.moveTo(-14,-6);g.lineTo(-20,-16);g.lineTo(-8,-6);g.fill();
+ g.fillStyle='#232633';for(const wx of[-6,18]){g.beginPath();g.arc(wx,11,6,0,7);g.fill();}g.restore();};
+if(Q.has('banner')){car(W*.8,H*.72,s*1.1);g.fillStyle='#fff';g.strokeStyle='#1d2b4a';g.lineWidth=s*3;g.font=`800 ${s*30}px B`;g.textBaseline='top';
+ for(const[t,y]of[['Rust to',H*.08],['Rocket',H*.38]]){g.strokeText(t,W*.06,y);g.fillText(t,W*.06,y);} }
+else car(W*.5,H*.56,s*1.6);
+document.title='ready';});
+</script>

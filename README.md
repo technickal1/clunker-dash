@@ -1,0 +1,15 @@
+# Rust to Rocket
+
+A family slingshot car game for the living room: launch your junker down the road, coast and steer, turn distance into
+coins, upgrade, and rebuild it all the way into a rocket. Our own name, cars and art. Plain static files, no build step.
+
+- `index.html` is the game. `controller.html` turns a phone into a controller; it finds the TV by the 4-digit room code
+  on screen, through `link.js` (WebRTC on the home Wi-Fi, signalled through a public relay, as in House Horde).
+- `bench.html` is the frame-rate test used to choose the renderer on the Chromecast (`?auto` runs every setting).
+- `manifest.webmanifest`, `sw.js` and `icons/` make it installable and playable offline (Android, iPad).
+- `fonts/baloo2.woff2` is Baloo 2 (SIL Open Font License, `fonts/OFL.txt`).
+- `tv/` is the Android TV app for the Chromecast with Google TV. It plays these same files from its own storage.
+  `tv/install.sh` builds and installs it on the family room TV; `tv/bench.sh` runs the frame-rate test there.
+  Copy `gradlew` and `gradle/wrapper/` from the House Horde TV app the first time.
+
+Every push to `main` publishes the website to GitHub Pages (`tv/`, `art/` and this file are left out).

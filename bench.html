@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rust to Rocket frame-rate test</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#9fd3ff}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+#hud{position:fixed;left:24px;top:20px;font:700 28px/1.2 system-ui,sans-serif;color:#fff;text-shadow:0 2px 4px #000a;white-space:pre}
+</style></head><body>
+<div id="hud">Frame-rate test</div>
+<script>
+// Draws the same road scene two ways, Canvas 2D (flat pseudo-3D) and WebGL (low-poly 3D), at a few resolutions,
+// and logs the frame rate of each as "BENCH {json}" so it can be read from the TV's log.
+// ?auto runs every setting in turn. ?r=gl|2d&s=0.75 shows one.
+const Q = new URLSearchParams(location.search), hud = document.getElementById('hud');
+const RUN_MS = +(Q.get('ms') || 8000), WARM_MS = 1500;
+const curveX = d => 22 * Math.sin(d * .0042) + 9 * Math.sin(d * .0117 + 1);
+const roadY = d => 7 * Math.sin(d * .0061) + 3 * Math.sin(d * .019 + 2);
+const RW = 6; // half the road's width, meters
+const hash = (a, b) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+const groundY = (u, d) => { const a = Math.abs(u); if (a < RW + 1.5) return roadY(d) - .03; const e = a - RW - 1.5; return roadY(d) + Math.pow(e, 1.35) * .12 + Math.max(0, e - 20) * (.8 + .7 * Math.sin(d * .013 + u * .05)) * .6 + (hash(u * 3 | 0, d * 3 | 0) - .5) * Math.min(e, 6) * .25; };
+
+// ---------- WebGL ----------
+function makeGL(canvas) {
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+  if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; };
+  const prog = (v, f) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); return p; };
+  const P = prog(`attribute vec3 p;attribute vec4 c;uniform mat4 vp,m;uniform vec3 eye;uniform vec2 fog;varying vec3 vc;varying float f;
+void main(){vec4 w=m*vec4(p,1.);gl_Position=vp*w;vc=c.rgb;f=clamp((distance(w.xyz,eye)-fog.x)/(fog.y-fog.x),0.,1.);}`,
+    `precision mediump float;uniform vec3 fc;varying vec3 vc;varying float f;void main(){gl_FragColor=vec4(mix(vc,fc,f*f),1.);}`);
+  const S = prog(`attribute vec2 q;varying float y;void main(){y=q.y;gl_Position=vec4(q,1.,1.);}`,
+    `precision mediump float;varying float y;uniform vec3 top,bot;void main(){gl_FragColor=vec4(mix(bot,top,clamp(y*1.4,0.,1.)),1.);}`);
+  const loc = (p, n) => gl.getUniformLocation(p, n);
+  const U = { vp: loc(P, 'vp'), m: loc(P, 'm'), eye: loc(P, 'eye'), fog: loc(P, 'fog'), fc: loc(P, 'fc'), top: loc(S, 'top'), bot: loc(S, 'bot') };
+  const aP = gl.getAttribLocation(P, 'p'), aC = gl.getAttribLocation(P, 'c'), aQ = gl.getAttribLocation(S, 'q');
+  const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  return { gl, P, S, U, aP, aC, aQ, quad };
+}
+// A mesh builder: flat-shaded triangles with the light baked into each vertex color. 16 bytes a vertex.
+function Mesh() { this.f = []; this.c = []; }
+const LIGHT = (() => { const l = [-.45, .8, -.35], n = Math.hypot(...l); return l.map(v => v / n); })();
+Mesh.prototype.tri = function (a, b, c, col, sh = 1) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+  if (ny < 0 && sh) { nx = -nx; ny = -ny; nz = -nz; }
+  const k = .62 + .5 * Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+  const r = Math.min(255, col[0] * k), g = Math.min(255, col[1] * k), bl = Math.min(255, col[2] * k);
+  for (const v of [a, b, c]) { this.f.push(v[0], v[1], v[2]); this.c.push(r, g, bl); }
+};
+Mesh.prototype.quad = function (a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); };
+Mesh.prototype.upload = function (G) {
+  const n = this.f.length / 3, buf = new ArrayBuffer(n * 16), fv = new Float32Array(buf), bv = new Uint8Array(buf);
+  for (let i = 0; i < n; i++) { fv[i * 4] = this.f[i * 3]; fv[i * 4 + 1] = this.f[i * 3 + 1]; fv[i * 4 + 2] = this.f[i * 3 + 2]; bv[i * 16 + 12] = this.c[i * 3]; bv[i * 16 + 13] = this.c[i * 3 + 1]; bv[i * 16 + 14] = this.c[i * 3 + 2]; bv[i * 16 + 15] = 255; }
+  const b = G.gl.createBuffer(); G.gl.bindBuffer(G.gl.ARRAY_BUFFER, b); G.gl.bufferData(G.gl.ARRAY_BUFFER, buf, G.gl.STATIC_DRAW);
+  return { b, n, del() { G.gl.deleteBuffer(b); } };
+};
+const GRASS = [[118, 196, 72], [104, 184, 66], [132, 204, 84], [96, 170, 60]];
+function tree(m, x, y, z, s, kind) {
+  const h = (kind ? 3.2 : 2.2) * s, r = .22 * s, bark = [120, 84, 52];
+  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, b = (i + 1) / 5 * 6.283;
+    m.quad([x + Math.cos(a) * r, y, z + Math.sin(a) * r], [x + Math.cos(b) * r, y, z + Math.sin(b) * r], [x + Math.cos(b) * r * .6, y + h, z + Math.sin(b) * r * .6], [x + Math.cos(a) * r * .6, y + h, z + Math.sin(a) * r * .6], bark); }
+  if (kind) { // a round lollipop tree: two stacked low-poly balls
+    for (const [dy, rr] of [[h + .9 * s, 1.5 * s], [h + 2.1 * s, 1.05 * s]]) blob(m, x, y + dy, z, rr, rr * .85, [64 + 30 * hash(x, z), 160, 70]);
+  } else { // a wide flat-top tree
+    blob(m, x, y + h + .5 * s, z, 2.4 * s, .7 * s, [92, 170 + 20 * hash(z, x), 64]);
+  }
+}
+function blob(m, x, y, z, rx, ry, col) {
+  const N = 6, top = [x, y + ry, z], bot = [x, y - ry * .7, z], ring = [];
+  for (let i = 0; i < N; i++) { const a = i / N * 6.283 + hash(x, i) * .4; ring.push([x + Math.cos(a) * rx, y + (hash(z, i) - .5) * ry * .4, z + Math.sin(a) * rx]); }
+  for (let i = 0; i < N; i++) { const a = ring[i], b = ring[(i + 1) % N]; m.tri(top, b, a, col); m.tri(bot, a, b, col.map(v => v * .8), 0); }
+}
+function chunkGL(G, d0, len) {
+  const m = new Mesh(), STEP = 5, rows = Math.round(len / STEP);
+  const us = [-160, -110, -75, -50, -34, -24, -17, -12, -RW - 1.5, RW + 1.5, 12, 17, 24, 34, 50, 75, 110, 160];
+  for (let i = 0; i < rows; i++) {
+    const da = d0 + i * STEP, db = da + STEP, ca = curveX(da), cb = curveX(db);
+    for (let j = 0; j < us.length - 1; j++) {
+      const u0 = us[j], u1 = us[j + 1], col = GRASS[(hash(i + d0, j) * 4) | 0];
+      const p00 = [ca + u0, groundY(u0, da), da], p10 = [ca + u1, groundY(u1, da), da], p01 = [cb + u0, groundY(u0, db), db], p11 = [cb + u1, groundY(u1, db), db];
+      if (u0 === -RW - 1.5) { m.quad(p00, p01, p11, p10, [150, 150, 158]); continue; }
+      const hi = (p00[1] + p11[1]) / 2 - roadY(da), tint = Math.min(1, Math.max(0, hi / 30));
+      const c = [col[0] + tint * 60, col[1] + tint * 20, col[2] + tint * 10];
+      m.quad(p00, p01, p11, p10, c);
+    }
+    // road: asphalt, white edges, and a dashed middle line, a little above the ground
+    const y0 = roadY(da) + .02, y1 = roadY(db) + .02, E = .35;
+    for (const [a, b, col] of [[-RW, -RW + E, [250, 250, 250]], [RW - E, RW, [250, 250, 250]], [-RW + E, RW - E, [120, 124, 134]]]) m.quad([ca + a, y0, da], [cb + a, y1, db], [cb + b, y1, db], [ca + b, y0, da], col);
+    if (i % 2 === 0) m.quad([ca - .15, y0 + .01, da], [cb - .15, y1 + .01, db - 2], [cb + .15, y1 + .01, db - 2], [ca + .15, y0 + .01, da], [255, 214, 80]);
+  }
+  for (let k = 0; k < 26; k++) { // trees beside the road
+    const side = k & 1 ? 1 : -1, u = side * (RW + 5 + hash(d0, k) * 55), d = d0 + hash(k, d0) * len;
+    tree(m, curveX(d) + u, groundY(u, d), d, .8 + hash(d0 + 1, k) * .7, hash(k, 7 + d0) > .5);
+  }
+  for (let k = 0; k < 14; k++) { // grass tufts
+    const u = (k & 1 ? 1 : -1) * (RW + 2 + hash(d0 + 3, k) * 20), d = d0 + hash(k + 9, d0) * len, x = curveX(d) + u, y = groundY(u, d);
+    m.tri([x - .4, y, d], [x + .4, y, d], [x, y + 1.1, d + .1], [90, 190, 60], 0);
+  }
+  return m.upload(G);
+}
+function mountainsGL(G) {
+  const m = new Mesh();
+  for (let i = 0; i < 48; i++) {
+    const a = i / 48 * 6.283, b = (i + 1) / 48 * 6.283, R = 700, h = 60 + 90 * hash(i, 3), h2 = 60 + 90 * hash(i + 1, 3);
+    m.quad([Math.cos(a) * R, -20, Math.sin(a) * R], [Math.cos(b) * R, -20, Math.sin(b) * R], [Math.cos(b) * R, h2, Math.sin(b) * R], [Math.cos(a) * R, h, Math.sin(a) * R], [120, 170, 150]);
+  }
+  return m.upload(G);
+}
+function carGL(G) { // a boxy little car, our own, for the test
+  const m = new Mesh(), box = (x0, y0, z0, x1, y1, z1, col, t = 0) => {
+    const v = [[x0 + t, y1, z0 + t], [x1 - t, y1, z0 + t], [x1 - t, y1, z1 - t], [x0 + t, y1, z1 - t]], b = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]];
+    m.quad(v[0], v[3], v[2], v[1], col); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; m.quad(b[i], b[j], v[j], v[i], col); }
+  };
+  box(-1, .35, -2, 1, 1, 2, [230, 120, 50]); box(-.85, 1, -.9, .85, 1.6, 1, [240, 200, 140], .18);
+  for (const [x, z] of [[-1, -1.3], [1, -1.3], [-1, 1.3], [1, 1.3]]) box(x - .2, 0, z - .4, x + .2, .75, z + .4, [40, 40, 48]);
+  return m.upload(G);
+}
+function coinGL(G) { const m = new Mesh(); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, b = (i + 1) / 8 * 6.283; m.tri([0, 0, 0], [Math.cos(a) * .5, Math.sin(a) * .5, 0], [Math.cos(b) * .5, Math.sin(b) * .5, 0], [255, 200, 40], 0); } return m.upload(G); }
+const mat = {
+  persp(f, a, n, fa) { const t = 1 / Math.tan(f / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0]; },
+  look(e, c, u) { let z = [e[0] - c[0], e[1] - c[1], e[2] - c[2]]; let l = Math.hypot(...z); z = z.map(v => v / l); let x = [u[1] * z[2] - u[2] * z[1], u[2] * z[0] - u[0] * z[2], u[0] * z[1] - u[1] * z[0]]; l = Math.hypot(...x); x = x.map(v => v / l); const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+    return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]), -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]), -(z[0] * e[0] + z[1] * e[1] + z[2] * e[2]), 1]; },
+  mul(a, b) { const o = new Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; },
+  tr(x, y, z, yaw = 0) { const c = Math.cos(yaw), s = Math.sin(yaw); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, x, y, z, 1]; },
+};
+function sceneGL(canvas) {
+  const G = makeGL(canvas); if (!G) return null;
+  const { gl, P, S, U } = G, CH = 60, chunks = new Map(), mts = mountainsGL(G), car = carGL(G), coin = coinGL(G);
+  const draw = (o, m) => { gl.uniformMatrix4fv(U.m, false, m); gl.bindBuffer(gl.ARRAY_BUFFER, o.b); gl.vertexAttribPointer(G.aP, 3, gl.FLOAT, false, 16, 0); gl.vertexAttribPointer(G.aC, 4, gl.UNSIGNED_BYTE, true, 16, 12); gl.drawArrays(gl.TRIANGLES, 0, o.n); };
+  return {
+    frame(d, w, h) {
+      gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
+      gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
+      const first = Math.floor((d - 30) / CH), last = Math.floor((d + 330) / CH);
+      for (const [k, c] of chunks) if (k < first || k > last) { c.del(); chunks.delete(k); }
+      for (let k = first; k <= last; k++) if (!chunks.has(k)) { chunks.set(k, chunkGL(G, k * CH, CH)); break; } // at most one new chunk a frame
+      const cx = curveX(d), cy = roadY(d), ahead = d + 14, eye = [curveX(d - 9), roadY(d - 9) + 5.2, d - 9];
+      const vp = mat.mul(mat.persp(1.05, w / h, .5, 800), mat.look(eye, [curveX(ahead), roadY(ahead) + 1.2, ahead], [0, 1, 0]));
+      gl.useProgram(P); gl.enableVertexAttribArray(G.aP); gl.enableVertexAttribArray(G.aC);
+      gl.uniformMatrix4fv(U.vp, false, vp); gl.uniform3fv(U.eye, eye); gl.uniform2f(U.fog, 60, 330); gl.uniform3f(U.fc, .78, .89, .97);
+      const I = mat.tr(0, 0, 0); let tris = 0;
+      for (let k = first; k <= last; k++) { const c = chunks.get(k); if (c) { draw(c, I); tris += c.n / 3; } }
+      gl.uniform2f(U.fog, 400, 900); draw(mts, mat.tr(eye[0], cy - 10, eye[2])); gl.uniform2f(U.fog, 60, 330);
+      const yaw = Math.atan2(curveX(d + 1) - curveX(d - 1), 2);
+      for (let k = 0; k < 4; k++) { const dk = d + k * 7; draw(car, mat.tr(curveX(dk) - 3 + k * 2 + Math.sin(d * .05 + k) * .8, roadY(dk), dk, yaw)); }
+      for (let k = 0; k < 40; k++) { const dk = Math.floor(d / 8) * 8 + 10 + k * 4; draw(coin, mat.tr(curveX(dk) + Math.sin(dk * .1) * 3, roadY(dk) + .8, dk, d * .1 + k)); }
+      gl.disableVertexAttribArray(G.aC);
+      gl.useProgram(S); gl.uniform3f(U.top, .42, .68, .96); gl.uniform3f(U.bot, .78, .89, .97); gl.bindBuffer(gl.ARRAY_BUFFER, G.quad); gl.vertexAttribPointer(G.aQ, 2, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(G.aQ); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disableVertexAttribArray(G.aQ);
+      return tris;
+    },
+    end() { for (const c of chunks.values()) c.del(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+  };
+}
+
+// ---------- Canvas 2D: classic flat pseudo-3D road with sprite trees ----------
+function scene2D(canvas) {
+  const g = canvas.getContext('2d', { alpha: false });
+  const sprite = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); return c; };
+  const trees = [0, 1].map(k => sprite(160, 220, x => { x.fillStyle = '#7a5434'; x.fillRect(72, 110, 16, 110); x.fillStyle = k ? '#4fa046' : '#5cb04a';
+    if (k) { x.beginPath(); x.arc(80, 90, 62, 0, 7); x.fill(); x.fillStyle = '#6cc058'; x.beginPath(); x.arc(64, 74, 30, 0, 7); x.fill(); } else { x.beginPath(); x.ellipse(80, 100, 78, 34, 0, 0, 7); x.fill(); x.fillStyle = '#74c95c'; x.beginPath(); x.ellipse(70, 92, 44, 16, 0, 0, 7); x.fill(); } }));
+  const car = sprite(220, 140, x => { x.fillStyle = '#28282f'; x.fillRect(10, 90, 40, 46); x.fillRect(170, 90, 40, 46); x.fillStyle = '#e6782f'; x.fillRect(20, 50, 180, 70); x.fillStyle = '#f0c88c'; x.fillRect(46, 12, 128, 44); });
+  let sky, hills, sw = 0;
+  const SEG = 2, N = 170, CAM_H = 5.2, DEPTH = 1 / Math.tan(1.05 / 2);
+  return {
+    frame(d, w, h) {
+      if (sw !== w) { sw = w;
+        sky = sprite(w, h, x => { const gr = x.createLinearGradient(0, 0, 0, h * .6); gr.addColorStop(0, '#6aaef5'); gr.addColorStop(1, '#c7e3f7'); x.fillStyle = gr; x.fillRect(0, 0, w, h); });
+        hills = sprite(w * 2, h * .4, x => { x.fillStyle = '#86b7a0'; x.beginPath(); x.moveTo(0, h * .4); for (let i = 0; i <= 40; i++) x.lineTo(i / 40 * w * 2, h * (.16 + .14 * hash(i % 20, 5))); x.lineTo(w * 2, h * .4); x.fill(); });
+      }
+      g.drawImage(sky, 0, 0); const hx = -((curveX(d) * 8) % w + w) % w; g.drawImage(hills, hx, h * .18); g.drawImage(hills, hx + w * 2 - 1, h * .18);
+      const camX = curveX(d - 9), camY = roadY(d - 9) + CAM_H, d0 = Math.floor((d - 9) / SEG) * SEG, pts = [];
+      for (let i = 1; i <= N; i++) { const z = d0 + i * SEG, dz = z - (d - 9); if (dz < 1) continue; const s = DEPTH / dz * h / 2; pts.push({ z, x: w / 2 + (curveX(z) - camX) * s, y: h / 2 - (roadY(z) - camY) * s - h * .12, s }); }
+      let maxY = h, polys = 0;
+      const sprites = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        if (b.y >= maxY) continue;
+        const odd = (a.z / SEG / 3 | 0) & 1;
+        g.fillStyle = odd ? '#76c448' : '#6ab840'; g.fillRect(0, b.y, w, maxY - b.y + 1);
+        const q = (u0, u1, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(a.x + u0 * a.s, a.y); g.lineTo(a.x + u1 * a.s, a.y); g.lineTo(b.x + u1 * b.s, b.y); g.lineTo(b.x + u0 * b.s, b.y); g.fill(); polys++; };
+        q(-RW - .6, RW + .6, odd ? '#fafafa' : '#d0d0d0'); q(-RW + .35, RW - .35, '#7a7e88'); if (odd) q(-.15, .15, '#ffd650');
+        maxY = b.y;
+        if ((a.z / SEG) % 2 === 0) for (const side of [-1, 1]) sprites.push({ p: a, u: side * (RW + 5 + hash(a.z, side) * 55), k: hash(side, a.z) > .5 ? 1 : 0 });
+      }
+      for (let i = sprites.length - 1; i >= 0; i--) { const t = sprites[i], sc = t.p.s * (t.k ? 5 : 4) / 160; const W = 160 * sc, H = 220 * sc; if (W < 1) continue;
+        g.drawImage(trees[t.k], t.p.x + t.u * t.p.s - W / 2, t.p.y - H, W, H); polys++; }
+      for (let i = 0; i < Math.min(40, pts.length); i += 1) { const p = pts[(i * 3) % pts.length], r = Math.max(2, p.s * .5); g.fillStyle = '#ffc828'; g.beginPath(); g.arc(p.x + Math.sin(p.z * .1) * 3 * p.s, p.y - .8 * p.s, r, 0, 6.3); g.fill(); }
+      for (let k = 3; k >= 0; k--) { const cw = w * .2 / (1 + k * .5); g.drawImage(car, w / 2 - cw / 2 + (k - 1.5) * w * .06 + Math.sin(d * .05 + k) * w * .03, h * (.7 - k * .05), cw, cw * 140 / 220); }
+      return polys;
+    },
+    end() {},
+  };
+}
+
+// ---------- Harness ----------
+// Each setting runs RUN_MS after a warm-up. n draws the whole scene n times a frame, to show the headroom a 60 fps
+// cap would hide. The two renderers take turns so neither always runs on a warmer chip.
+const dpr = window.devicePixelRatio || 1;
+const configs = Q.has('auto') ? [['gl', 1, 1], ['2d', 1, 1], ['gl', 1, 3], ['2d', 1, 3], ['gl', .75, 3], ['2d', .75, 3], ['gl', .5, 3], ['2d', .5, 3], ['gl', 1, 1]]
+  : [[Q.get('r') || 'gl', +(Q.get('s') || 1), +(Q.get('n') || 1)]];
+const results = [];
+let canvas, scene, cfg, t0, frames, last, cpu, prims, ci = -1;
+const fail = e => { const r = { r: cfg && cfg[0], s: cfg && cfg[1], n: cfg && cfg[2], error: String(e && e.message || e) }; results.push(r); console.log('BENCH ' + JSON.stringify(r)); };
+function next() {
+  try { if (scene) scene.end(); } catch (e) {}
+  scene = null; if (canvas) canvas.remove();
+  if (++ci >= configs.length) { if (Q.has('auto')) { console.log('BENCH DONE ' + JSON.stringify(results)); hud.textContent = 'Done\n' + results.map(r => r.error ? `${r.r}: ${r.error}` : `${r.r} x${r.s} n${r.n}: ${r.fps} fps, 95% under ${r.p95} ms`).join('\n'); return; } ci = 0; }
+  cfg = configs[ci]; canvas = document.createElement('canvas'); document.body.prepend(canvas);
+  canvas.width = Math.round(innerWidth * dpr * cfg[1]); canvas.height = Math.round(innerHeight * dpr * cfg[1]);
+  const mine = canvas; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (mine === canvas && scene) fail('webgl context lost'); });
+  try { scene = cfg[0] === 'gl' ? sceneGL(canvas) : scene2D(canvas); } catch (e) { fail(e); return next(); }
+  if (!scene) { fail('no webgl'); return next(); }
+  t0 = performance.now(); frames = []; last = 0; cpu = 0; prims = 0; requestAnimationFrame(tick);
+}
+function tick(now) {
+  const el = now - t0, d = el * .028; // about 100 km/h
+  const c0 = performance.now();
+  try { for (let k = 0; k < cfg[2]; k++) prims = scene.frame(d + k * .01, canvas.width, canvas.height); } catch (e) { fail(e); return next(); }
+  const c1 = performance.now();
+  if (el > WARM_MS) { if (last) frames.push(now - last); cpu += c1 - c0; }
+  last = now;
+  if (frames.length > 2) { const f = frames.slice(-30), avg = f.reduce((a, b) => a + b) / f.length; hud.textContent = `${cfg[0]} x${cfg[1]} n${cfg[2]} ${canvas.width}x${canvas.height}\n${(1000 / avg).toFixed(0)} fps`; }
+  if (el < WARM_MS + RUN_MS || frames.length < 5) return requestAnimationFrame(tick);
+  const s = frames.slice().sort((a, b) => a - b), avg = frames.reduce((a, b) => a + b, 0) / frames.length;
+  const r = { r: cfg[0], s: cfg[1], n: cfg[2], w: canvas.width, h: canvas.height, dpr: +dpr.toFixed(3), fps: +(1000 / avg).toFixed(1), p95: +s[Math.floor(s.length * .95)].toFixed(1), worst: +s.at(-1).toFixed(1), cpuMs: +(cpu / frames.length).toFixed(2), prims, ua: navigator.userAgent.slice(0, 140) };
+  results.push(r); console.log('BENCH ' + JSON.stringify(r));
+  if (Q.has('auto')) next(); else { t0 = performance.now(); frames = []; last = 0; cpu = 0; requestAnimationFrame(tick); }
+}
+addEventListener('load', () => setTimeout(next, 300));
+</script></body></html>

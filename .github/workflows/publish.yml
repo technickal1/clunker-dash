@@ -1,0 +1,46 @@
+name: Publish to GitHub Pages
+
+# Every push to main publishes the website. The TV app (tv/) and notes stay out of it.
+# The service worker's VERSION is replaced on each publish, so installed copies pick up the new game.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the site
+        run: |
+          mkdir _site
+          for f in *; do
+            case "$f" in README.md|tv|art|tools|_site) continue ;; esac
+            cp -R "$f" _site/
+          done
+          touch _site/.nojekyll
+          v="rr-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          sed -i -E "s/const VERSION='[^']*'/const VERSION='$v'/" _site/sw.js
+          grep -q "const VERSION='$v'" _site/sw.js && echo "Service worker version: $v"
+      - uses: actions/configure-pages@v6
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5
