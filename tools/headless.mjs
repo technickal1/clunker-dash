@@ -50,7 +50,7 @@ class FakeEl {
 const STUB_GFX = `
 var Gfx = function (canvas) {
   const none = () => {};
-  return { gl: null, canvas, upload: m => ({ n: m.count, free: none }), sky: none, light: none, LIGHT: [-.45, .82, -.36], begin: none, fog: none, lit: none, draw: none, shadow: none, multiply: none, end: none };
+  return { gl: null, canvas, upload: m => ({ n: m.count, free: none }), sky: none, light: none, LIGHT: [-.45, .82, -.36], begin: none, fog: none, lit: none, draw: none, shadow: none, multiply: none, end: none, ghost: none, project: () => null };
 };`;
 // Building scenery meshes is the slow part and doesn't change the physics, so by default meshes collect nothing.
 const STUB_MESH = `
