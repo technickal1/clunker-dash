@@ -8,8 +8,8 @@ coins, upgrade, and rebuild it all the way into a rocket. Our own name, cars and
 - `economy.js` holds the upgrade prices, what each Launcher, Car and Coins level does, and the car's rebuild every 5 Car
   levels, plus the extras (`RREcon.EXTRAS`): things earned on the road, never bought outright or used up, then upgraded
   with coins. The first is the hang glider: find its 3 parts on the road, then its wings open by themselves off every ramp (Down folds them to drop early).
-  `garage.js` is the screen between runs with the upgrade cards (an extra's card stays locked until it is earned). `tools/econ-sim.js` plays whole sessions
-  with bot players to check the prices (`node tools/econ-sim.js 30`); `tools/` is left out of the website.
+  `garage.js` is the screen between runs with the upgrade cards (an extra's card stays locked until it is earned). `tools/econ-real.mjs` plays all six roads
+  with bot players on the real game to check speeds and prices (`node tools/econ-real.mjs 3`); `tools/` is left out of the website.
 - `bench.html` is the frame-rate test used to choose the renderer on the Chromecast (`?auto` runs every setting).
 - `manifest.webmanifest`, `sw.js` and `icons/` make it installable and playable offline (Android, iPad).
 - `fonts/baloo2.woff2` is Baloo 2 (SIL Open Font License, `fonts/OFL.txt`).

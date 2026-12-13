@@ -15,5 +15,8 @@ Nothing here ships with the game (the Pages publish skips `tools/`).
 - `node tools/roads.mjs [shots]` drives roads 3 to 6 (Snowy Pass, Beach Boardwalk, City Rooftops, Volcano) in Chromium:
   things on each road, the most triangles in view (keep it near 22k for the Chromecast), and checks that ice slides,
   a rooftop gap's net ends the run and a kicker clears a gap. `shots` saves screenshots along each road to `tools/out/`.
+- `node tools/econ-real.mjs [careers] [profiles]` plays whole six-road careers on the real game (pro, average, kid bots)
+  and reports minutes per road, dry spells, how far the bare car gets on a new road, and when it first finishes.
+  `node tools/econ-real.mjs probe ROAD [SPEED,...]` shows how far bots get on one road at bare, middle and full levels.
 - First time on a new machine: `cd tools && npm install && npx playwright install chromium`.
 - `.github/workflows/test.yml` runs both on every push and pull request.

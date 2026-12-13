@@ -1,6 +1,6 @@
 // Clunker Dash's road extras in play: what the Turbo, Snowplow, Bounce springs, Parachute and Heat shield do during a
-// run, and how they look on the car. (The Glider is in game.js, which had it first.) Each works by itself once built:
-// nothing to press. Their numbers come from RREcon.stats() (economy.js), so the garage and the sim see the same ones.
+// run, and how they look on the car. (The Glider is in game.js, which had it first.) Each works by itself once built
+// (or, with the "Boosters: on the button" setting, the turbo and parachute wait for a press). Their numbers come from RREcon.stats() (economy.js), so the garage and the sim see the same ones.
 // game.js calls these from its game step; they only change S (the car's state) and say what happened.
 'use strict';
 const RRPlay = (() => {
@@ -10,13 +10,35 @@ const RRPlay = (() => {
   const SHIELDED = new Set(['tree', 'rock', 'lava', 'cactus', 'stump', 'pillar']);
 
   function reset(S) { S.turbos = 0; S.turboT = 0; S.bounced = false; S.chute = false; S.boing = 0; }
+  // Manual boosters (a setting, Nick's trial): the turbo and the parachute wait for the player's button (Down on a
+  // remote, the phone's action button) instead of firing by themselves. The rest work by themselves either way.
+  let manual = false;
+  const setManual = on => { manual = !!on; };
+  // the turbo once the launch has worn off a bit, so the only charge isn't spent while the car is still flying along
+  const canTurbo = (S, st) => !!st.turbo && !S.air && S.mode === 'run' && S.turboT <= 0 && S.turbos < st.turbo.charges && S.runT > 1.5 && S.v > 1 && S.v < st.top * .75;
+  // the parachute only on the way down and fairly near the ground, so it softens a landing rather than floating on
+  const canChute = (S, st) => !!st.chute && S.air && !S.gliding && !S.chute && !S.net && S.vy < -2 && (S.high ?? 0) < 6;
+  // What the button would do right now ('' when nothing): the phone shows it on its action button.
+  function ready(S, st) {
+    if (!manual) return '';
+    if (canTurbo(S, st)) { const left = st.turbo.charges - S.turbos; return 'Turbo' + (left > 1 ? ' ×' + left : ''); }
+    if (canChute(S, st)) return 'Parachute';
+    return '';
+  }
+  // The player pressed the button: fire whatever is ready. True if something fired.
+  function fire(S, st, pop) {
+    if (!manual) return false;
+    if (canTurbo(S, st)) { S.turbos++; S.turboT = st.turbo.time; pop('Turbo!', 'gold'); return true; }
+    if (canChute(S, st)) { S.chute = true; pop('Parachute!', 'gold'); return true; }
+    return false;
+  }
 
   // Turbo: extra push (m/s²) this step, on the ground. It fires by itself when a climb has slowed the car to under half
   // its top speed, up to charges times a run.
   function push(S, st, slope, DT, pop) {
     if (!st.turbo || S.air || S.mode !== 'run') { S.turboT = 0; return 0; }
     if (S.turboT > 0) { S.turboT -= DT; return st.turbo.push; }
-    if (S.turbos < st.turbo.charges && S.runT > 1.5 && slope > .012 && S.v > 2 && S.v < st.top * .5) {
+    if (!manual && S.turbos < st.turbo.charges && S.runT > 1.5 && slope > .012 && S.v > 2 && S.v < st.top * .5) {
       S.turbos++; S.turboT = st.turbo.time; pop('Turbo!', 'gold');
       return st.turbo.push;
     }
@@ -36,8 +58,9 @@ const RRPlay = (() => {
   // holds it up), so it softens the landing rather than floating on. It catches the wind: drag (m/s²) while open.
   // Returns the drag, to take off the car's speed.
   function air(S, st, DT, pop, high) {
+    S.high = high;
     if (!st.chute || S.gliding) return 0;
-    if (!S.chute && S.vy < -4.5 && high < 3.5) { S.chute = true; pop('Parachute!', 'gold'); }
+    if (!manual && !S.chute && S.vy < -4.5 && high < 3.5) { S.chute = true; pop('Parachute!', 'gold'); }
     if (!S.chute) return 0;
     if (S.vy < -st.chute.sink) S.vy += (-st.chute.sink - S.vy) * Math.min(1, DT * 6);
     return 1.5;
@@ -92,12 +115,12 @@ const RRPlay = (() => {
   let chuteOpen = 0;
   function draw(gfx, S, st, save, place, dt) {
     if (!M) return;
-    if (save.plow) gfx.draw(M.blade, place(0, 0, 2.15));
+    if (st ? st.plow : save.plow) gfx.draw(M.blade, place(0, 0, 2.15)); // only where the plow works (its own road)
     if (S.turboT > 0) gfx.draw(M.flame, place(0, .55, -2.2, 0, 0, 0, 1, 1, 1.6 + Math.random() * .8));
     chuteOpen += ((S.chute ? 1 : 0) - chuteOpen) * Math.min(1, dt * 6);
     if (chuteOpen > .03) gfx.draw(M.canopy, place(0, 0, -.3, 0, 0, 0, chuteOpen, .4 + .6 * chuteOpen, chuteOpen));
   }
 
-  return { PLOWABLE, SHIELDED, reset, push, drag, plowed, shield, air, land, meshes, draw };
+  return { PLOWABLE, SHIELDED, reset, push, drag, plowed, shield, air, land, meshes, draw, setManual, ready, fire };
 })();
 if (typeof module !== 'undefined') module.exports = RRPlay;
