@@ -29,6 +29,12 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 #parts{display:flex;align-items:center;gap:calc(6*var(--u));margin-top:calc(8*var(--u));font-size:calc(34*var(--u));color:#ffe39a}
 #parts .part{display:inline-block;width:1.4em;height:.85em;clip-path:polygon(50% 0,100% 100%,50% 75%,0 100%);background:#1d2b4ab3}
 #parts .part.got{background:#ffc83d}
+#parts[data-x=turbo] .part{width:.75em;height:1em;clip-path:polygon(60% 0,10% 58%,45% 58%,32% 100%,92% 38%,56% 38%,78% 0)}
+#parts[data-x=plow] .part{width:1.2em;height:.8em;clip-path:polygon(0 0,100% 0,88% 100%,12% 100%)}
+#parts[data-x=bounce] .part{width:.8em;height:1em;clip-path:none;background:repeating-linear-gradient(165deg,#1d2b4ab3 0 18%,#0000 18% 33%)}
+#parts[data-x=bounce] .part.got{background:repeating-linear-gradient(165deg,#ffc83d 0 18%,#0000 18% 33%)}
+#parts[data-x=chute] .part{width:1.2em;height:1em;clip-path:polygon(0 55%,8% 28%,28% 6%,50% 0,72% 6%,92% 28%,100% 55%,50% 100%)}
+#parts[data-x=shield] .part{width:.85em;height:1em;clip-path:polygon(50% 0,100% 14%,94% 58%,50% 100%,6% 58%,0 14%)}
 #parts span{margin-left:calc(4*var(--u))}
 .coin{display:inline-block;flex:none;width:.82em;height:.82em;border-radius:50%;background:#ffc83d;box-shadow:inset 0 0 0 .09em #c98a22,inset 0 0 0 .2em #ffe28a;vertical-align:-.1em}
 .pin{display:inline-block;flex:none;width:.72em;height:.96em;vertical-align:-.14em;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Cpath d='M12 1C6 1 1.5 5.6 1.5 11.4 1.5 19 12 31 12 31s10.5-12 10.5-19.6C22.5 5.6 18 1 12 1z' fill='%23ff5a4a' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='12' cy='11.5' r='4' fill='%23fff'/%3E%3C/svg%3E")}
