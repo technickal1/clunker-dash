@@ -101,6 +101,14 @@ export function loadGame(opts = {}) {
     fetch: () => Promise.reject(new Error('no network in headless')),
   };
   const timers = [];
+  // opts.standInRoads: until every road is built, fill the economy's six with copies of the last real road,
+  // stretched to the economy's lengths (flags, bonuses, ramps and parts scaled), so whole careers can be played.
+  const STAND_IN_ROADS = `(() => { const R = window.RR_ROADS, E = window.RREcon, L = E ? E.LENGTH : [1000, 1500, 2000, 2600, 3300, 4000];
+    const src = R[R.length - 1], n0 = src.flags[src.flags.length - 1];
+    for (let i = R.length; i < L.length; i++) { const k = L[i] / n0;
+      R.push({ ...src, id: 'standin' + i, name: 'Stand-in road ' + (i + 1), flags: src.flags.map(f => Math.round(f * k)),
+        bonus: src.bonus.map(b => Math.round(b * k)), ramps: (src.ramps || []).map(r => ({ ...r, d: r.d * k })),
+        parts: (src.parts || []).map(p => ({ ...p, d: p.d * k })), extra: 'none' + i }); } })();`;
   win.window = win; win.self = win; win.globalThis = win;
   const ctx = vm.createContext(win);
   const run = (file, src) => vm.runInContext(src ?? fs.readFileSync(path.join(ROOT, file), 'utf8'), ctx, { filename: file });
@@ -111,7 +119,9 @@ export function loadGame(opts = {}) {
     if (!fs.existsSync(path.join(ROOT, file))) { errors.push('index.html loads ' + file + ' but the file is missing'); continue; }
     try { run(file); } catch (e) { errors.push(file + ' threw on load: ' + (e.stack || e)); throw e; }
     if (file === 'gfx.js') { run('stub-gfx', STUB_GFX); if (!opts.realMeshes) run('stub-mesh', STUB_MESH); }
+    if (file === 'roads.js' && opts.standInRoads) run('stand-in-roads', STAND_IN_ROADS);
   }
+  run('expose', "if (typeof RREcon !== 'undefined') window.RREcon = RREcon;"); // a top-level const is not on window
   const dbg = win.rrDebug;
   if (!dbg) throw new Error('game.js did not set window.rrDebug');
 

@@ -7,7 +7,7 @@ Nothing here ships with the game (the Pages publish skips `tools/`).
   distance per run, what each upgrade is worth on its own, and what steering is worth. With more than one road it
   plays on as roads open (the game moves to a new road on the next OK) and adds a table per road, plus how far the car
   that opened each road goes there with no glider and with a full one. Use `--runs 400` for a whole six-road career. `--quick` is the short CI
-  version; `--json out.json` keeps every number; `--no-glider` keeps the glider's parts out of reach, to compare with the game
+  version; `--json out.json` keeps every number; `--no-glider` keeps the glider's parts out of reach, to compare with the game; `--six-roads` fills the roads not built yet with copies of the last real road stretched to economy.js's lengths, so whole careers can be played; `--stuck 40` is how many runs in a row with everything bought (and the road not finished) count as a stuck career
   before it. It also reports when each glider part is found and how long cars spend in the air. It fails if the game throws, a run never ends, or a number goes NaN.
 - `node tools/smoke.mjs` opens the game in headless Chromium, plays a run with keys (desktop) and with the TV remote
   bridge at 1080p (`rrTV`), pauses and resumes, checks the end card, and fails on any page or console error. It times

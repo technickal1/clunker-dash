@@ -22,6 +22,7 @@ const JSON_OUT = opt('json', null);
 const ONLY = opt('only', 'all'); // all | careers | sweeps
 const FRAME = 1 / 60, OVERHEAD_S = 8; // seconds a real run costs beyond driving: pull back, end card, shopping
 const KINDS = ['launcher', 'car', 'income'];
+const STUCK_RUNS = +opt('stuck', 40); // runs in a row with everything bought before a career is called stuck
 const NO_GLIDER = args.includes('--no-glider'); // play as before the glider: never pick up its parts
 
 // ---------- Bots ----------
@@ -38,7 +39,8 @@ const BOTS = {
 };
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
-const g = loadGame();
+const STAND_IN = args.includes('--six-roads'); // fill roads 3-6 with stretched copies of the last real road
+const g = loadGame({ standInRoads: STAND_IN });
 const { dbg } = g, S = dbg.S, save = dbg.save;
 let things = dbg.things; // the loaded road's: read again every run, as roads change
 const ROADS = dbg.roads || [{ name: 'Road', flags: [1000] }];
@@ -167,7 +169,7 @@ function resetSave(road = 0) { Object.assign(save, { coins: 0, best: 0, runs: 0,
 function career(profile, seed) {
   const bot = BOTS[profile], rand = rng(seed * 7919 + profile.length);
   resetSave();
-  const runs = [], tierAt = {}, opened = []; let openSeen = 0, playT = 0, dry = 0, maxDry = 0, partsAt = [], gliderAt = null;
+  const runs = [], tierAt = {}, opened = []; let openSeen = 0, playT = 0, dry = 0, maxDry = 0, partsAt = [], gliderAt = null, cappedRun = 0, stuck = null;
   for (let r = 1; r <= RUNS; r++) {
     const before = save.coins;
     const res = playRun(bot, rand);
@@ -184,10 +186,14 @@ function career(profile, seed) {
     runs.push(res);
     // a road is opened: note the save as it stands, to see how a car just good enough for it does there
     if ((save.open | 0) > openSeen) { openSeen = save.open | 0; opened.push({ road: openSeen, run: r, minutes: res.minutes, levels: { ...res.levels }, coins: save.coins }); }
-    if (KINDS.every(k => !Number.isFinite(priceOf(k, save[k])))) break;
     if (ROADS.length > 1 && (save.roads?.[ROADS.length - 1]?.done)) break; // the last road is beaten
+    // Nothing left to buy (every upgrade at what the open roads allow): the family can only keep trying to finish.
+    // Keep playing, but give up after STUCK_RUNS such runs in a row and note where the career got stuck.
+    res.capped = [...KINDS, 'glider'].every(k => !Number.isFinite(priceOf(k, save[k])));
+    cappedRun = res.capped ? cappedRun + 1 : 0;
+    if (cappedRun >= STUCK_RUNS) { stuck = { road: save.open | 0, run: r, minutes: res.minutes }; break; }
   }
-  return { profile, seed, runs, tierAt, maxDry, partsAt, gliderAt, opened };
+  return { profile, seed, runs, tierAt, maxDry, partsAt, gliderAt, opened, stuck };
 }
 
 // ---------- 2. Level sweeps: one upgrade at a time, then all together ----------
@@ -208,17 +214,26 @@ function sweep(profile, levelsFor, n = 4) {
 // ---------- 3. A road just opened: how far does the car that opened it go there, with and without a full glider? ----------
 function probe(profile, road, levels, glider, n = 4) {
   const bot = BOTS[profile], rand = rng(500 + road * 31 + profile.length);
-  let dist = 0, fin = 0, glide = 0, maxGlide = 0;
+  let dist = 0, fin = 0, glide = 0, maxGlide = 0; const hits = {}, seen = {};
   for (let i = 0; i < n; i++) {
     resetSave(road); Object.assign(save, levels, { glider }); save.open = road;
     const r = playRun(bot, rand); dist += r.dist; fin += r.finished ? 1 : 0; glide += r.glideM; maxGlide = Math.max(maxGlide, r.glideM);
+    for (const k in r.hits) { hits[k] = (hits[k] | 0) + r.hits[k]; seen[k] = (seen[k] | 0) + r.seen[k]; }
   }
-  return { dist: Math.round(dist / n), finished: fin / n, glideM: Math.round(glide / n), maxGlide };
+  return { dist: Math.round(dist / n), finished: fin / n, glideM: Math.round(glide / n), maxGlide, hits, seen };
 }
 // What a player has when road i opens, if no career got there: Car at the unlock level, the others near it.
-const guessLevels = i => ({ launcher: Math.min(30, 10 * i), car: Math.min(MAX_CAR, 10 * i), income: Math.min(20, 8 * i) });
+const guessLevels = i => ECON?.PER ? { launcher: ECON.PER.launcher * i, car: ECON.PER.car * i, income: ECON.PER.income * i } : { launcher: Math.min(30, 10 * i), car: Math.min(MAX_CAR, 10 * i), income: Math.min(20, 8 * i) };
 const MAX_CAR = ECON?.MAX?.car ?? 25, MAX_GLIDER = ECON?.MAX?.glider ?? 5;
 
+// Road i with everything its caps allow (Launcher, Car and Coins at what roads 1..i+1 sell, a full glider): can the
+// best car a family can have there finish it? bare: the same with nothing on the road (no cones, puddles or boosts).
+function maxedLevels(i) { const P = ECON?.PER || { launcher: 8, car: 10, income: 5 }; return { launcher: P.launcher * (i + 1), car: P.car * (i + 1), income: P.income * (i + 1) }; }
+function probeBare(profile, road, levels, glider, n = 3) {
+  const bot = BOTS[profile], rand = rng(900 + road), out = [];
+  for (let i = 0; i < n; i++) { resetSave(road); Object.assign(save, levels, { glider }); save.open = road; const th = dbg.things; th.length = 0; const r = playRun(bot, rand); out.push(r.dist); }
+  return Math.round(mean(out));
+}
 // ---------- Report ----------
 const t0 = Date.now();
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN; };
@@ -237,7 +252,7 @@ try {
     const runsAll = cs.flatMap(c => c.runs);
     P(`## ${profile} bot`);
     const tiers = [...new Set(cs.flatMap(c => Object.keys(c.tierAt).map(Number)))].sort((a, b) => a - b).filter(t => t > 0);
-    if (tiers.length) {
+    if (ROADS.length > 1) { /* one car a road: the per-road table below says it */ } else if (tiers.length) {
       P(`| Car rebuild | Car level | Runs (median) | Minutes (median) | Careers that got there |`);
       P(`| --- | --- | --- | --- | --- |`);
       for (const t of tiers) { const got = cs.filter(c => c.tierAt[t]); P(`| Tier ${t + 1} | ${t * CAR_EVERY} | ${median(got.map(c => c.tierAt[t].run))} | ${median(got.map(c => c.tierAt[t].minutes))} | ${got.length}/${cs.length} |`); }
@@ -257,15 +272,15 @@ try {
     P(`- Glider hunt (median run it was found, careers that found it): ${partTxt}. Glider earned: ${gl.length ? 'run ' + median(gl.map(c => c.gliderAt.run)) + ', ' + median(gl.map(c => c.gliderAt.minutes)) + ' min' : 'never'} (${gl.length}/${cs.length}). In the air: ${mean(runsAll.map(r => r.airS)).toFixed(1)} s a run, ${mean(runsAll.map(r => r.jumps)).toFixed(1)} jumps.`);
     if (ROADS.length > 1) {
       P();
-      P(`| Road | Length m | Opened at run (min) | Runs there | Minutes there | Runs with a buy | Longest dry | Finishing run s | First 3 runs there m | Longest glide m |`);
-      P(`| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`);
+      P(`| Road | Length m | Opened at run (min) | Runs there | Minutes there | Runs with a buy | Longest dry | Runs with all bought | Careers stuck | Finishing run s | First 3 runs there m | Longest glide m |`);
+      P(`| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`);
       for (let i = 0; i < ROADS.length; i++) {
         const per = cs.map(c => c.runs.filter(r => r.road === i)).filter(rs => rs.length);
-        if (!per.length) { P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | not reached | | | | | | | |`); continue; }
+        if (!per.length) { P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | not reached | | | | | | | | | |`); continue; }
         const op = cs.map(c => c.opened.find(o => o.road === i)).filter(Boolean);
         const all = per.flat(), dryOf = rs => { let d = 0, m = 0; for (const r of rs) { if (r.bought.length) d = 0; else m = Math.max(m, ++d); } return m; };
         const fin = all.filter(r => r.finished);
-        P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${i === 0 ? 'start' : op.length ? median(op.map(o => o.run)) + ' (' + median(op.map(o => o.minutes)) + ')' : '-'} | ${median(per.map(rs => rs.length))} | ${median(per.map(rs => +(mean(rs.map(r => r.runT + OVERHEAD_S)) * rs.length / 60).toFixed(1)))} | ${Math.round(all.filter(r => r.bought.length).length / all.length * 100)}% | ${Math.max(...per.map(dryOf))} | ${fin.length ? median(fin.map(r => r.runT)) : '-'} | ${[0, 1, 2].map(k => median(per.map(rs => rs[k]?.dist).filter(x => x != null))).join(', ')} | ${Math.max(...all.map(r => r.glideM))} |`);
+        P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${i === 0 ? 'start' : op.length ? median(op.map(o => o.run)) + ' (' + median(op.map(o => o.minutes)) + ')' : '-'} | ${median(per.map(rs => rs.length))} | ${median(per.map(rs => +(mean(rs.map(r => r.runT + OVERHEAD_S)) * rs.length / 60).toFixed(1)))} | ${Math.round(all.filter(r => r.bought.length).length / all.length * 100)}% | ${Math.max(...per.map(dryOf))} | ${Math.round(all.filter(r => r.capped).length / all.length * 100)}% | ${cs.filter(c => c.stuck?.road === i).length}/${per.length} | ${fin.length ? median(fin.map(r => r.runT)) : '-'} | ${[0, 1, 2].map(k => median(per.map(rs => rs[k]?.dist).filter(x => x != null))).join(', ')} | ${Math.max(...all.map(r => r.glideM))} |`);
       }
     }
     P();
@@ -311,6 +326,22 @@ try {
       report.roads.push(row);
       const f = x => `${x.dist} (${Math.round(x.finished * 100)}%)`;
       P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${lv.launcher}/${lv.car}/${lv.income}${op.length ? '' : ' (guess)'} | ${f(row.pro0)} | ${f(row.proG)} | ${f(row.kid0)} | ${f(row.kidG)} | ${Math.max(row.proG.maxGlide, row.kidG.maxGlide)} |`);
+    }
+    P();
+  }
+  if (ROADS.length > 1 && dbg.setRoad) {
+    P(`## Each road with everything its caps allow (the best car a family can have there)`);
+    P(`Launcher, Car and Coins at what the open roads sell, full glider. Bare: the same run with nothing on the road. Meters, and the share of runs that finish.`);
+    P();
+    P(`| Road | Length m | Levels L/C/I | Launch m/s | Pro | Average | Kid | Pro, bare road | Pro hits cones / puddles | Longest glide m |`);
+    P(`| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`);
+    report.maxed = [];
+    for (let i = 0; i < ROADS.length; i++) {
+      const lv = maxedLevels(i), n = QUICK ? 2 : 4, row = { road: i, lv, pro: probe('pro', i, lv, MAX_GLIDER, n), average: probe('average', i, lv, MAX_GLIDER, n), kid: probe('kid', i, lv, MAX_GLIDER, n), bare: probeBare('pro', i, lv, MAX_GLIDER, 2) };
+      report.maxed.push(row);
+      const hk = k => { const h = row.pro.hits?.[k] | 0, n = row.pro.seen?.[k] | 0; return n ? Math.round(h / n * 100) + '%' : '-'; };
+      const f = x => `${x.dist} (${Math.round(x.finished * 100)}%)`, launch = ECON?.stats ? ECON.stats({ ...lv, road: i }).launch.toFixed(0) : '-';
+      P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${lv.launcher}/${lv.car}/${lv.income} | ${launch} | ${f(row.pro)} | ${f(row.average)} | ${f(row.kid)} | ${row.bare} | ${hk('cone')} / ${hk('puddle')} | ${Math.max(row.pro.maxGlide, row.kid.maxGlide)} |`);
     }
     P();
   }
