@@ -1,21 +1,24 @@
-// Clunker Dash's garage: the screen between runs with the upgrade cards (Launcher, Car, Coins, and the extras such as
-// the Glider, locked until earned on the road) and Go.
+// Clunker Dash's garage: the screen between runs with the upgrade cards (Launcher, Car, Coins, and the road's own extra:
+// the Glider on Meadow Hills, the Turbo on Desert Canyon and so on, locked until its parts are found) and Go.
+// Extras built on other roads keep working everywhere; they are upgraded in the garage of their own road.
 // game.js makes one with RRGarage({...}) and hands it the remote's keys while it is open. Prices come from economy.js.
 // Remote: Left and Right pick a card, OK buys, Down goes to Go, Up comes back. Touch: tap a card to buy, tap Go.
 'use strict';
 function RRGarage(o) {
-  // o: save, store(), pop(text, kind), speed(m/s) -> '41 mph', carName(tier), springLook(L), onBuy(result), onGo(), onBack()
+  // o: save, store(), pop(text, kind), speed(m/s) -> '41 mph', carName(tier), roadName(road)?, springLook(L), onBuy(result), onGo(),
+  // onBack(), extra() -> the road's extra ('glider' when left out)
   const E = RREcon, $ = id => document.getElementById(id);
   const root = $('garage'), cardsEl = $('cards'), goBtn = $('garageGo');
   const CARDS = [
     { kind: 'launcher', name: 'Launcher' },
     { kind: 'car', name: 'Car' },
     { kind: 'income', name: 'Coins' },
-    ...Object.keys(E.EXTRAS).map(k => ({ kind: k, name: E.EXTRAS[k].name, extra: true })),
+    { kind: 'glider', name: E.EXTRAS.glider.name, extra: true }, // the road's extra: set in open()
   ];
+  const slot = CARDS[CARDS.length - 1];
   for (const c of CARDS) {
     const el = document.createElement('div');
-    el.className = 'up panel'; el.dataset.kind = c.kind;
+    el.className = 'up panel' + (c.extra ? ' extra' : ''); el.dataset.kind = c.kind;
     el.innerHTML = `<div class="upBand"></div><div class="upHead"><b>${c.name}</b><span class="upLv"></span></div>
       <div class="upArt"></div><div class="upBar"><i></i></div><div class="upStat"></div><div class="upSub"></div><div class="upBuy"></div>`;
     c.el = el; c.q = s => el.querySelector(s);
@@ -31,23 +34,42 @@ function RRGarage(o) {
   const num = t => { const i = t.lastIndexOf(' '); return [t.slice(0, i), t.slice(i + 1)]; }; // '41 mph' -> ['41', 'mph']
   function describe(kind, s) {
     const lv = s[kind] | 0, now = E.stats(s), nx = { ...s, [kind]: Math.min(lv + 1, E.MAX[kind]) }, next = E.stats(nx), max = lv >= E.MAX[kind];
+    // Launcher and Coins have a share of levels on each road: past it, they wait for the next road
+    const later = !max && kind !== 'car' && E.price(kind, lv, s) === Infinity && !(kind in E.EXTRAS);
     if (kind === 'launcher') {
       const [a, u] = num(o.speed(now.launch)), [b] = num(o.speed(next.launch));
-      return { was: a, will: max ? null : b, unit: u, sub: max ? 'As strong as it gets!' : 'launch speed', art: RRArt.launcher(nx.launcher, o.springLook(nx.launcher)) };
+      return { was: a, will: max || later ? null : b, unit: u, sub: max ? 'As strong as it gets!' : later ? 'More on the next road' : 'launch speed', art: RRArt.launcher(nx.launcher, o.springLook(nx.launcher)) };
     }
     if (kind in E.EXTRAS) {
       const of = E.EXTRAS[kind].parts, f = E.found(s, kind), have = [...Array(of)].map((_, i) => E.hasPart(s, kind, i));
-      if (!lv) return { was: f, will: null, unit: 'of ' + of + ' parts', sub: f ? 'Keep an eye on the road!' : 'Find them on the road', gold: f > 0, art: RRArt.glider(1, have) };
-      const secs = g => g.time.toFixed(1).replace(/\.0$/, '');
-      return { was: secs(now.glide), will: max ? null : secs(next.glide), unit: 's', sub: max ? 'As floaty as it gets!' : 'glide time', art: RRArt.glider(nx[kind], have.map(() => true)) };
+      if (!lv) return { was: f, will: null, unit: 'of ' + of + ' parts', sub: f ? 'Keep an eye on the road!' : 'Find them on the road', gold: f > 0, art: RRArt.extra(kind, 1, have) };
+      const [a, b, unit, sub, done] = EXTRA_STAT[kind](now, next);
+      return { was: a, will: max ? null : b, unit, sub: max ? done : sub, art: RRArt.extra(kind, nx[kind], have.map(() => true)) };
     }
-    if (kind === 'income') return { was: '×' + fmt(now.income), will: max ? null : '×' + fmt(next.income), unit: '', sub: max ? 'As rich as it gets!' : 'coins for every meter', art: RRArt.income(nx.income) };
-    const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top));
-    if (max) return { was: a, will: null, unit: u, sub: 'Fully built!', art: RRArt.car(now.tier, 5, true) };
-    const done = lv % E.CAR_EVERY + 1, last = done === E.CAR_EVERY;
-    return { was: a, will: b, unit: u, sub: last ? 'Next: rebuild into the ' + o.carName(now.tier + 1) + '!' : 'top speed · ' + (E.CAR_EVERY - done + 1) + ' more to the ' + o.carName(now.tier + 1),
-      gold: last, art: RRArt.car(now.tier + 1, done) };
+    if (kind === 'income') return { was: '×' + fmt(now.income), will: max || later ? null : '×' + fmt(next.income), unit: '', sub: max ? 'As rich as it gets!' : later ? 'More on the next road' : 'coins for every meter', art: RRArt.income(nx.income) };
+    // the Car: 10 parts a road. The car on screen fills in part by part; when it's built, the road's finish opens the
+    // next road and its bare new car.
+    const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top)), car = E.carOf(s), name = o.carName(car.tier);
+    const cost = E.price('car', lv, s), road = o.roadName || (r => 'the next road');
+    if (cost === Infinity) {
+      const need = E.toUnlock(s);
+      return { was: a, will: null, unit: u, gold: !!need, art: RRArt.car(car.tier, 5, true),
+        sub: !need ? 'Fully built!' : need.finished ? 'Built! ' + road(need.road) + ' opens next' : 'Built! Reach the finish to open ' + road(need.road) };
+    }
+    const left = E.PER_ROAD - car.stage;
+    return { was: a, will: b, unit: u, gold: left === 1, art: RRArt.car(car.tier, (car.stage + 1) / 2),
+      sub: left === 1 ? 'Last part: the ' + name + ' is done!' : 'top speed · ' + left + ' parts to build the ' + name };
   }
+  // Each extra's card: [now, next, unit, what it is, the line once it's maxed]
+  const pct = v => Math.round(v * 100) + '%', mph = v => num(o.speed(v));
+  const EXTRA_STAT = {
+    glider: (a, b) => [a.glide.time.toFixed(1).replace(/\.0$/, ''), b.glide.time.toFixed(1).replace(/\.0$/, ''), 's', 'glide time', 'As floaty as it gets!'],
+    turbo: (a, b) => ['+' + mph(a.turbo.push * a.turbo.time)[0], '+' + mph(b.turbo.push * b.turbo.time)[0], mph(1)[1], 'a burst · ' + b.turbo.charges + (b.turbo.charges > 1 ? ' bursts' : ' burst') + ' a run', 'As punchy as it gets!'],
+    plow: (a, b) => [pct(1 - a.plow.drag), pct(1 - b.plow.drag), '', 'less drag off the road', 'Plows through anything!'],
+    bounce: (a, b) => [(2 * a.bounce.hop / 9.8).toFixed(1), (2 * b.bounce.hop / 9.8).toFixed(1), 's', 'hop after every landing', 'As bouncy as it gets!'],
+    chute: (a, b) => ['+' + mph(a.chute.boost)[0], '+' + mph(b.chute.boost)[0], mph(1)[1], 'push when it lands', 'As soft as it gets!'],
+    shield: (a, b) => [pct(a.shield.keep), pct(b.shield.keep), '', 'speed kept in a crash', 'Unstoppable!'],
+  };
   const fmt = v => (Math.round(v * 100) / 100).toString();
   const coinsText = n => n >= 100000 ? Math.round(n / 1000) + 'k' : n.toLocaleString('en-US');
   const COIN = '<i class="coin"></i>';
@@ -56,10 +78,10 @@ function RRGarage(o) {
     const s = o.save;
     $('garageCoins').innerHTML = COIN + coinsText(s.coins | 0);
     for (const c of CARDS) {
-      const lv = s[c.kind] | 0, cost = E.price(c.kind, lv), d = describe(c.kind, s), can = s.coins >= cost;
-      c.q('.upLv').textContent = c.extra && !lv ? '🔒' : 'Lv ' + lv;
-      // every card's bar is five steps, like the Car's: it fills every 5 levels, then starts again
-      const fill = lv >= E.MAX[c.kind] ? 1 : (lv % 5) / 5;
+      const lv = s[c.kind] | 0, cost = E.price(c.kind, lv, s), d = describe(c.kind, s), can = s.coins >= cost;
+      c.q('.upLv').textContent = c.extra && !lv ? '🔒' : c.kind === 'car' ? E.carOf(s).stage + '/' + E.PER_ROAD : 'Lv ' + lv;
+      // every card's bar is five steps: it fills every 5 levels, then starts again; the Car's fills over its road's 10 parts
+      const fill = c.kind === 'car' ? E.carOf(s).stage / E.PER_ROAD : lv >= E.MAX[c.kind] ? 1 : (lv % 5) / 5;
       c.q('.upBar i').style.transform = `scaleX(${fill})`;
       c.q('.upBar').classList.add('pips');
       if (c.art !== d.art) c.q('.upArt').innerHTML = c.art = d.art;
@@ -69,7 +91,7 @@ function RRGarage(o) {
       const b = c.q('.upBuy');
       const locked = !!c.extra && !lv;
       c.el.classList.toggle('locked', locked);
-      b.innerHTML = locked ? 'Not found yet' : cost === Infinity ? 'All done' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
+      b.innerHTML = locked ? 'Not found yet' : cost === Infinity ? (lv < E.MAX[c.kind] ? 'Next road' : 'All done') : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
       c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity && !locked);
     }
   }
@@ -81,7 +103,9 @@ function RRGarage(o) {
   const affordable = () => CARDS.findIndex(c => E.canBuy(o.save, c.kind));
   // Start on Go, so a quick second OK never buys by accident; Up goes to the cheapest card that can be bought.
   function open() {
-    const n = E.next(o.save);
+    const k = o.extra?.() || 'glider'; // this road's extra on the last card
+    if (slot.kind !== k && k in E.EXTRAS) { slot.kind = k; slot.name = E.EXTRAS[k].name; slot.el.dataset.kind = k; slot.q('.upHead b').textContent = slot.name; slot.art = null; }
+    const n = E.next(o.save, CARDS.map(c => c.kind));
     lastCard = n && !n.short ? CARDS.findIndex(c => c.kind === n.kind) : 0;
     at = CARDS.length;
     openedAt = performance.now();
@@ -94,7 +118,7 @@ function RRGarage(o) {
     if (!r) { c.el.classList.remove('nope'); void c.el.offsetWidth; c.el.classList.add('nope'); return; }
     o.store();
     c.el.classList.remove('bought'); void c.el.offsetWidth; c.el.classList.add('bought');
-    if (r.rebuilt >= 0) o.pop('Rebuilt: ' + o.carName(r.rebuilt) + '!', 'gold');
+    if (r.built) o.pop('The ' + o.carName(E.carOf(o.save).tier) + ' is built!', 'gold');
     else o.pop(c.name + ' Lv ' + r.level + '!', 'gold');
     o.onBuy(r);
     // can't buy this one again: move on to one that can be bought, or to Go

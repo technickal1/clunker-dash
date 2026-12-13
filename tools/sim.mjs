@@ -45,7 +45,9 @@ const { dbg } = g, S = dbg.S, save = dbg.save;
 let things = dbg.things; // the loaded road's: read again every run, as roads change
 const ROADS = dbg.roads || [{ name: 'Road', flags: [1000] }];
 const roadLen = i => { const f = ROADS[i]?.flags; return f ? f[f.length - 1] : 1000; };
-const ECON = g.win.RREcon || null;
+function onRoad(i) { if (!dbg.setRoad || !ROADS[i]) return false; dbg.setRoad(i); things = dbg.things; return true; }
+if (NO_GLIDER) for (const th of things) if (th.kind === 'part') th.h = 99; // out of reach: the game as it was before extras
+const ECON = g.win.RREcon || dbg.econ || null;
 const priceOf = (kind, lvl) => dbg.price ? dbg.price(kind, lvl) : ECON?.price ? ECON.price(kind, lvl) : placeholderPrice(kind, lvl);
 // Until the game has real prices: the plan's "about x1.2 a level", from a guessed first price.
 const PLACEHOLDER = { launcher: 60, car: 80, income: 70 };
@@ -155,7 +157,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 function shop() {
   const bought = [];
   for (let guard = 0; guard < 100; guard++) {
-    const options = [...KINDS, 'glider'].map(k => ({ k, p: priceOf(k, save[k]), l: save[k] })).filter(o => o.p <= save.coins);
+    const options = [...KINDS, ...EXTRAS].map(k => ({ k, p: priceOf(k, save[k]), l: save[k] })).filter(o => o.p <= save.coins);
     if (!options.length) break;
     options.sort(SHOP === 'cheapest' ? (a, b) => a.p - b.p : SHOP === 'car' ? (a, b) => (b.k === 'car') - (a.k === 'car') || a.p - b.p : (a, b) => a.l - b.l || a.p - b.p);
     if (!buy(options[0].k)) break;
@@ -163,7 +165,8 @@ function shop() {
   }
   return bought;
 }
-function resetSave(road = 0) { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {}, roads: [], open: road, road }); if (dbg.setRoad) dbg.setRoad(road); }
+const EXTRAS = Object.keys(ECON?.EXTRAS || { glider: 1 });
+function resetSave(road = 0) { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, parts: {}, roads: [], open: road, road }); for (const k of EXTRAS) save[k] = 0; if (dbg.setRoad) dbg.setRoad(road); }
 
 // ---------- 1. Careers: start from nothing, play and shop ----------
 function career(profile, seed) {
@@ -189,7 +192,7 @@ function career(profile, seed) {
     if (ROADS.length > 1 && (save.roads?.[ROADS.length - 1]?.done)) break; // the last road is beaten
     // Nothing left to buy (every upgrade at what the open roads allow): the family can only keep trying to finish.
     // Keep playing, but give up after STUCK_RUNS such runs in a row and note where the career got stuck.
-    res.capped = [...KINDS, 'glider'].every(k => !Number.isFinite(priceOf(k, save[k])));
+    res.capped = [...KINDS, ...EXTRAS].every(k => !Number.isFinite(priceOf(k, save[k])));
     cappedRun = res.capped ? cappedRun + 1 : 0;
     if (cappedRun >= STUCK_RUNS) { stuck = { road: save.open | 0, run: r, minutes: res.minutes }; break; }
   }
@@ -331,17 +334,34 @@ try {
   }
   if (ROADS.length > 1 && dbg.setRoad) {
     P(`## Each road with everything its caps allow (the best car a family can have there)`);
-    P(`Launcher, Car and Coins at what the open roads sell, full glider. Bare: the same run with nothing on the road. Meters, and the share of runs that finish.`);
+    P(`Launcher, Car and Coins at what the open roads sell, every extra at its top level. Bare: the same run with nothing on the road. Meters, and the share of runs that finish.`);
     P();
     P(`| Road | Length m | Levels L/C/I | Launch m/s | Pro | Average | Kid | Pro, bare road | Pro hits cones / puddles | Longest glide m |`);
     P(`| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`);
     report.maxed = [];
     for (let i = 0; i < ROADS.length; i++) {
-      const lv = maxedLevels(i), n = QUICK ? 2 : 4, row = { road: i, lv, pro: probe('pro', i, lv, MAX_GLIDER, n), average: probe('average', i, lv, MAX_GLIDER, n), kid: probe('kid', i, lv, MAX_GLIDER, n), bare: probeBare('pro', i, lv, MAX_GLIDER, 2) };
+      const lv = { ...maxedLevels(i), ...Object.fromEntries(EXTRAS.map(k => [k, ECON?.MAX?.[k] ?? 5])) }, n = QUICK ? 2 : 4, row = { road: i, lv, pro: probe('pro', i, lv, MAX_GLIDER, n), average: probe('average', i, lv, MAX_GLIDER, n), kid: probe('kid', i, lv, MAX_GLIDER, n), bare: probeBare('pro', i, lv, MAX_GLIDER, 2) };
       report.maxed.push(row);
       const hk = k => { const h = row.pro.hits?.[k] | 0, n = row.pro.seen?.[k] | 0; return n ? Math.round(h / n * 100) + '%' : '-'; };
       const f = x => `${x.dist} (${Math.round(x.finished * 100)}%)`, launch = ECON?.stats ? ECON.stats({ ...lv, road: i }).launch.toFixed(0) : '-';
       P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${lv.launcher}/${lv.car}/${lv.income} | ${launch} | ${f(row.pro)} | ${f(row.average)} | ${f(row.kid)} | ${row.bare} | ${hk('cone')} / ${hk('puddle')} | ${Math.max(row.pro.maxGlide, row.kid.maxGlide)} |`);
+    }
+    P();
+  }
+  // The extras on their own: each one at levels 0, 1, 3 and 5 on an early save (Launcher 4, Car 4, Coins 3), on its own
+  // road once that road exists (else on Meadow Hills, so what it adds still shows)
+  {
+    const base = { launcher: 4, car: 4, income: 3 }, xl = [0, 1, 3, 5];
+    P(`## What each extra adds (Launcher 4, Car 4, Coins 3; meters, seconds)`);
+    P(`| Extra | ${xl.map(l => 'Lv ' + l).join(' | ')} |`);
+    P(`| --- | ${xl.map(() => '---').join(' | ')} |`);
+    report.extras = {};
+    for (const profile of ['pro', 'kid']) for (const k of EXTRAS) {
+      const r = ECON?.EXTRAS?.[k]?.road | 0, own = r > 0 && onRoad(r);
+      const row = sweep(profile, xl.map(l => ({ ...base, [k]: l })), QUICK ? 2 : 6);
+      if (own) onRoad(0);
+      report.extras[profile + ' ' + k] = row;
+      P(`| ${profile}: ${k} (${own ? ROADS[r].name : 'Meadow Hills'}) | ${row.map(x => `${x.dist} (${x.secs})`).join(' | ')} |`);
     }
     P();
   }

@@ -1,7 +1,8 @@
 // Clunker Dash's garage card pictures: one flat, original SVG for each upgrade, drawn for the level the next buy gives,
 // so the picture changes as you upgrade: the spring grows and turns gold, the next car fills in part by part, the coin
 // stacks get taller, and the glider's parts show up as you find them on the road.
-// RRArt.launcher(L, look), RRArt.car(tier, part, done), RRArt.income(I), RRArt.glider(G, found[]) each return SVG text.
+// RRArt.launcher(L, look), RRArt.car(tier, part, done), RRArt.income(I), RRArt.glider(G, found[]) and
+// RRArt.extra(kind, X, found[]) (the glider or any road extra) each return SVG text.
 'use strict';
 const RRArt = (() => {
   let uid = 0; // clip-path ids must be unique on the page
@@ -87,5 +88,47 @@ const RRArt = (() => {
       : `<path d="M100,52L80,96M100,52L120,96M76,96h48" stroke="#cfe0ff" stroke-width="2.5" stroke-dasharray="6 5" fill="none"/>`;
     return svg(s);
   }
-  return { launcher, car, income, glider };
+  // The road extras, three parts each; parts not found yet are dashed outlines. X is the level the picture is drawn for.
+  const dash = d => `<path d="${d}" fill="none" stroke="#cfe0ff" stroke-width="2.5" stroke-dasharray="6 5" stroke-linejoin="round"/>`;
+  const piece = (have, d, fill, extra = '') => have ? `<path d="${d}" fill="${fill}"/>${extra}` : dash(d);
+  const ART = {
+    // a tank, its nozzle and the spark plug; the flame grows with each level
+    turbo(X, f) {
+      const flame = 30 + 12 * X;
+      return piece(f[1], 'M70,40h70a12,12 0 0 1 0,40h-70a12,12 0 0 1 0,-40z', '#9aa4b4', '<path d="M78,48h56M78,72h56" stroke="#6c7686" stroke-width="4"/>') +
+        piece(f[0], 'M70,46L46,36v48l24,-10z', '#59606e', f[0] && X ? `<path d="M46,44L${46 - flame},60L46,76z" fill="#ff9a2c"/><path d="M46,50L${46 - flame * .55},60L46,70z" fill="#ffe36a"/>` : '') +
+        piece(f[2], 'M146,22h12v18h-12zM149,12h6v10h-6z', '#e8683a');
+    },
+    // a curved yellow blade on two arms; it widens with each level
+    plow(X, f) {
+      const w = 120 + 8 * X, l = 100 - w / 2, r = 100 + w / 2;
+      return piece(f[0], `M${l},40Q100,26 ${r},40L${r - 6},82Q100,70 ${l + 6},82z`, '#ffc83d', `<path d="M${l + 14},70Q100,58 ${r - 14},70" stroke="#2a2a30" stroke-width="5" fill="none" stroke-dasharray="12 8"/>`) +
+        piece(f[1], 'M70,74L54,96h12l16,-20z', '#59606e') + piece(f[2], 'M130,74L146,96h-12l-16,-20z', '#59606e');
+    },
+    // two coil springs under a plate, and the pump between them; taller with each level
+    bounce(X, f) {
+      const h = 34 + 5 * X, top = 94 - h;
+      const coil = x => { let d = ''; for (let y = 94; y > top + 4; y -= 8) d += `M${x - 16},${y}L${x + 16},${y - 4}`; return d; };
+      const spring = (have, x) => have ? `<path d="${coil(x)}" stroke="#7ae86a" stroke-width="5" stroke-linecap="round"/>` : dash(`M${x - 16},${top}h32v${h}h-32z`);
+      return `<rect x="36" y="${top - 10}" width="128" height="10" rx="4" fill="#59606e"/>` + spring(f[0], 60) + spring(f[1], 140) +
+        piece(f[2], `M90,${top + 6}h20v${h - 6}h-20z`, '#e8683a');
+    },
+    // a striped canopy on its lines, over the pack; wider with each level
+    chute(X, f) {
+      const w = 120 + 10 * X, l = 100 - w / 2, r = 100 + w / 2;
+      return piece(f[0], `M${l},50Q100,-4 ${r},50z`, '#f06046', `<path d="M100,50Q${100 - w * .18},10 100,${8 + 0}Q${100 + w * .18},10 100,50z" fill="#fff"/>`) +
+        (f[1] ? `<path d="M${l},50L92,82M100,50L100,82M${r},50L108,82" stroke="#cfe0ff" stroke-width="2.5"/>` : dash(`M${l},50L92,82M${r},50L108,82`)) +
+        piece(f[2], 'M86,82h28v16h-28z', '#59606e');
+    },
+    // a shield of three plates with a cooler; it glows warmer with each level
+    shield(X, f) {
+      const glow = ['#ff9a2c', '#ffb23c', '#ffc83d', '#ffdc5e', '#fff07a'][Math.max(0, Math.min(4, X - 1))];
+      return piece(f[1], 'M48,20h104v34q0,34 -52,50q-52,-16 -52,-50z', '#c45a2a') +
+        piece(f[0], 'M100,26l30,0v28q0,24 -30,38q-30,-14 -30,-38v-28z', glow) +
+        piece(f[2], 'M86,44h28M86,54h28M86,64h28', '#5fd3e8').replace('fill="#5fd3e8"', 'stroke="#5fd3e8" stroke-width="5" fill="none"');
+    },
+  };
+  // RRArt.extra(kind, X, found[]): the glider or any road extra.
+  const extra = (kind, X, found) => kind === 'glider' ? glider(X, found) : svg(ground + (ART[kind] ? ART[kind](X, found) : ''));
+  return { launcher, car, income, glider, extra };
 })();
