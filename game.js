@@ -686,7 +686,7 @@ const mCar = M4.make(), mTmp = M4.make(), mWheel = M4.make(), mI = M4.place(M4.m
 let wing = 0; // how open the glider's wings are, 0 to 1
 let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0, fpsN = 0, fpsT = 0;
 const hud = { track: $('track'), dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
-let shown = { dist: -1, speed: -1, coins: -1, flagW: -1, power: -1 };
+let shown = { dist: -1, speed: -1, coins: -1, flagW: -1, power: -1, parts: -1 };
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - (last || now)) / 1000); last = now;
@@ -757,7 +757,7 @@ function frame(now) {
   }
   // the car, its shadow and wheels
   { const k = 1 / (1 + air * .08); gfx.draw(meshes.shadow, M4.place(mTmp, carX, under + .04, d, yaw, S.air ? Math.atan(slopeAt(d) * 2) * .5 : pitch, 0, k, 1, k)); } // stays on the ground, smaller the higher it flies
-  const bounce = S.mode === 'run' && !S.air ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = (S.gliding ? clamp(-S.vu * .05, -.3, .3) : clamp(-S.vu * .02, -.08, .08)) + bank + .035 * Math.min(S.damage, 3) + (offRoad && S.v > 2 ? Math.sin(S.runT * 31) * .02 : 0); // a dented car leans
+  const bounce = S.mode === 'run' && !S.air ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = (S.gliding ? clamp(S.vu * .05, -.3, .3) /* a glider banks into the turn */ : clamp(-S.vu * .02, -.08, .08)) + bank + .035 * Math.min(S.damage, 3) + (offRoad && S.v > 2 ? Math.sin(S.runT * 31) * .02 : 0); // a dented car leans
   M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
   // smoke from a damaged car, more the worse it is
   if (S.damage && S.mode !== 'title' && S.mode !== 'garage' && smoke.length < 30 && Math.random() < dt * 5 * Math.min(S.damage, 3)) smoke.push({ x: carX + (Math.random() - .5) * .6, y: carY + 1.3, z: d + 1.1, t: 0 });
@@ -781,6 +781,8 @@ function frame(now) {
   if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * PAY_PER_M * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
   if (S.mode === 'run' || S.mode === 'stop') prompt(canGlide() ? GLIDE_PROMPT : '');
+  // glider parts found, while the glider is still to be built: one icon per part, filled when found, and "1/3"
+  { const n = save.glider ? -2 : RREcon.found(save, 'glider'); if (n !== shown.parts) { shown.parts = n; const el = $('parts'); el.hidden = n < 0; if (n >= 0) { const of = RREcon.EXTRAS.glider.parts; el.innerHTML = Array.from({ length: of }, (_, i) => `<i class="part${i < n ? ' got' : ''}"></i>`).join('') + `<span>${n}/${of}</span>`; } } }
   if (S.mode === 'pull') { const p = Math.round(S.power * 100); if (p !== shown.power) { hud.fill.style.transform = `scaleY(${S.power})`; $('power').classList.toggle('gold', S.power >= GOLD); shown.power = p; } }
 }
 
