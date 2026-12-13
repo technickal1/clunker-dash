@@ -25,7 +25,7 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 #note{min-height:1.2em;color:#ffd75e}
 #codeSide{display:grid;gap:calc(10*var(--u));justify-items:center}
 @media (orientation:landscape){#connect{flex-direction:row;gap:calc(30*var(--u))}}
-/* Pad: one touch surface, like a TV remote's touchpad. Driving: drag left or right to steer, flick down to glide.
+/* Pad: one touch surface, like a TV remote's touchpad. Driving: drag left or right to steer, swipe down into the striped strip (or flick down) for the glider.
    Launch: hold to pull back, let go to launch (the meter beside it shows the power). Menus: swipe to move, tap for OK. */
 #pad{display:grid;grid-template-rows:auto minmax(0,1fr);width:100%;min-width:0;gap:calc(10*var(--u))}
 #top{display:flex;align-items:center;gap:calc(10*var(--u))}
@@ -37,6 +37,13 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 #big{font-size:calc(40*var(--u));font-weight:800;line-height:1.05;pointer-events:none}
 #small{font-size:calc(20*var(--u));color:#cfe0ff;pointer-events:none}#touch.hot #small{color:#fff}
 #touch .side{position:absolute;top:22%;font-size:calc(44*var(--u));color:#ffffff40;pointer-events:none;display:none}#touch.drive .side{display:block}
+/* the glider strip along the bottom: stripes in three steps that get stronger toward the edge, so a swipe down into
+   it (or a tap on it) reads as its own action */
+#drop{position:absolute;left:0;right:0;bottom:0;height:24%;display:none;align-items:flex-end;justify-content:center;padding-bottom:6%;pointer-events:none;
+background:repeating-linear-gradient(135deg,#ffffff00 0 10px,#ffffff14 10px 20px),linear-gradient(#5fd3e800 0 33%,#5fd3e833 33% 66%,#5fd3e866 66%);border-top:calc(3*var(--u)) dashed #5fd3e8aa;
+color:#d8f6ff;font-size:calc(22*var(--u))}
+#touch.drive.glide #drop{display:flex}
+#drop.hit{background:#5fd3e8;color:#1d2b4a}
 #dot{position:absolute;left:0;top:0;width:calc(70*var(--u));height:calc(70*var(--u));margin:calc(-35*var(--u)) 0 0 calc(-35*var(--u));border-radius:50%;background:#ffffff40;border:calc(3*var(--u)) solid #fff;pointer-events:none;opacity:0;transition:opacity .15s}
 #dot.on{opacity:1}
 #flash{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(90*var(--u));color:#fff;opacity:0;pointer-events:none}
@@ -56,7 +63,7 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 </div>
 <div id="pad" class="screen" hidden>
   <div id="top"><span id="status">Connecting…</span><button id="back">Pause</button></div>
-  <div id="area"><div id="touch"><div id="big">Waiting…</div><div id="small"></div><span class="side" style="left:6%">◀</span><span class="side" style="right:6%">▶</span><div id="dot"></div><div id="flash"></div></div>
+  <div id="area"><div id="touch"><div id="big">Waiting…</div><div id="small"></div><span class="side" style="left:6%">◀</span><span class="side" style="right:6%">▶</span><div id="drop">▼ Swipe down here for the glider ▼</div><div id="dot"></div><div id="flash"></div></div>
     <div id="meter" hidden><i></i><div id="meterGold"></div></div></div>
 </div>
 <script src="link.js"></script>
@@ -108,10 +115,11 @@ function show(o) {
   mode = o.mode || ''; glide = !!o.glide;
   $('meter').hidden = !LAUNCH.test(mode); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
   const [big, small] = !mode ? ['Waiting…', ''] : LAUNCH.test(mode) ? [o.label || 'Hold to pull back', 'Hold anywhere here, let go to launch']
-    : DRIVE.test(mode) ? ['Drag to steer', glide ? 'Flick down to glide' : 'Keep your finger down and slide']
+    : DRIVE.test(mode) ? ['Drag to steer', glide ? (o.down || 'Swipe down for the glider') : 'Keep your finger down and slide']
     : [o.label === 'OK' ? 'Tap for OK' : 'Tap: ' + (o.label || 'OK'), 'Swipe to move around'];
   $('big').textContent = big; $('small').textContent = small;
-  $('touch').classList.toggle('hot', LAUNCH.test(mode)); $('touch').classList.toggle('drive', DRIVE.test(mode));
+  $('touch').classList.toggle('hot', LAUNCH.test(mode)); $('touch').classList.toggle('drive', DRIVE.test(mode)); $('touch').classList.toggle('glide', glide);
+  if (o.down) $('drop').textContent = '▼ ' + o.down + ' ▼';
   $('back').textContent = mode === 'title' ? '—' : mode === 'pause' ? 'Back' : 'Pause';
 }
 
@@ -132,15 +140,19 @@ pad.addEventListener('pointerdown', e => {
   x0 = sx = e.clientX; y0 = sy = e.clientY; t0 = performance.now(); moved = false; flicked = false;
   moveDot(e); dot.classList.add('on');
   if (LAUNCH.test(mode)) { holding = true; pad.classList.add('down'); buzz(15); send('K Enter 1'); }
+  else if (DRIVE.test(mode) && glide && inDrop(e.clientY)) glideKey();
 });
+// the glider: Down once a touch. The game ignores it when there's no glider or it can't be used right now.
+const inDrop = y => { const r = pad.getBoundingClientRect(); return y > r.bottom - r.height * .24; };
+function glideKey() { if (flicked) return; flicked = true; setAim(0); buzz(25); tapKey('ArrowDown'); flash('▼'); const d = $('drop'); d.classList.add('hit'); setTimeout(() => d.classList.remove('hit'), 250); }
 pad.addEventListener('pointermove', e => {
   if (e.pointerId !== finger) return;
   moveDot(e);
   const w = unit(), dx = e.clientX - x0, dy = e.clientY - y0;
   if (Math.hypot(e.clientX - sx, e.clientY - sy) > w * .04) moved = true;
   if (DRIVE.test(mode)) {
-    // a quick, mostly downward flick opens the glider (once a touch) instead of steering
-    if (glide && !flicked && dy > w * .18 && dy > Math.abs(dx) * 1.6 && performance.now() - t0 < 350) { setAim(0); buzz(25); tapKey('ArrowDown'); flash('▼'); flicked = true; x0 = e.clientX; return; } // steering carries on from here
+    // a swipe down into the strip, or a quick mostly-downward flick anywhere, works the glider instead of steering
+    if (!flicked && dy > w * .1 && dy > Math.abs(dx) * 1.2 && (inDrop(e.clientY) || performance.now() - t0 < 450)) { glideKey(); x0 = e.clientX; return; } // steering carries on from here
     setAim(dx / (w * .3)); // how far the finger is from where it went down is how hard it steers
   } else if (!LAUNCH.test(mode)) {
     // menus: every swipe of about a quarter of the pad is one arrow, so a long swipe moves several times
