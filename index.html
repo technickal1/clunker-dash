@@ -152,6 +152,30 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 .upBuy{margin-top:calc(4*var(--u));padding:calc(8*var(--u)) 0;display:flex;justify-content:center;align-items:center;gap:calc(6*var(--u));border-radius:calc(18*var(--u));background:#34466e;color:#cfe0ff;font-size:calc(30*var(--u));font-weight:800;white-space:pre}
 .up.can .upBuy{background:#e8683a;color:#fff}
 .up.max .upBuy{background:none;color:#ffd75e}
+/* Fully upgraded ("Maxed out"): the card turns gold all over, a sheen sweeps across it every few seconds, the picture
+   sparkles and the bar fills gold. Only transform and opacity move, so it costs the TV next to nothing. */
+.upArt{position:relative}.upPic{height:100%}.upArt .sp{display:none}
+.up.done{position:relative;overflow:hidden;border-color:#ffe9a3;background:linear-gradient(160deg,#a8761c,#7a520c 40%,#5c3c06 75%,#8a5e12);box-shadow:0 calc(10*var(--u)) 0 #0005,inset 0 0 calc(24*var(--u)) #ffd75e66}
+.up.done.on{border-color:#fff}
+.up.done .upBand{background:repeating-linear-gradient(135deg,#fff3b0 0 calc(12*var(--u)),#e0a020 calc(12*var(--u)) calc(24*var(--u)))}
+.up.done .upHead b{color:#fff6d8;text-shadow:0 calc(2*var(--u)) 0 #4a2f00}
+.up.done .upLv{color:#ffe9a3}
+.up.done .upArt{background:radial-gradient(ellipse at 50% 60%,#fff3b04d,#3a2400 75%)}
+.up.done .upBar{background:#3a240088}
+.up.done .upBar i{background:linear-gradient(#fff6c8,#ffd75e 45%,#e09a1c)}
+.up.done .upBar.pips::after{background:repeating-linear-gradient(90deg,transparent 0 calc(var(--b) - 4*var(--u)),#5c3c06 calc(var(--b) - 4*var(--u)) var(--b))}
+.up.done .upStat .will{color:#fff6d8;text-shadow:0 calc(2*var(--u)) 0 #4a2f00}
+.up.done .upStat small,.up.done .upSub,.up.done .upSub.gold{color:#ffe9a3}
+.up.done .upBuy{background:linear-gradient(#fff6c8,#ffd75e 50%,#f0b030);color:#5c3c06;box-shadow:inset 0 calc(-3*var(--u)) 0 #c88a1a}
+.upBuy .star{display:inline-block;width:calc(26*var(--u));height:calc(26*var(--u));margin:0 calc(8*var(--u));background:currentColor;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.up.done::after{content:'';position:absolute;top:-10%;bottom:-10%;left:0;width:45%;pointer-events:none;background:linear-gradient(100deg,#fff0 20%,#fff7 50%,#fff0 80%);transform:translateX(-120%) skewX(-16deg);animation:sheen 3.4s ease-in-out infinite}
+@keyframes sheen{0%{transform:translateX(-120%) skewX(-16deg)}40%,100%{transform:translateX(300%) skewX(-16deg)}}
+.up.done .upArt .sp{display:block;position:absolute;width:calc(30*var(--u));height:calc(30*var(--u));background:#fffbe6;clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);transform:scale(0);animation:twinkle 1.8s ease-in-out infinite}
+.up.done .upArt .sp:nth-of-type(1){left:12%;top:14%}
+.up.done .upArt .sp:nth-of-type(2){left:78%;top:8%;animation-delay:.45s;width:calc(22*var(--u));height:calc(22*var(--u))}
+.up.done .upArt .sp:nth-of-type(3){left:66%;top:62%;animation-delay:.9s}
+.up.done .upArt .sp:nth-of-type(4){left:26%;top:64%;animation-delay:1.35s;width:calc(20*var(--u));height:calc(20*var(--u))}
+@keyframes twinkle{0%,100%{transform:scale(0) rotate(0)}30%{transform:scale(1) rotate(15deg)}60%{transform:scale(0) rotate(30deg)}}
 .up.on{border-color:#fff;transform:scale(1.06)}
 .up.bought{animation:bought .45s ease-out}
 @keyframes bought{30%{transform:scale(1.14)}}

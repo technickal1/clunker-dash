@@ -1,4 +1,4 @@
 # The update screen on the TV shows the first three lines (the biggest changes, short enough to read from the couch).
-Sky Hop is shorter and fairer
+Maxed-out upgrades shine gold
+Right arrow moves from Settings to Games
 Camera keeps the whole car in view at top speed
-Smoother frame rate on Desert Canyon

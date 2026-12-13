@@ -20,7 +20,7 @@ function RRGarage(o) {
     const el = document.createElement('div');
     el.className = 'up panel' + (c.extra ? ' extra' : ''); el.dataset.kind = c.kind;
     el.innerHTML = `<div class="upBand"></div><div class="upHead"><b>${c.name}</b><span class="upLv"></span></div>
-      <div class="upArt"></div><div class="upBar"><i></i></div><div class="upStat"></div><div class="upSub"></div><div class="upBuy"></div>`;
+      <div class="upArt"><div class="upPic"></div><i class="sp"></i><i class="sp"></i><i class="sp"></i><i class="sp"></i></div><div class="upBar"><i></i></div><div class="upStat"></div><div class="upSub"></div><div class="upBuy"></div>`;
     c.el = el; c.q = s => el.querySelector(s);
     el.addEventListener('click', e => { e.stopPropagation(); at = CARDS.indexOf(c); focus(); ok(); });
     cardsEl.append(el);
@@ -85,15 +85,17 @@ function RRGarage(o) {
       c.q('.upBar i').style.transform = `scaleX(${got / per})`;
       c.q('.upBar').style.setProperty('--n', per);
       c.q('.upBar').classList.add('pips');
-      if (c.art !== d.art) c.q('.upArt').innerHTML = c.art = d.art;
+      if (c.art !== d.art) c.q('.upPic').innerHTML = c.art = d.art;
       c.q('.upStat').innerHTML = d.will == null ? `<b class="will">${d.was}</b><small>${d.unit}</small>`
         : `<span class="was">${d.was}</span><i class="arrow"></i><b class="will">${d.will}</b><small>${d.unit}</small>`;
       const n = c.q('.upSub'); n.textContent = d.sub; n.classList.toggle('gold', !!d.gold);
       const b = c.q('.upBuy');
       const locked = !!c.extra && !lv;
       c.el.classList.toggle('locked', locked);
-      b.innerHTML = locked ? 'Not found yet' : cost === Infinity ? (lv < E.MAX[c.kind] ? 'Next road' : 'All done') : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
-      c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity && !locked);
+      // Fully upgraded: the whole card turns gold, with a sheen that sweeps across it and sparkles on the picture
+      const done = !locked && cost === Infinity && lv >= E.MAX[c.kind];
+      b.innerHTML = locked ? 'Not found yet' : done ? '<i class="star"></i>Maxed out<i class="star"></i>' : cost === Infinity ? 'Next road' : can ? 'Buy &nbsp;' + COIN + ' ' + coinsText(cost) : 'Need ' + coinsText(cost - s.coins) + ' more';
+      c.el.classList.toggle('can', can); c.el.classList.toggle('max', cost === Infinity && !locked); c.el.classList.toggle('done', done);
     }
   }
   function focus() {
@@ -126,7 +128,7 @@ function RRGarage(o) {
     o.store();
     c.el.classList.remove('bought'); void c.el.offsetWidth; c.el.classList.add('bought');
     if (r.built) o.pop('The ' + o.carName(E.carOf(o.save).tier) + ' is built!', 'gold');
-    else o.pop(c.name + ' Lv ' + r.level + '!', 'gold');
+    else o.pop(c.name + (E.price(c.kind, r.level, o.save) === Infinity && r.level >= E.MAX[c.kind] ? ' maxed out!' : ' Lv ' + r.level + '!'), 'gold');
     o.onBuy(r);
     // can't buy this one again: move on to one that can be bought, or to Go
     if (!E.canBuy(o.save, c.kind)) { const a = affordable(); at = a >= 0 ? a : CARDS.length; }

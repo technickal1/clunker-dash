@@ -1002,7 +1002,16 @@ function press(key, down) {
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
-  if (S.mode === 'title' && (key === 'ArrowLeft' || key === 'ArrowRight')) { input.keys.delete(key); if (down) pickRoad(key === 'ArrowRight' ? 1 : -1); return; }
+  // The title's menu is a grid: Play across the top, Settings and Games side by side under it. On Play, Left and Right pick
+  // the road; on the bottom row they move between Settings and Games, and Up goes back to Play.
+  if (S.mode === 'title' && /^Arrow/.test(key)) {
+    input.keys.delete(key); if (!down) return;
+    const items = menuItems(), i = items[menuAt] ? menuAt : 0;
+    if (i === 0) { if (key === 'ArrowDown') menuAt = 1; else if (key !== 'ArrowUp') pickRoad(key === 'ArrowRight' ? 1 : -1); }
+    else if (key === 'ArrowUp') menuAt = 0;
+    else if (key === 'ArrowLeft') menuAt = 1; else if (key === 'ArrowRight') menuAt = Math.min(2, items.length - 1);
+    focusMenu(); return;
+  }
   if ((key === 'ArrowDown' || key === 'ArrowUp') && (S.mode === 'run' || S.mode === 'stop')) {
     if (down) input.keys.add(key); else input.keys.delete(key); // held: the glider's nose, with that setting
     if (down && key === 'ArrowDown' && !(S.gliding && pitchOn())) useButton();
