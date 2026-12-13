@@ -439,7 +439,9 @@ function step() {
   const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
   S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
-  const want = steerInput() * (S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1); // a jump barely steers; a glide does; on ice or oil the wheels barely grip
+  // a jump barely steers; a glide does; on ice or oil the wheels barely grip. The side speed tops out at 8 m/s, so at
+  // rocket speeds a short wobble moves the car a lane, not off the road (the kid bot flew off Volcano at 250 m/s).
+  const want = steerInput() * Math.min(8, S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1);
   if (S.slide > 0) S.slide -= DT;
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
   // on a bend the car runs wide a little, so steering matters
