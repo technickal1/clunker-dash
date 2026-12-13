@@ -129,7 +129,8 @@ function show(o) {
   mode = o.mode || ''; glide = !!o.glide; act = o.act || '';
   const nowFly = !!o.fly && DRIVE.test(mode); if (nowFly && !fly && finger !== null) yRef = lastY; fly = nowFly; if (!fly) sendNose(0);
   btn = o.pad === 'button'; document.body.classList.toggle('btn', btn);
-  $('style').hidden = !mode || !('pad' in o); // an older TV can't switch $('style').textContent = btn ? '⇄ Swipe pad' : '⇄ Steer + button';
+  $('style').hidden = !mode || !('pad' in o); // an older TV can't switch
+  $('style').textContent = btn ? '⇄ Swipe pad' : '⇄ Steer + button'; // what a tap switches to
   $('meter').hidden = !LAUNCH.test(mode); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
   const [big, small] = !mode ? ['Waiting…', ''] : LAUNCH.test(mode) ? [o.label || 'Hold to pull back', 'Hold anywhere here, let go to launch']
     : DRIVE.test(mode) ? (btn ? ['Slide to steer', fly ? 'Move up to fly, down to dive' : '◀ left · right ▶']
