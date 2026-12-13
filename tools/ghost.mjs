@@ -19,7 +19,7 @@ await pg.goto('http://localhost:8769/index.html');
 await pg.waitForFunction('window.rrDebug', null, { timeout: 30000 });
 const R = (f, a) => pg.evaluate(f, a), wait = ms => pg.waitForTimeout(ms);
 async function run(power, shot) {
-  await R(() => rrDebug.setMode('ready')); await wait(400);
+  await R(() => { rrDebug.setRoad(rrDebug.road); rrDebug.setMode('ready'); }); await wait(400); // (a fresh car, as the end card's OK gives)
   await pg.keyboard.down('Enter');
   await pg.waitForFunction(p => rrDebug.S.mode === 'pull' && rrDebug.S.power > p, power, { timeout: 8000, polling: 'raf' });
   await pg.keyboard.up('Enter');
