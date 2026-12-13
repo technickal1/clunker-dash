@@ -1,0 +1,74 @@
+// Players on one TV, with pretend phones (no network): the multiplayer bugs House Horde ran into, checked on every change.
+// Four phones join and a fifth is told all four cars are taken; each phone drives only its own car; everyone launches
+// together; a phone that drops mid-run lets go of everything and its car leaves; a phone that joins mid-run waits for
+// the next round; the round ends only when every car has stopped; the end card lists everyone; one player plays as
+// before once the others have gone. Also takes screenshots of the lanes and the quarters.
+// node tools/party.mjs  -> tools/out/party-*.png
+import { createRequire } from 'module';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const ROOT = path.resolve(new URL('..', import.meta.url).pathname);
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.mp3': 'audio/mpeg' };
+const srv = http.createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html'; const f = path.join(ROOT, p); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); }).listen(8768);
+fs.mkdirSync(path.join(ROOT, 'tools/out'), { recursive: true });
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const fails = [];
+const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) fails.push(what); };
+
+for (const layout of ['lanes', 'quads']) {
+  console.log(`-- four players, ${layout}`);
+  const pg = await b.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = []; pg.on('pageerror', e => errors.push(e.message)); pg.on('console', m => { if (m.type() === 'error' && !/WebSocket|mqtt/i.test(m.text())) errors.push(m.text()); });
+  await pg.addInitScript(l => { window.rrTV = true; localStorage.setItem('rr-settings', JSON.stringify({ split: l })); }, layout);
+  await pg.goto('http://localhost:8768/index.html');
+  await pg.waitForFunction('window.rrDebug', null, { timeout: 30000 });
+  const R = (f, a) => pg.evaluate(f, a), wait = ms => pg.waitForTimeout(ms);
+  const modes = () => R(() => rrDebug.seats.map(s => s.S.mode));
+  const told = n => R(n => { const a = rrDebug.phones.sent(n).map(t => JSON.parse(t)).filter(o => 'mode' in o); return a.at(-1) || null; }, n); // (the last screen it was told; the pull's power comes between)
+
+  await R(() => { const P = rrDebug.phones; P.fake(); for (const n of [11, 12, 13, 14, 15]) P.open(n); });
+  check((await R(() => rrDebug.seats.length)) === 4, 'four phones get four cars');
+  check((await told(15))?.full === true, 'a fifth phone is told all four cars are taken');
+  check((await told(12))?.player?.name === 'Player 2', 'each phone is told which player it is');
+  await R(() => rrDebug.phones.heard(15, 'K Enter 1')); // the fifth phone presses: nothing happens anywhere
+  await R(() => rrDebug.setMode('ready')); await wait(800);
+  check((await modes()).every(m => m === 'ready'), 'everyone gets ready together');
+  // one phone holds: only its car pulls back
+  await R(() => rrDebug.phones.heard(13, 'K Enter 1'));
+  check(JSON.stringify(await modes()) === JSON.stringify(['ready', 'ready', 'pull', 'ready']), "a phone pulls back only its own car's spring");
+  check((await told(13))?.mode === 'pull' && (await told(12))?.mode === 'ready', 'each phone hears about its own car');
+  for (const n of [11, 12, 14]) await R(n => rrDebug.phones.heard(n, 'K Enter 1'), n);
+  await wait(500);
+  for (const n of [11, 12, 13, 14]) { await R(n => rrDebug.phones.heard(n, 'K Enter 0'), n); await wait(120); }
+  await wait(300);
+  check((await modes()).every(m => m === 'run'), 'everyone launches');
+  // a phone steers: only its car moves sideways
+  for (let i = 0; i < 8; i++) { await R(() => rrDebug.phones.heard(12, 'A -0.9')); await wait(100); }
+  const us = await R(() => rrDebug.seats.map(s => s.S.u));
+  check(Math.abs(us[1]) > .5 && Math.abs(us[0]) < .3 && Math.abs(us[2]) < .3 && Math.abs(us[3]) < .3, 'a phone steers only its own car (' + us.map(u => u.toFixed(1)).join(', ') + ')');
+  await pg.screenshot({ path: path.join(ROOT, `tools/out/party-${layout}-run.png`) });
+  // a phone drops mid-run while holding left: it lets go, and its car leaves; a new phone waits for the next round
+  await R(() => { rrDebug.phones.heard(14, 'K ArrowLeft 1'); rrDebug.phones.gone(14); rrDebug.phones.gone(14); });
+  check((await R(() => rrDebug.seats.length)) === 3, "a phone that drops takes its car with it (and dropping twice doesn't break anything)");
+  await R(() => rrDebug.phones.open(16));
+  check((await modes()).at(-1) === 'wait', 'a phone that joins mid-run waits for the next round');
+  // the round ends only when every car has stopped
+  for (let i = 0; i < 90; i++) { const m = await modes(); if (m[0] === 'end' && m.slice(1).some(x => x !== 'end' && x !== 'wait')) { await R(() => rrDebug.action()); check((await modes())[0] === 'end', "OK on the end card waits while other cars still drive"); break; } if (!m.some(x => ['run', 'stop', 'pull'].includes(x))) break; await wait(500); }
+  for (let i = 0; i < 90 && (await modes()).some(x => ['run', 'stop', 'pull'].includes(x)); i++) await wait(500);
+  const card = await R(() => ({ title: document.getElementById('endTitle').textContent, rows: document.querySelectorAll('#endParty li').length }));
+  check(card.title === 'Round over!' && card.rows === 3, `the end card lists everyone who drove (${card.title}, ${card.rows} rows)`);
+  await pg.screenshot({ path: path.join(ROOT, `tools/out/party-${layout}-end.png`) });
+  await wait(1000); await R(() => rrDebug.action()); await wait(300);
+  const next = await modes();
+  check(next.slice(1).every(m => m === (next[0] === 'ready' ? 'ready' : 'wait')), 'the next round brings everyone along (' + next.join(', ') + ')');
+  // everyone else leaves: one player, no split
+  await R(() => { for (const n of [12, 13, 16]) rrDebug.phones.gone(n); });
+  await wait(300);
+  check((await R(() => rrDebug.seats.length)) === 1 && !(await R(() => document.body.classList.contains('split'))), 'with the others gone it is one player again, full screen');
+  check(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
+  await pg.close();
+}
+await b.close(); srv.close();
+if (fails.length) { console.log(`\n${fails.length} failed`); process.exit(1); }

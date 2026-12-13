@@ -71,9 +71,7 @@
         const [x, y, vw, vh] = rect(v, n, W, H);
         // a tall lane opens its view taller, as the portrait camera does, to see the road's width
         const vfov = vh > vw * 1.05 ? Math.min(1.6, Math.max(1, 2 * Math.atan(.48 * vh / vw))) + (fov - 1) * .6 : fov;
-        gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, vw, vh);
-        g.begin(vw, vh, ex, ey, ez, ax, ay, az, vfov, ...rest);
-        gl.viewport(x, y, vw, vh);
+                g.begin(vw, vh, ex, ey, ez, ax, ay, az, vfov, rest[0] || 0, x, y);
         if (cfg.reach < 1) g.fog(skyArgs[2] * cfg.reach, skyArgs[3] * cfg.reach);
         for (let i = 0; i < L.length; i++) {
           const c = L[i];

@@ -65,6 +65,8 @@ body.btn #touch{grid-area:1/1}body.btn #act{display:block;grid-area:2/1}body.btn
 body.btn #touch.hot{background:#2a3a5e;border-color:#ffffff22}
 body.btn #drop{display:none!important}
 #touch.fly::before,#touch.fly::after{position:absolute;left:0;right:0;font-size:calc(16*var(--u));color:#5fd3e8;pointer-events:none}#touch.fly::before{content:"▲ fly up";top:5%}#touch.fly::after{content:"▼ dive";bottom:5%}
+body.player{box-shadow:inset 0 0 0 8px var(--me)}
+#small[data-who]::before{content:attr(data-who) ' · ';color:var(--me);font-weight:800}
 </style></head><body>
 <div id="connect" class="screen">
   <div id="codeSide"><h1>Clunker <b>Dash</b></h1>
@@ -132,6 +134,11 @@ function show(o) {
   $('style').hidden = !mode || !('pad' in o); // an older TV can't switch
   $('style').textContent = btn ? '⇄ Swipe pad' : '⇄ Steer + button'; // what a tap switches to
   $('meter').hidden = !LAUNCH.test(mode); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
+  // with others playing: this phone's player, in their colour, as their lane on the TV shows it
+  const me = o.player; document.body.style.setProperty('--me', me && /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : 'transparent'); document.body.classList.toggle('player', !!me);
+  if (me) $('small').dataset.who = me.name; else delete $('small').dataset.who;
+  if (o.full) { $('big').textContent = 'All four cars are taken'; $('small').textContent = 'You can join when someone leaves'; return; }
+  if (mode === 'wait') { $('big').textContent = 'Next round soon'; $('small').textContent = 'Your car joins when the next round starts'; return; }
   const [big, small] = !mode ? ['Waiting…', ''] : LAUNCH.test(mode) ? [o.label || 'Hold to pull back', 'Hold anywhere here, let go to launch']
     : DRIVE.test(mode) ? (btn ? ['Slide to steer', fly ? 'Move up to fly, down to dive' : '◀ left · right ▶']
       : ['Drag to steer', fly ? 'Up to fly, down to dive' : act ? 'Swipe down: ' + act : glide ? (o.down || 'Swipe down for the glider') : 'Keep your finger down and slide'])

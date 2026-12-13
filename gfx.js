@@ -183,8 +183,11 @@ f=clamp((distance(w.xyz,eye)-fog.x)/(fog.y-fog.x),0.,1.);}`, FRAG, ['p', 'c', 'n
     light(r) { setRig(r); using = null; },
     get LIGHT() { return LIGHT; },
     /** Starts a frame seen from eye towards at. */
-    begin(w, h, ex, ey, ez, ax, ay, az, fov = 1.0, shift = 0) {
-      gl.viewport(0, 0, w, h);
+    /** x, y: where on the canvas this view sits (from the bottom left), for one player's part of a split screen. */
+    begin(w, h, ex, ey, ez, ax, ay, az, fov = 1.0, shift = 0, x = 0, y = 0) {
+      gl.viewport(x, y, w, h);
+      // only this view's part is cleared (and drawn): the other players' views stay as they are
+      if (x || y || w !== gl.drawingBufferWidth || h !== gl.drawingBufferHeight) { gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, w, h); } else gl.disable(gl.SCISSOR_TEST);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
       gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
       M4.mul(vp, M4.persp(proj, fov, w / h, 1, 900, shift), M4.look(view, ex, ey, ez, ax, ay, az));
