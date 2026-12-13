@@ -34,7 +34,8 @@ if (!Array.isArray(save.roads)) save.roads = [{ best: save.best || 0, time: 0, d
 const roadSave = i => save.roads[i] || (save.roads[i] = { best: 0, time: 0, done: false });
 // pad: the phone's controls ('swipe' touchpad, or 'button': a steering strip and an action button). boosters: 'auto', or
 // 'button' (the turbo and parachute wait for Down / the phone's button). pitch: the glider steers up and down too (a trial).
-const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+// cam: how close the camera rides behind the car while driving (CAMS).
+const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -704,10 +705,11 @@ function choose(what, step = 1) {
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
   else if (what === 'pad') setPad(settings.pad === 'button' ? 'swipe' : 'button');
   else if (what === 'boosters') { settings.boosters = settings.boosters === 'button' ? 'auto' : 'button'; RRPlay.setManual(settings.boosters === 'button'); keepSettings(); showSettings(); tellPhones(); }
+  else if (what === 'cam') { const k = Object.keys(CAMS), i = k.indexOf(settings.cam); settings.cam = k[((i < 0 ? 0 : i) + (step < 0 ? k.length - 1 : 1)) % k.length]; keepSettings(); showSettings(); }
   else if (what === 'pitch') { settings.pitch = !settings.pitch; keepSettings(); showSettings(); tellPhones(); }
 }
 function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
-function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; }
+function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
 for (const id of ['pause', 'settings', 'titleMenu']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do); } });
 $('quitBtn').hidden = !window.rrApp?.quit;
 $('titleRoad').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); pickRoad(b.classList.contains('r') ? 1 : -1); } });
@@ -864,6 +866,11 @@ showJoin();
 
 // ---------- Camera and frame ----------
 const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
+// The driving camera, by the Camera setting: how far behind (m), how high, how far ahead it looks and how high there.
+// Close (Nick, 2026-12-13) sits low right behind the car so it fills the bottom of the screen; Far is about the old view.
+const CAMS = { close: { back: 3.6, up: 1.9, ahead: 12, look: 1, name: 'Close' }, medium: { back: 5.4, up: 2.6, ahead: 12, look: 1, name: 'Medium' }, far: { back: 11.5, up: 5, ahead: 14, look: 1.1, name: 'Far' } };
+const camOf = () => CAMS[settings.cam] || CAMS.close;
+let camD = null; // the car's d the camera last followed
 const mCar = M4.make(), mTmp = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
 let wing = 0; // how open the glider's wings are, 0 to 1
 const inCar = (x, y, z, yaw, pitch, roll, sx, sy, sz) => M4.mul(mWheel, mCar, M4.place(mTmp, x, y, z, yaw, pitch, roll, sx, sy, sz)); // a place on the car
@@ -905,15 +912,17 @@ function frame(now) {
     // high behind and to one side, above any flag banner the car stopped under
     ex = carX + 4; ey = carY + 9.5; ez = d - 7; lx = carX; ly = carY + .5; lz = d + 2;
   } else {
-    const moving = S.mode === 'run' || S.mode === 'stop', back = moving ? 9 : 10.5, b = d - back;
-    const follow = Math.abs(S.u) > RW ? .9 : .6; // off the road, the camera follows the car out
-    ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? 4.2 : 5.6) + air * .75 + wing * 2.2; ez = b; // up with it when it flies
+    const C = camOf(), moving = S.mode === 'run' || S.mode === 'stop', back = moving ? C.back : 10.5, b = d - back;
+    const follow = Math.abs(S.u) > RW ? .9 : C.back < 6 ? .75 : .6; // off the road (or riding close), the camera follows the car out
+    ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? C.up : 5.6) + air * .75 + wing * (1.4 + C.back * .1); ez = b; // up with it when it flies
     // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
-    const ah = d + (moving ? 14 : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? 1.1 : .2) + air * .6; lz = ah;
+    const ah = d + (moving ? C.ahead : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? C.look : .2) + air * .6; lz = ah;
     if (!moving) { ex = carX - 5.5; ey = roadY(d) + 3.6; ez = d - 7.5; lx = carX - .5; ly = roadY(d) + .5; lz = d - 1.8; } // before the launch: from the side and behind, so the spring and plate show
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
   if (S.shake > 0) { const j = S.shake * .6; ex += (Math.random() - .5) * j; ey += (Math.random() - .5) * j; }
+  // ride along with the car before easing toward the new spot, so at speed the camera doesn't trail metres behind
+  if (camD !== null && !snap) { const dz = d - camD; cam.z += dz; cam.az += dz; } camD = d;
   const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); snap = false;
   cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k;
   { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }
