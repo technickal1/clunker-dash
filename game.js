@@ -19,9 +19,11 @@ const SLOT_KEYS = ['rr-save', 'rr-save-2', 'rr-save-3'];
 const SLOT = Math.min(2, Math.max(0, parseInt(ls('rr-slot'), 10) || 0));
 const SAVE_KEY = SLOT_KEYS[SLOT];
 const RAW = ls(SAVE_KEY); // the save as stored, before any move below changes it
-const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {}, road: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
+let save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {}, road: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
 let saveOff = false; // set while this game is being erased, so nothing writes it back
-const store = () => { if (saveOff) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
+// (store writes the current player's garage: the game's own save, or with others playing, their person's: seat.key)
+const store = () => { let k = SAVE_KEY, b = save; try { k = seat.key; b = seat.bank; } catch {} // (before the seats exist: the game's own)
+   if (saveOff && k === SAVE_KEY) return; try { localStorage.setItem(k, JSON.stringify(b)); } catch {} };
 // Every road keeps its own best (m), best time (s, 0 = not finished yet) and whether it's done. save.best is the
 // loaded road's best, kept in step for the code that only knows one road.
 // A save from before the roads: its one best becomes Meadow Hills', and Car levels bought past a finished Clunker
@@ -37,11 +39,12 @@ if ((!Array.isArray(save.roads) || save.unsaved && !save.moved) && RREcon.refund
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
 }
 if (!Array.isArray(save.roads)) save.roads = [{ best: save.best || 0, time: 0, done: save.best >= 1000 }], save.unsaved = true;
-const roadSave = i => save.roads[i] || (save.roads[i] = { best: 0, time: 0, done: false });
+// a road's record (best, time, done, levels) in a save: by default the current player's own garage (seat.bank)
+const roadSave = (i, sv = seat.bank) => (sv.roads || (sv.roads = []))[i] || (sv.roads[i] = { best: 0, time: 0, done: false });
 // pad: the phone's controls ('swipe' touchpad, or 'button': a steering strip and an action button). boosters: 'auto', or
 // 'button' (the turbo and parachute wait for Down / the phone's button). pitch: the glider steers up and down too (a trial).
 // cam: how close the camera rides behind the car while driving (CAMS).
-const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close', split: 'lanes' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close', split: 'lanes', garages: 'own' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -126,7 +129,7 @@ buildThings();
 // A part already found is gone from the road for good; hit marks it (and anything driven over this run).
 // The road's extra (its 3 parts lie on this road) and the garage's cards for it: the three upgrades, then the extra.
 const extraOf = () => hasExtra() ? ROAD.extra : null, shopOf = () => RREcon.shop(extraOf());
-const markThings = (only = seats) => { for (const st of only) { st.hits = things.map(t => t.kind === 'part' && RREcon.hasPart(save, ROAD.extra, t.i) ? -1 : 0); st.hitV = things.map(() => 0); } }; // what each seat has hit, by thing (t.id); loadRoad and reset call it
+const markThings = (only = seats) => { for (const st of only) { st.hits = things.map(t => t.kind === 'part' && (st.borrow || RREcon.hasPart(st.drive, ROAD.extra, t.i)) ? -1 : 0); st.hitV = things.map(() => 0); } }; // what each seat has hit, by thing (t.id); loadRoad and reset call it
 // seat.thingAt: the first thing not yet behind that seat's car
 function boostMesh() {
   const m = new Mesh(), y = .02, base = [235, 110, 30], arrow = [255, 225, 70], W = BOOST.hw, a = W * .78;
@@ -450,26 +453,32 @@ const GL_OPTS = { aa: !TV }; // smooth edges on phones, tablets and computers; t
 try { gfx = Gfx(canvas, GL_OPTS); } catch (e) { console.log('WebGL failed: ' + e.message); }
 if (!gfx) { $('nogl').hidden = false; $('title').hidden = true; return; }
 const pieces = new Map(), meshes = {}, hazardMeshes = {}; // hazardMeshes: the loaded road's own hazards, by kind
-let springAt = -1; // the Launcher level the spring mesh was built for
+const springs = new Map(); // the launcher's spring for each Launcher level in use (players can differ), baked in the road's light
 let carModel, wheelMesh, flameMesh = null, shownTier = -1, shownStage = -1;
 // The car for the Car level: rebuilt every RREcon.CAR_EVERY levels (garage.js), so this runs again then.
+// Each player's car, built once per kind and stage and shared by everyone driving the same one (seat.car).
+const carCache = new Map();
 function setCar(t = carTier(), stage = carOf().stage) {
+  const key = t + ':' + stage;
+  let c = carCache.get(key); if (!c) { c = makeCar(t, stage); carCache.set(key, c); }
+  seat.car = c; ({ model: carModel, wheel: wheelMesh, flame: flameMesh } = c);
+  shownTier = t; shownStage = stage;
+  for (const [k, o] of carCache) if (!seats.some(s => s.car === o)) { o.model.body.free(); o.wheel.free(); o.flame?.free(); carCache.delete(k); } // nobody drives it now
+}
+function makeCar(t, stage) {
   let car; try { car = CARS[t].make(stage); } catch (e) { console.log('car ' + t + ': ' + e.message); car = rustBucket(); }
-  if (carModel) { carModel.body.free(); wheelMesh.free(); flameMesh?.free(); }
   let top = 1.6; { const f = car.body.f; if (f && f.length) { top = -9; for (let i = 1; i < f.length; i += 3) top = Math.max(top, f[i]); } } // the roof, for the glider's mast
   car.body.shine = shiny;
-  carModel = { body: gfx.upload(car.body, true), wheel: car.wheel, flameAt: car.flame?.at, top, shadow: shadowPoints(car.body, car.wheel) };
+  const model = { body: gfx.upload(car.body, true), wheel: car.wheel, flameAt: car.flame?.at, top, shadow: shadowPoints(car.body, car.wheel) };
   let w = car.tire; if (!w) { w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 24, [38, 38, 46], [200, 202, 212]); }
-  w.shine = shiny; wheelMesh = gfx.upload(w, true);
-  flameMesh = car.flame ? gfx.upload(car.flame.mesh, true) : null;
-  shownTier = t; shownStage = stage;
+  w.shine = shiny;
+  return { model, wheel: gfx.upload(w, true), flame: car.flame ? gfx.upload(car.flame.mesh, true) : null };
 }
 function buildModels() {
-  carModel = null; gfx.light(rigOf()); setCar(); RRPlay.meshes(gfx);
+  carModel = null; carCache.clear(); for (const s of seats) s.car = null; gfx.light(rigOf()); for (const s of seats) asSeat(s, () => setCar()); RRPlay.meshes(gfx); // (a new context: the old buffers are gone)
   meshes.glider = gfx.upload(gliderMesh(), true);
   roadMeshes(false);
 }
-buildModels();
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
 canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); shades.clear(); try { gfx = Gfx(canvas, GL_OPTS); buildModels(); lost = false; } catch {} });
 let lost = false;
@@ -529,10 +538,13 @@ const newInput = () => ({ keys: new Set(), phone: 0, phoneAt: 0, touch: 0, lift:
 // one seat and nothing else changes. Keeping each player's state in their own seat means one player's phone can never
 // move another player's car (the bug House Horde's lanes were built to avoid).
 const newCam = () => ({ x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1, shift: 0 });
-const makeSeat = n => ({ n, m: -1, seenAt: [0, 0, 0], S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0, snap: true, modeAt: 0, toast: '', toastAt: 0, result: null, sentButton: '', sentFly: false });
+// drive: the save whose levels this car has (stats, the car, extras); bank: the garage its coins go to; key: where the
+// bank is kept; borrow: driving the TV game's car on a road this player hasn't reached yet (see fitSeat).
+const makeSeat = n => ({ n, m: -1, seenAt: [0, 0, 0], drive: save, bank: save, key: SAVE_KEY, borrow: false, car: null, person: null, S: newCar(), PREV: newPrev(), input: newInput(), hits: [], hitV: [], thingAt: 0, smoke: [], dust: [], cam: newCam(), camD: null, wing: 0, snap: true, modeAt: 0, toast: '', toastAt: 0, result: null, sentButton: '', sentFly: false });
 const seats = [makeSeat(0)];
 let seat = seats[0], S = seat.S, PREV = seat.PREV, input = seat.input, smoke = seat.smoke, dust = seat.dust, cam = seat.cam;
-function useSeat(s) { seat = s; S = s.S; PREV = s.PREV; input = s.input; smoke = s.smoke; dust = s.dust; cam = s.cam; }
+function useSeat(s) { seat = s; S = s.S; PREV = s.PREV; input = s.input; smoke = s.smoke; dust = s.dust; cam = s.cam; save = s.drive; if (s.car) ({ model: carModel, wheel: wheelMesh, flame: flameMesh } = s.car); }
+buildModels(); // (each seat's car needs the seats)
 const MAX_SEATS = 4;
 // What the phones and the TV say to each other has a version. A phone with an older page than the TV reloads itself
 // (once), and then picks the same person again. Raise it with every change to the messages (controller.html too).
@@ -572,7 +584,9 @@ const playedBy = i => seats.find(s => s.m === i);
 function pickMember(s, i) {
   if (!Number.isInteger(i) || i < -1 || i >= family.length) return false;
   if (i >= 0) { const o = playedBy(i); if (o && o !== s) return false; }
-  s.m = i; famVer++; return true;
+  s.m = i; famVer++;
+  if (s.n && !['pull', 'run', 'stop'].includes(s.S.mode)) fitSeat(s); // (mid-run: from the next round)
+  return true;
 }
 // A phone changes its own person ('N i what value'). Taking a colour or pattern from someone who isn't playing swaps
 // it with them; from someone who is, it's refused.
@@ -589,6 +603,50 @@ function editMember(s, i, what, v) {
     m[k] = val;
   } else return false;
   famVer++; famStore(); return true;
+}
+// ---------- Each person's own garage ----------
+// With others playing, each person drives from their own garage (rr-person-N: coins, levels, roads, as a game's
+// save), on whatever road the TV game is on. On a road they haven't reached yet they borrow the TV game's car, and
+// their coins still go to their own garage (Nick, 2026-12-13). They shop on their phone. The first player, and anyone
+// who hasn't picked who they are, plays the TV game itself; so does everyone with Settings' "Players: Family game".
+const PERSON = i => 'rr-person-' + i;
+function personSave(i) {
+  let o = null; try { o = JSON.parse(localStorage.getItem(PERSON(i))); } catch {}
+  o = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {}, road: 0, open: 0, roads: [], perRoad: 1 }, o && typeof o === 'object' ? o : {});
+  if (!Array.isArray(o.roads)) o.roads = [];
+  if (RREcon.unlocked) o.open = Math.min(ROADS.length - 1, Math.max(o.open | 0, RREcon.unlocked(o)));
+  return o;
+}
+const ownGarage = s => s.n > 0 && s.m >= 0 && settings.garages !== 'family';
+// Points a seat at its garage and car for the road being played. Only between runs (a car never changes mid-run).
+function fitSeat(s) {
+  if (!ownGarage(s)) { s.person = null; s.drive = s.bank = seats[0].bank; s.key = SAVE_KEY; s.borrow = false; }
+  else {
+    if (!s.person || s.person.m !== s.m) s.person = { m: s.m, save: personSave(s.m) };
+    const b = s.person.save; s.bank = b; s.key = PERSON(s.m);
+    s.borrow = roadNow > (b.open | 0);
+    if (!s.borrow) swapLevels(b.road | 0, roadNow, b);
+    s.drive = s.borrow ? seats[0].bank : b;
+  }
+  asSeat(s, () => { setCar(); markThings([s]); });
+}
+// A phone buys from its own garage ('G kind'), for its garage's road: the one being played, or (while borrowing)
+// the furthest it has reached.
+function phoneBuy(s, kind) {
+  if (!ownGarage(s) || !s.person) return false;
+  const b = s.bank, r = b.road | 0, kinds = RREcon.shop(RREcon.EXTRAS[ROADS[r].extra] ? ROADS[r].extra : null);
+  if (!kinds.includes(kind) || !RREcon.buy(b, kind)) return false;
+  if (RREcon.unlocked) b.open = Math.min(ROADS.length - 1, Math.max(b.open | 0, RREcon.unlocked(b)));
+  asSeat(s, store);
+  if (!['pull', 'run', 'stop'].includes(s.S.mode)) fitSeat(s); // a new part shows on the car right away (between runs)
+  return true;
+}
+// What the phone's garage shows: the coins, the road, and each thing to buy with its level and price.
+function shopFor(s) {
+  if (!ownGarage(s) || !s.person) return null;
+  const b = s.bank, r = b.road | 0, x = ROADS[r].extra, kinds = RREcon.shop(RREcon.EXTRAS[x] ? x : null);
+  const NAME = { launcher: 'Launcher', car: 'Car', income: 'Coins' }, ICON = { launcher: '🎯', car: '🔧', income: '🪙' };
+  return { coins: b.coins | 0, road: ROADS[r].name, borrow: s.borrow, items: kinds.map(k => { const lv = b[k] | 0, p = RREcon.price(k, lv, b), E = RREcon.EXTRAS[k]; return { k, name: E ? E.name : NAME[k], icon: E ? '✨' : ICON[k], lv, max: RREcon.MAX[k], price: p === Infinity ? 0 : p, can: p < Infinity && b.coins >= p, locked: !!E && lv < 1 }; }) };
 }
 // Runs a function as another seat, then goes back to the one that was current.
 function asSeat(s, f) { const was = seat; useSeat(s); try { return f(); } finally { useSeat(was); } }
@@ -840,13 +898,13 @@ function finish() {
   // a finished road's target is its best time
   const time = S.finished ? Math.round(S.finishT * 10) / 10 : 0, fastest = time && (!rs.time || time < rs.time);
   const timeBonus = fastest && rs.time && RREcon.timeBonus ? RREcon.timeBonus(roadNow) : 0;
-  const earned = drive + S.coins + timeBonus;
-  save.coins += earned; rs.best = Math.max(rs.best, m); save.best = rs.best; save.runs++;
-  if (S.finished) rs.done = true;
+  const earned = drive + S.coins + timeBonus, bank = seat.bank; // (the coins go to this player's own garage)
+  bank.coins += earned; rs.best = Math.max(rs.best, m); if (!seat.borrow) bank.best = rs.best; bank.runs = (bank.runs | 0) + 1;
+  if (S.finished && !seat.borrow) rs.done = true; // (a road only counts as finished in a garage that has reached it)
   if (fastest) rs.time = time;
-  const opened = checkUnlock();
+  const opened = seat.borrow ? 0 : checkUnlock();
   store(); showBest();
-  seat.result = { m, earned, best: best && save.runs > 1, finished: S.finished, time };
+  seat.result = { m, earned, best: best && bank.runs > 1, finished: S.finished, time };
   if (seat.n) { setMode('end'); asSeat(seats[0], showParty); return; } // another player's run: the end card is the first player's, with everyone on it
   $('endDist').textContent = fmt(distOf(m)) + ' ' + distUnit();
   $('endCoins').textContent = '+' + fmt(earned);
@@ -879,11 +937,12 @@ function checkUnlock() {
 // save.car are the loaded road's, and the others wait in save.roads[i].lv. save.car is then that road's car stage,
 // 0 (bare frame) to 10. (Switched on once economy.js knows about it: RREcon.perRoad.)
 const PER_ROAD_LV = !!RREcon.perRoad, LV = ['launcher', 'income', 'car'];
-function swapLevels(from, to) {
+function swapLevels(from, to, sv = save) {
   if (!PER_ROAD_LV || from === to) return;
-  roadSave(from).lv = Object.fromEntries(LV.map(k => [k, save[k] | 0]));
-  const lv = roadSave(to).lv || {};
-  for (const k of LV) save[k] = lv[k] | 0;
+  roadSave(from, sv).lv = Object.fromEntries(LV.map(k => [k, sv[k] | 0]));
+  const lv = roadSave(to, sv).lv || {};
+  for (const k of LV) sv[k] = lv[k] | 0;
+  sv.road = to;
 }
 // A save from before per-road levels: its Launcher and Coins levels stay with the first road (where they were
 // bought, clamped to one road's worth), every road after starts fresh, and each road's car is as far built as it was
@@ -909,6 +968,7 @@ if (PER_ROAD_LV && !save.perRoad) {
 // The open roads never fall behind what the save has earned (a save from an older build may lack save.open).
 if (RREcon.unlocked) save.open = Math.min(ROADS.length - 1, Math.max(save.open | 0, RREcon.unlocked(save)));
 function loadRoad(i, first) {
+  if (seat !== seats[0]) return asSeat(seats[0], () => loadRoad(i, first)); // (the road is the TV game's)
   i = clamp(i | 0, 0, ROADS.length - 1);
   if (!first) swapLevels(roadNow, i);
   roadNow = i; ROAD = ROADS[i]; save.road = i; save.best = roadSave(i).best;
@@ -918,6 +978,7 @@ function loadRoad(i, first) {
   roadMeshes(true);
   $('roadName').textContent = ROAD.name;
   if (!first) setCar(); // the car belongs to the road
+  for (const s of seats) if (s.n) fitSeat(s); // and each other player's car to theirs
   shown.parts = -1; showBest();
   keepPieces(0, true);
 }
@@ -928,9 +989,9 @@ function roadMeshes(fresh) {
   if (fresh && meshes.mountains) meshes.mountains.free();
   meshes.mountains = gfx.upload(backdropMesh());
   // the things on the road, baked in this road's light too
-  for (const k of ['boost', 'cone', 'puddle', 'ramp', 'part', 'plate', 'puff', 'dust', 'spring']) if (fresh && meshes[k]) meshes[k].free();
+  for (const k of ['boost', 'cone', 'puddle', 'ramp', 'part', 'plate', 'puff', 'dust']) if (fresh && meshes[k]) meshes[k].free();
+  if (fresh) for (const m of springs.values()) m.free(); springs.clear();
   meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.part = gfx.upload(partMesh()); meshes.plate = gfx.upload(plateMesh());
-  springAt = -1; meshes.spring = null;
   { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); const dm = new Mesh(); dm.blob(0, 0, 0, .5, .4, ROAD.dust || ROAD.shoulder || [190, 176, 150], 5, 6); meshes.dust = gfx.upload(dm); }
   for (const k in hazardMeshes) { if (fresh) hazardMeshes[k].free(); delete hazardMeshes[k]; }
   for (const [k, h] of Object.entries(ROAD.hazards || {})) { if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh()); if (h.rotor) hazardMeshes[k + '>'] = gfx.upload(h.rotor()); }
@@ -1015,12 +1076,13 @@ function choose(what, step = 1, btn = null) {
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
   else if (what === 'pad') setPad(settings.pad === 'button' ? 'swipe' : 'button');
   else if (what === 'boosters') { settings.boosters = settings.boosters === 'button' ? 'auto' : 'button'; RRPlay.setManual(settings.boosters === 'button'); keepSettings(); showSettings(); tellPhones(); }
+  else if (what === 'garages') { settings.garages = settings.garages === 'family' ? 'own' : 'family'; keepSettings(); showSettings(); for (const s of seats) if (s.n && !['pull', 'run', 'stop'].includes(s.S.mode)) fitSeat(s); tellPhones(); }
   else if (what === 'split') { settings.split = settings.split === 'quads' ? 'lanes' : 'quads'; keepSettings(); showSettings(); }
   else if (what === 'cam') { const k = Object.keys(CAMS), i = k.indexOf(settings.cam); settings.cam = k[((i < 0 ? 0 : i) + (step < 0 ? k.length - 1 : 1)) % k.length]; keepSettings(); showSettings(); }
   else if (what === 'pitch') { settings.pitch = !settings.pitch; keepSettings(); showSettings(); tellPhones(); }
 }
 function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
-function showSettings() { $('setSplit').textContent = settings.split === 'quads' ? 'Quarters' : 'Lanes'; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
+function showSettings() { $('setGarages').textContent = settings.garages === 'family' ? 'Family game' : 'Own garages'; $('setSplit').textContent = settings.split === 'quads' ? 'Quarters' : 'Lanes'; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
 for (const id of ['pause', 'settings', 'titleMenu', 'slots']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do, 1, b); } });
 // The Load Game card: pick one of the three games (an empty one starts a new game), or erase one (asks first).
 let slotsAt = 'pick', eraseI = 0;
@@ -1195,13 +1257,13 @@ function seatFor(n) {
   if (!taken.has(0)) return seats[0];
   if (seats.length >= MAX_SEATS) return null;
   let k = 1; while (seats.some(s => s.n === k)) k++;
-  const s = makeSeat(k); seats.push(s);
+  const s = makeSeat(k); seats.push(s); fitSeat(s);
   asSeat(s, () => { reset(); S.mode = seats[0].S.mode === 'ready' ? 'ready' : 'wait'; }); // joining mid-run: in from the next round
   return s;
 }
 function leave(s) { const i = seats.indexOf(s); famVer++; if (i > 0) seats.splice(i, 1); for (const l of laneTags.splice(0)) l.remove(); }
 // The first player moved on: everyone else gets ready too (or waits while the garage or the title is open).
-function guestsTo(m) { for (const s of seats) if (s.n) asSeat(s, () => { reset(); S.mode = m; seat.modeAt = performance.now(); seat.result = null; tellPhones(seat); }); }
+function guestsTo(m) { for (const s of seats) if (s.n) asSeat(s, () => { fitSeat(s); reset(); S.mode = m; seat.modeAt = performance.now(); seat.result = null; tellPhones(seat); }); }
 // how many other cars are still on the road (the round ends when every car has stopped)
 const stillDriving = () => seats.filter(s => s.n && ['pull', 'run', 'stop'].includes(s.S.mode)).length;
 // The end card with everyone on it: each player's distance, longest first, and a star for a new best.
@@ -1230,7 +1292,7 @@ function tellPhone(n) {
   // pad: which controls the phone shows. act: what its action button does now. fly: the glider's nose is steerable.
   const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: seat.sentButton, fly: seat.sentFly, auto: autoExtra(), manual: manualExtra(), player: seats.length > 1 || seat.m >= 0 ? { n: seat.n + 1, name: look.name, face: look.face, color: look.color, pattern: look.pattern } : null,
     // the family, for the phone's "Who's playing?" sheet: who this phone is (me), who's taken, and the choices to edit with
-    v: LINK_V, me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
+    shop: shopFor(seat), v: LINK_V, me: seat.m, fam: family.map((m, i) => ({ name: m.n, face: m.e, color: m.c, pattern: PATS[m.p], taken: !!playedBy(i) && seat.m !== i, playing: !!playedBy(i) })), faces: FACES, colors: PAL, patterns: PATS });
   host.send(n, t);
 }
 // The road's extra when it's built and works by itself (the phone says so on its idle button), else ''.
@@ -1268,6 +1330,7 @@ function heardFrom(t) {
       if (t.startsWith('A ')) { const x = parseFloat(t.slice(2)); if (Number.isFinite(x)) { input.phone = clamp(x, -1, 1); input.phoneAt = performance.now(); } return; }
       if (t.startsWith('Y ')) { const y = parseFloat(t.slice(2)); if (Number.isFinite(y)) { input.lift = clamp(y, -1, 1); input.liftAt = performance.now(); } return; }
       if (t.startsWith('F ')) { if (pickMember(seat, +t.slice(2))) { tellPhones(); if (seats.length > 1) pop(lookOf(seat).name + (seat.n ? '' : ' is playing'), ''); } else tellPhones(seat); return; }
+      if (t.startsWith('G ')) { if (phoneBuy(seat, t.slice(2))) { pop('Bought!', 'gold'); tellPhones(seat); } else tellPhones(seat); return; }
       if (t.startsWith('N ')) { const m = /^N (\d) (name|face|color|pattern) (.+)$/s.exec(t); if (m && editMember(seat, +m[1], m[2], m[3])) tellPhones(); else tellPhones(seat); return; }
       if (t === 'S pad button' || t === 'S pad swipe') { if (!seat.n) setPad(t.slice(6)); return; } // the phone's own style switch
       const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
@@ -1344,6 +1407,7 @@ const nearby = o => NEAR.includes(o.S.mode) && Math.abs(o.S.d - S.d) < 90 && gho
 // how solid a ghost is: fading out as it comes up to the camera, so a car right behind it never fills the view
 const ghostA = o => .45 * clamp((o.S.d - cam.z - 3) / 7, 0, 1);
 function drawOther(o, mix, myD) {
+  const carModel = (o.car || seats[0].car).model, wheelMesh = (o.car || seats[0].car).wheel;
   const s = o.S, P = o.PREV, d = mix(P.d, s.d);
   if (Math.abs(d - myD) > 90 || !NEAR.includes(s.mode)) return;
   const u = mix(P.u, s.u), off = Math.abs(u) > RW, under = off ? groundAt(-u, d) + .02 : surf(roadY, d) + .02;
@@ -1420,8 +1484,8 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
     // short at rest, squeezed when pulled back; once it has shoved the car off it overshoots its rest and rings down
     const rt = mix(PREV.ringT, S.ringT), ring = rt >= 0 && PREV.ringT >= 0 ? S.ringA * Math.sin(rt * 37.7) * Math.exp(-rt * 8) : 0, sd = mix(PREV.springD, S.springD) + ring;
     const y0 = roadY(0), len = Math.max(.3, sd - .3 - PEG);
-    if (springAt !== (save.launcher | 0)) { if (meshes.spring) meshes.spring.free(); springAt = save.launcher | 0; meshes.spring = gfx.upload(springMesh(springAt)); }
-    gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, PEG, 0, 0, 0, 1, 1, len));
+    const L = save.launcher | 0; let sp = springs.get(L); if (!sp) { if (springs.size > 6) { for (const m of springs.values()) m.free(); springs.clear(); } sp = gfx.upload(springMesh(L)); springs.set(L, sp); }
+    gfx.draw(sp, M4.place(mTmp, 0, y0, PEG, 0, 0, 0, 1, 1, len));
     gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, sd + .05));
   }
   // boost strips, cones and puddles ahead

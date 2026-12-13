@@ -53,6 +53,8 @@ for (const layout of ['lanes', 'quads']) {
     check(g[2].pattern === 'Checks' && g[0].pattern === 'Stripes', "someone who's playing keeps their pattern");
     await say(13, 'N 0 name <b>x'); await wait(200);
   }
+  const coins0 = await R(() => rrDebug.save.coins);
+  if (layout === 'lanes') check(await R(() => rrDebug.seats[1].key === 'rr-person-2' && rrDebug.seats[1].bank !== rrDebug.save && rrDebug.seats[3].bank === rrDebug.save), 'a player who picked who they are drives from their own garage; the others play the TV game');
   await R(() => rrDebug.phones.heard(15, 'K Enter 1')); // the fifth phone presses: nothing happens anywhere
   await R(() => rrDebug.setMode('ready')); await wait(800);
   check((await modes()).every(m => m === 'ready'), 'everyone gets ready together');
@@ -86,6 +88,10 @@ for (const layout of ['lanes', 'quads']) {
   // the round ends only when every car has stopped
   for (let i = 0; i < 90; i++) { const m = await modes(); if (m[0] === 'end' && m.slice(1).some(x => x !== 'end' && x !== 'wait')) { await R(() => rrDebug.action()); check((await modes())[0] === 'end', "OK on the end card waits while other cars still drive"); break; } if (!m.some(x => ['run', 'stop', 'pull'].includes(x))) break; await wait(500); }
   for (let i = 0; i < 90 && (await modes()).some(x => ['run', 'stop', 'pull'].includes(x)); i++) await wait(500);
+  if (layout === 'lanes') {
+    const g = await R(() => { const S = rrDebug.seats; return { own: S[1].result?.earned, kept: JSON.parse(localStorage.getItem('rr-person-2'))?.coins, tv: rrDebug.save.coins, shared: S.filter(s => s.key === 'rr-save' && s.result).reduce((n, s) => n + s.result.earned, 0) }; });
+    check(g.own > 0 && g.kept === g.own && g.tv === coins0 + g.shared, `each garage gets its own player's coins (own ${g.own}, kept ${g.kept}; TV game +${g.tv - coins0} of ${g.shared})`);
+  }
   const card = await R(() => ({ title: document.getElementById('endTitle').textContent, rows: document.querySelectorAll('#endParty li').length }));
   if (layout === 'lanes') check(await R(() => !document.querySelector('#endParty b b') && /<b>x/.test(document.getElementById('endParty').textContent)), "a name is shown as typed, never as page code");
   check(card.title === 'Round over!' && card.rows === 3, `the end card lists everyone who drove (${card.title}, ${card.rows} rows)`);
@@ -93,6 +99,22 @@ for (const layout of ['lanes', 'quads']) {
   await wait(1000); await R(() => rrDebug.action()); await wait(300);
   const next = await modes();
   check(next.slice(1).every(m => m === (next[0] === 'ready' ? 'ready' : 'wait')), 'the next round brings everyone along (' + next.join(', ') + ')');
+  if (layout === 'lanes') {
+    // shopping on the phone, from your own garage
+    await R(() => { rrDebug.seats[1].bank.coins = 5000; });
+    await R(() => rrDebug.phones.heard(12, 'F 2')); // (picking again: the phone is told again)
+    const shop = (await told(12))?.shop;
+    check(shop?.items?.length >= 3 && shop.items.find(i => i.k === 'launcher')?.can, 'the phone shows its own garage with what it can buy');
+    await R(() => rrDebug.phones.heard(12, 'G launcher'));
+    const after = await R(() => ({ lv: rrDebug.seats[1].bank.launcher, tv: rrDebug.save.launcher, kept: JSON.parse(localStorage.getItem('rr-person-2')).launcher }));
+    check(after.lv === 1 && after.kept === 1 && (await told(12))?.shop?.coins < 5000, `a phone buys from its own garage (Launcher ${after.lv}, kept ${after.kept}, TV game ${after.tv})`);
+    // a road this player hasn't reached: they borrow the TV game's car, and keep their own garage
+    await R(() => { rrDebug.save.open = 2; rrDebug.setRoad(2); });
+    const b = await R(() => { const s = rrDebug.seats[1]; return { borrow: s.borrow, same: s.car === rrDebug.seats[0].car, drive: s.drive === rrDebug.save, bank: s.bank !== rrDebug.save }; });
+    check(b.borrow && b.same && b.drive && b.bank, "on a road they haven't reached, a player drives the TV game's car but keeps their own garage");
+    await R(() => rrDebug.setRoad(0));
+    check(await R(() => !rrDebug.seats[1].borrow && rrDebug.seats[1].drive === rrDebug.seats[1].bank && rrDebug.seats[1].bank.launcher === 1), 'back on their own road, they drive their own car again');
+  }
   // everyone else leaves: one player, no split
   await R(() => { for (const n of [12, 13, 16]) rrDebug.phones.gone(n); });
   await wait(300);

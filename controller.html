@@ -89,6 +89,19 @@ padding:calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-ri
 #opts button{aspect-ratio:1;border-radius:calc(14*var(--u));background:#2a3a5e;font:normal calc(32*var(--u))/1 sans-serif;display:grid;place-items:center;border:calc(4*var(--u)) solid transparent}
 #opts button.sel{border-color:#fff}#opts button:disabled{opacity:.3}
 #opts .sw{width:62%;height:auto;aspect-ratio:1}
+/* Your garage: each person's own coins and upgrades, bought here on the phone */
+#shopBtn{flex:none;padding:calc(6*var(--u)) calc(12*var(--u));border-radius:calc(14*var(--u));background:#ffc83d;color:#1d2b4a;font-size:calc(18*var(--u));font-weight:800;white-space:nowrap}
+#shop{position:fixed;inset:0;z-index:5;background:#1d2b4af2;display:flex;flex-direction:column;gap:calc(10*var(--u));
+padding:calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
+#shop h2{margin:0;font-size:calc(26*var(--u));text-align:center}#shopCoins{text-align:center;font-size:calc(30*var(--u));color:#ffe39a}
+#shopNote{text-align:center;font-size:calc(16*var(--u));color:#cfe0ff}
+#items{flex:1;min-height:0;display:grid;gap:calc(8*var(--u));align-content:center}
+.it{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:calc(10*var(--u));padding:calc(10*var(--u));border-radius:calc(18*var(--u));background:#2a3a5e}
+.it>i{font:normal calc(34*var(--u))/1 sans-serif}.it b{display:block;font-size:calc(22*var(--u))}
+.bar{display:flex;gap:2px;margin-top:calc(4*var(--u))}.bar u{flex:1;height:calc(8*var(--u));border-radius:2px;background:#ffffff22}.bar u.on{background:#7ae86a}
+.it button{padding:calc(10*var(--u)) calc(14*var(--u));border-radius:calc(14*var(--u));background:#e8683a;font-size:calc(18*var(--u));font-weight:800;min-width:calc(96*var(--u))}
+.it button:disabled{background:#34466e;color:#8fa3c8}
+#shopDone{padding:calc(8*var(--u));border-radius:calc(14*var(--u));background:#e8683a;font-size:calc(22*var(--u))}
 </style></head><body>
 <div id="connect" class="screen">
   <div id="codeSide"><h1>Clunker <b>Dash</b></h1>
@@ -101,7 +114,7 @@ padding:calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-ri
   <div id="keys"></div>
 </div>
 <div id="pad" class="screen" hidden>
-  <div id="top"><span id="status">Connecting…</span><button id="whoBtn" hidden><i></i><span></span></button><button id="style" hidden>Swipe pad</button><button id="back">Pause</button></div>
+  <div id="top"><span id="status">Connecting…</span><button id="shopBtn" hidden></button><button id="whoBtn" hidden><i></i><span></span></button><button id="style" hidden>Swipe pad</button><button id="back">Pause</button></div>
   <div id="area"><div id="touch"><div id="big">Waiting…</div><div id="small"></div><span class="side" style="left:6%">◀</span><span class="side" style="right:6%">▶</span><div id="drop">▼ Swipe down here for the glider ▼</div><div id="dot"></div><div id="flash"></div></div>
     <button id="act"><span id="actBig">OK</span><small id="actSmall"></small></button>
     <div id="meter" hidden><i></i><div id="meterGold"></div></div></div>
@@ -111,6 +124,11 @@ padding:calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-ri
   <div id="fam"></div><div id="opts" hidden></div>
   <div id="edit" hidden><input id="myname" maxlength="10" enterkeyhint="done" aria-label="Your name"><button data-o="face">Face</button><button data-o="color">Colour</button><button data-o="pattern">Pattern</button></div>
   <button id="whoDone">Done</button>
+</div>
+<div id="shop" hidden>
+  <h2 id="shopTitle">Your garage</h2><div id="shopCoins"></div><div id="shopNote"></div>
+  <div id="items"></div>
+  <button id="shopDone">Done</button>
 </div>
 <script src="link.js"></script>
 <script src="cast.js"></script>
@@ -172,7 +190,8 @@ function show(o) {
   $('style').textContent = btn ? '⇄ Swipe pad' : '⇄ Steer + button'; // what a tap switches to
   $('meter').hidden = !LAUNCH.test(mode); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
   // with others playing: this phone's player, in their colour, as their lane on the TV shows it
-  family(o);
+  family(o); garage(o);
+  $('back').hidden = !!(o.player && o.player.n > 1); // (only the first player moves the TV's menus)
   const me = o.player; document.body.style.setProperty('--me', me && /^#[0-9a-f]{6}$/i.test(me.color) ? me.color : 'transparent'); document.body.classList.toggle('player', !!me);
   if (me) $('small').dataset.who = me.name; else delete $('small').dataset.who;
   if (o.full) { $('big').textContent = 'All four cars are taken'; $('small').textContent = 'You can join when someone leaves'; return; }
@@ -230,6 +249,25 @@ $('opts').addEventListener('click', e => { const b = e.target.closest('[data-v]'
 $('myname').addEventListener('change', e => { const v = e.target.value.trim(); if (v && me >= 0) send('N ' + me + ' name ' + v); });
 $('myname').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 $('whoDone').addEventListener('click', () => { buzz(10); if (document.activeElement) document.activeElement.blur(); if (choice) { choice = ''; drawWho(); } else $('who').hidden = true; });
+
+// ---- your garage (with others playing, each person has their own) ----
+let shopNow = null;
+const num = n => Math.round(n).toLocaleString('en-US');
+function garage(o) {
+  shopNow = o.shop && Array.isArray(o.shop.items) ? o.shop : null;
+  const b = $('shopBtn'); b.hidden = !shopNow; if (!shopNow) { $('shop').hidden = true; return; }
+  b.textContent = '🪙 ' + num(shopNow.coins);
+  if (!$('shop').hidden) drawShop();
+}
+function drawShop() {
+  const g = shopNow; $('shopTitle').textContent = 'Your garage · ' + g.road; $('shopCoins').textContent = '🪙 ' + num(g.coins);
+  $('shopNote').textContent = g.borrow ? "You're driving the TV game's car on this road. Your coins still come here." : '';
+  $('items').innerHTML = g.items.map(i => `<div class="it"><i>${esc(i.icon)}</i><div><b>${esc(i.name)}</b><div class="bar">${Array.from({ length: i.max }, (_, n) => `<u${n < i.lv ? ' class="on"' : ''}></u>`).join('')}</div></div>`
+    + `<button data-k="${esc(i.k)}"${i.can ? '' : ' disabled'}>${i.lv >= i.max ? '★ Maxed' : i.locked ? 'Find parts' : '🪙 ' + num(i.price)}</button></div>`).join('');
+}
+$('shopBtn').addEventListener('click', () => { buzz(10); if (!shopNow) return; $('shop').hidden = false; drawShop(); });
+$('items').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b || b.disabled) return; buzz(30); b.disabled = true; send('G ' + b.dataset.k); });
+$('shopDone').addEventListener('click', () => { buzz(10); $('shop').hidden = true; });
 
 // ---- the touchpad ----
 const pad = $('touch'), dot = $('dot');

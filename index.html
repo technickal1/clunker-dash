@@ -129,7 +129,7 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 #updList li::before{content:"";position:absolute;left:0;top:calc(10*var(--u));width:calc(40*var(--u));height:calc(40*var(--u));border-radius:50%;background:#7ae86a;box-shadow:inset 0 0 0 calc(8*var(--u)) #4fc24a}
 #slotNote{margin:0;font-size:calc(24*var(--u));color:#cfe0ff;min-height:1em}
 #pause button.on,#settings button.on{background:#e8683a;border-color:#fff;transform:scale(1.04)}
-#settings{top:calc(50% + 30*var(--u));padding:calc(20*var(--u)) calc(40*var(--u));gap:calc(8*var(--u))}#settings h2{margin:0}#settings button{min-height:calc(52*var(--u));font-size:calc(29*var(--u))}
+#settings{top:calc(50% + 6*var(--u));padding:calc(16*var(--u)) calc(40*var(--u));gap:calc(7*var(--u))}#settings h2{margin:0}#settings button{min-height:calc(46*var(--u));font-size:calc(29*var(--u))}
 #touchMenu{position:fixed;right:var(--pad);top:calc(var(--top) + 150*var(--u));width:calc(84*var(--u));height:calc(84*var(--u));border-radius:50%;border:calc(4*var(--u)) solid #fff;background:#1d2b4acc;color:#fff;font:800 calc(36*var(--u)) B,sans-serif;display:none}
 @media (pointer:coarse){body:not(.tv)[data-mode=run] #touchMenu,body:not(.tv)[data-mode=pull] #touchMenu,body:not(.tv)[data-mode=ready] #touchMenu{display:block}}
 /* Garage: three big upgrade cards between runs, the car turning above them. Each card has its own word and icon, and
@@ -268,7 +268,7 @@ body:not(.tv) .card{top:50%;min-width:calc(540*var(--u));max-width:calc(680*var(
 body:not(.tv) #endDist{font-size:calc(104*var(--u))}
 body:not(.tv) #slotList button{width:calc(580*var(--u))}body:not(.tv) #slotList button{width:min(calc(760*var(--u)),76vw)}
 body:not(.tv) #pause button,body:not(.tv) #settings button{width:calc(560*var(--u))}
-body:not(.tv) #settings button{min-height:calc(64*var(--u));font-size:calc(32*var(--u))}
+body:not(.tv) #settings button{min-height:calc(54*var(--u));font-size:calc(32*var(--u))}
 /* the garage: the four cards two by two, the car above them */
 body:not(.tv) #cards{display:grid;grid-template-columns:repeat(2,calc(318*var(--u)));gap:calc(20*var(--u));bottom:calc(var(--bot) + 120*var(--u))}
 body:not(.tv) .up{width:auto;gap:calc(6*var(--u));padding:calc(12*var(--u)) calc(16*var(--u))}
@@ -335,6 +335,7 @@ body.split #end{z-index:3}
   <button data-do="units">Units: <span id="setUnits">Miles and feet</span></button>
   <button data-do="cam">Camera: <span id="setCam">Close</span></button>
   <button data-do="split">Four players: <span id="setSplit">Lanes</span></button>
+  <button data-do="garages">Players: <span id="setGarages">Own garages</span></button>
   <button data-do="music">Music: <span id="setMusic">On</span></button>
   <button data-do="pad">Phone: <span id="setPad">Swipe pad</span></button>
   <button data-do="boosters">Boosters: <span id="setBoost">Automatic</span></button>
