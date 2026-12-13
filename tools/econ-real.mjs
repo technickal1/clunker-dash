@@ -134,7 +134,7 @@ const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
 const t0 = Date.now();
 if (PROBE) {
   const r = +process.argv[3], list = (process.argv[4] || String(E.SPEED[r])).split(',').map(Number), rand = rng(5);
-  Object.assign(save, { roads: Array.from({ length: 6 }, () => ({ best: 0, time: 0, done: true, lv: { launcher: 0, income: 0, car: 10 } })), open: 5, perRoad: 1 });
+  Object.assign(save, { roads: Array.from({ length: ROADS.length }, () => ({ best: 0, time: 0, done: true, lv: { launcher: 0, income: 0, car: 10 } })), open: ROADS.length - 1, perRoad: 1 });
   for (const k of Object.keys(E.EXTRAS)) save[k] = +(process.env.EXTRA || 0); // EXTRA=n: every extra at level n
   const at = (bot, L, C, n = 4) => { const out = []; for (let i = 0; i < n; i++) { dbg.setRoad(r); Object.assign(save, { launcher: L, car: C, income: 0, coins: 0 }); const x = playRun(BOTS[bot], rand); save.coins = 0; out.push(Math.round(100 * x.dist / E.LENGTH[r]) + (x.finished ? '*' : '')); } return out.join(' '); };
   for (const v of list) {
