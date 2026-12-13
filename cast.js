@@ -26,7 +26,7 @@
   };
 
   /**
-   * Phone side. Shows button (hidden until a Cast device is on the Wi-Fi); a tap picks a TV and starts the game there.
+   * Phone side. Shows button once this browser can cast; a tap picks a TV and starts the game there.
    * joined({ secret, name }) runs when the TV answers, also when this phone comes back to a game it cast earlier.
    */
   window.hhCastSender = (appId, button, joined) => {
@@ -42,8 +42,8 @@
       if (!ok) return;
       const F = cast.framework, c = F.CastContext.getInstance();
       c.setOptions({ receiverApplicationId: appId, autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
-      const seen = () => { button.hidden = c.getCastState() === F.CastState.NO_DEVICES_AVAILABLE; };
-      c.addEventListener(F.CastContextEventType.CAST_STATE_CHANGED, seen); seen();
+      // Shown as soon as this browser can cast: Android often reports the TVs only once its picker is open.
+      button.hidden = false;
       c.addEventListener(F.CastContextEventType.SESSION_STATE_CHANGED, e => {
         if (e.sessionState === F.SessionState.SESSION_STARTED || e.sessionState === F.SessionState.SESSION_RESUMED) ask(c.getCurrentSession());
       });
