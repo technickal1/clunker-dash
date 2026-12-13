@@ -93,7 +93,12 @@ function buildThings() {
   // Ramps, placed just before the road drops away so a jump (and later a glide) goes far. Nothing else sits right by one.
   for (const r of ROAD.ramps || []) {
     for (let i = out.length - 1; i >= 0; i--) if (out[i].d > r.d - 16 && out[i].d < r.d + 8) out.splice(i, 1);
-    out.push({ kind: 'ramp', ...r, ...RAMP });
+    out.push({ kind: 'ramp', ...RAMP, ...r }); // a ramp may be wider than usual (City's kickers span the road)
+  }
+  // things a road places exactly (City's gaps), with nothing else on top of them
+  for (const f of ROAD.fixed || []) {
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].kind !== 'ramp' && Math.abs(out[i].d - f.d) < f.hl + 10) out.splice(i, 1);
+    out.push({ ...f });
   }
   // the road's extra: three parts, two by the road, the last in the air just past a ramp, so you have to jump for it
   if (hasExtra()) (ROAD.parts || []).forEach((p, i) => out.push({ kind: 'part', i, ...p, hw: 1.5, hl: 1.6 }));
@@ -304,7 +309,7 @@ const canvas = $('view');
 let gfx = null;
 try { gfx = Gfx(canvas); } catch (e) { console.log('WebGL failed: ' + e.message); }
 if (!gfx) { $('nogl').hidden = false; $('title').hidden = true; return; }
-const pieces = new Map(), meshes = {};
+const pieces = new Map(), meshes = {}, hazardMeshes = {}; // hazardMeshes: the loaded road's own hazards, by kind
 let springAt = -1; // the Launcher level the spring mesh was built for
 let carModel, wheelMesh, flameMesh = null, shownTier = -1, shownStage = -1;
 // The car for the Car level: rebuilt every RREcon.CAR_EVERY levels (garage.js), so this runs again then.
@@ -325,7 +330,7 @@ function buildModels() {
 }
 buildModels();
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
-canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); try { gfx = Gfx(canvas); buildModels(); lost = false; } catch {} });
+canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); for (const k in hazardMeshes) delete hazardMeshes[k]; try { gfx = Gfx(canvas); buildModels(); lost = false; } catch {} });
 let lost = false;
 // The road is short enough to keep every piece once built (about 2 MB). Building one costs a few ms on the TV, so one
 // a frame: the nearest missing one in view first, then the rest of the road while nobody is driving.
@@ -384,6 +389,15 @@ function step() {
   }
   if (S.mode !== 'run' && S.mode !== 'stop') { if (S.springD < -1.95) S.springD = Math.min(-1.95, S.springD + DT * 30); return; }
   S.runT += DT;
+  if (S.net) { // dropped into a gap's safety net (City Rooftops): sink into it, bounce, and the run ends there
+    const n = S.net; n.t += DT;
+    S.v = Math.max(0, S.v - 14 * DT); S.d += (n.d - S.d) * Math.min(1, DT * 3); S.u += (clamp(S.u, -RW + 1, RW - 1) - S.u) * Math.min(1, DT * 4);
+    S.vy -= 9.8 * DT; S.y += S.vy * DT;
+    if (S.y < n.y) { S.y = n.y; S.vy = S.vy < -2 ? -S.vy * .35 : 0; S.shake = Math.max(S.shake, .12); }
+    S.shake = Math.max(0, S.shake - DT);
+    if (n.t > 1.6) { S.net = null; S.air = false; S.gliding = false; S.d = n.d; S.y = n.y; S.v = 0; S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
+    return;
+  }
   const slope = slopeAt(S.d);
   // The road takes a steady share of speed (roll) and a little more when fast (air), so distance grows with the square
   // of the launch speed and a run lasts about launch speed / roll seconds. Hills can't push the car past its top speed,
@@ -395,7 +409,8 @@ function step() {
   const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
   S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
-  const want = steerInput() * (S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v); // a jump barely steers; a glide does
+  const want = steerInput() * (S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1); // a jump barely steers; a glide does; on ice or oil the wheels barely grip
+  if (S.slide > 0) S.slide -= DT;
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
   // on a bend the car runs wide a little, so steering matters
   S.drift = S.air ? S.drift * (1 - DT * 2) : clamp(S.drift + curveDDX(S.d) * S.v * S.v * .35 * DT, -4, 4) * (1 - DT * .8);
@@ -461,7 +476,9 @@ function step() {
   if (S.mode === 'stop' && S.v <= 0 && !S.air) finish();
 }
 // What a road's own hazards (roads.js hazards[kind].hit) get to act with.
-const API = { pop, baseY, RW, EDGE, crash(say) { S.damage++; S.shake = .45; pop(say || 'Crash!', ''); } };
+const API = { pop, baseY, RW, EDGE, crash(say) { S.damage++; S.shake = .45; pop(say || 'Crash!', ''); },
+  // the car drops into a net at (d, y) and the run ends there (City Rooftops' gaps)
+  net(d, y, say) { if (S.net) return; S.net = { d, y, t: 0 }; if (!S.air) S.y = baseY(S.u, S.d); S.air = true; S.gliding = false; S.ramp = null; S.vy = Math.min(S.vy, 0); pop(say || 'Caught!', ''); } };
 // Trees and rocks: a crash, a dent and smoke, and the car loses speed for the rest of the run. Bushes just slow it.
 function crashCheck() {
   const k0 = Math.floor(S.d / CH);
@@ -540,6 +557,8 @@ function loadRoad(i) {
   LAST_PIECE = Math.ceil((roadEnd() + 220) / CH);
   if (meshes.mountains) meshes.mountains.free();
   meshes.mountains = gfx.upload(backdropMesh());
+  for (const k in hazardMeshes) { hazardMeshes[k].free(); delete hazardMeshes[k]; }
+  for (const [k, h] of Object.entries(ROAD.hazards || {})) if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
   $('roadName').textContent = ROAD.name;
   shown.parts = -1; showBest();
@@ -547,7 +566,7 @@ function loadRoad(i) {
 }
 function reset() {
   touches.clear(); input.touch = 0; snap = true; thingAt = 0; markThings();
-  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0 }); runId++; smoke.length = 0;
+  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null }); runId++; smoke.length = 0;
 }
 
 // ---------- Screens ----------
@@ -794,7 +813,8 @@ function frame(now) {
       if (!t.hit) gfx.draw(meshes.cone, M4.place(mTmp, x, y, t.d, ty));
       else { const k = S.runT - t.hit; if (k < 1.4) gfx.draw(meshes.cone, M4.place(mTmp, x + Math.sign(t.u - S.u || 1) * -2 * k, y + 5 * k - 9 * k * k, t.d + (t.hitV || 10) * .8 * k, ty + k * 9, k * 7)); }
     } else if (t.kind === 'part') { if (!t.hit) gfx.draw(meshes.part, M4.place(mTmp, x, y + t.h + Math.sin(now * .003 + t.i) * .15, t.d, now * .0025)); }
-    else gfx.draw(t.kind === 'boost' ? meshes.boost : t.kind === 'ramp' ? meshes.ramp : meshes.puddle, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d))));
+    else if (t.kind === 'ramp') gfx.draw(meshes.ramp, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)), 0, t.hw / RAMP.hw, 1, 1));
+    else { const hm = t.kind === 'boost' ? meshes.boost : t.kind === 'puddle' ? meshes.puddle : hazardMeshes[t.kind]; if (hm) gfx.draw(hm, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)))); } // the road's own hazards: ice, sand, lava...
   }
   // the car, its shadow and wheels
   { const k = 1 / (1 + air * .08); gfx.draw(meshes.shadow, M4.place(mTmp, carX, under + .04, d, yaw, S.air ? Math.atan(slopeAt(d) * 2) * .5 : pitch, 0, k, 1, k)); } // stays on the ground, smaller the higher it flies
