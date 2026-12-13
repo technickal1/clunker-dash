@@ -120,7 +120,9 @@
 
   /** The phone's side: looks like a WebSocket to the page. onsaved gets the TV's secret and name for next time. */
   window.hhDial = (words, id, onsaved) => {
-    const s = { readyState: 0, onopen: null, onmessage: null, onclose: null };
+    // stage, for the page to say what went wrong: 'start', 'relay' (a message relay reached), 'answered' (the TV
+    // answered, so the code was right, but the direct Wi-Fi link didn't come up), 'open'
+    const s = { readyState: 0, onopen: null, onmessage: null, onclose: null, stage: 'start' };
     let pc, mail, main, fast, again = 0, last = 0, aim = '';
     const end = () => { if (s.readyState === 3) return; s.readyState = 3; clearInterval(again); clearTimeout(late); clearTimeout(last); if (pc) pc.close(); if (mail) mail.close(); if (s.onclose) s.onclose(); };
     const late = setTimeout(end, 12000);
@@ -135,7 +137,7 @@
       const r = await room(words), tag = random(8);
       pc = new RTCPeerConnection({ iceServers: [] });
       main = pc.createDataChannel('main'); fast = pc.createDataChannel('fast', { ordered: true, maxRetransmits: 0 });
-      main.onopen = () => { clearTimeout(late); clearInterval(again); mail.close(); s.readyState = 1; if (s.onopen) s.onopen(); };
+      main.onopen = () => { s.stage = 'open'; clearTimeout(late); clearInterval(again); mail.close(); s.readyState = 1; if (s.onopen) s.onopen(); };
       main.onclose = end;
       main.onmessage = e => { if (e.data.startsWith('S ')) onsaved(JSON.parse(e.data.slice(2))); else if (s.onmessage) s.onmessage(e); };
       pc.onconnectionstatechange = () => { if (/failed|closed/.test(pc.connectionState)) end(); };
@@ -145,9 +147,9 @@
       const offer = await r.lock({ id, try: tag, sdp: pc.localDescription.sdp });
       mail = relay([r.name + '/' + tag], async (topic, body) => {
         const a = await r.open(body);
-        if (a && pc.signalingState === 'have-local-offer') { clearInterval(again); await pc.setRemoteDescription({ type: 'answer', sdp: home(a.sdp) }).catch(end); }
+        if (a && pc.signalingState === 'have-local-offer') { s.stage = 'answered'; clearInterval(again); await pc.setRemoteDescription({ type: 'answer', sdp: home(a.sdp) }).catch(end); }
       });
-      mail.whenUp(line => mail.post(r.name + '/tv', offer, line));
+      mail.whenUp(line => { if (s.stage === 'start') s.stage = 'relay'; mail.post(r.name + '/tv', offer, line); });
       again = setInterval(() => mail.post(r.name + '/tv', offer), 2500);
     })().catch(end);
     return s;

@@ -162,12 +162,15 @@ function dial(words, isCode) {
   ws.words = words;
   ws.onopen = () => { asked = false; echoAt = Date.now(); tries = 0; typed = ''; showTyped(); history.replaceState(null, '', location.pathname); $('connect').hidden = true; $('pad').hidden = false; $('status').textContent = '✓ ' + (tv ? tv.name : 'the TV'); buzz(30); };
   ws.onmessage = e => { if (e.data.startsWith('P ')) { echoAt = Date.now(); return; } try { show(JSON.parse(e.data)); } catch {} };
+  const me = ws;
   ws.onclose = () => {
     ws = null;
-    if (fromCode && $('pad').hidden) { typed = ''; showTyped(); return showConnect("Couldn't find that TV. Check the code."); }
+    // what went wrong, as far as this side can tell
+    const why = { start: "Can't reach the pairing service from this device. Is it online? (A school or work device may block it.)", relay: "No TV answered that code. Is Clunker Dash open on the TV? Check the code.", answered: 'Found the TV, but couldn\'t link up. Is this device on the same Wi-Fi as the TV?' }[me.stage] || "Couldn't find that TV. Check the code.";
+    if (fromCode && $('pad').hidden) { typed = ''; showTyped(); return showConnect(why); }
     // it was working: keep trying with the saved secret, a little slower each time
     if (tv && tries < 8) { tries++; $('status').textContent = 'Reconnecting…'; show({}); retry = setTimeout(() => dial(tv.secret, false), Math.min(8000, 800 * tries)); }
-    else showConnect('The TV went away. Is the game open?');
+    else showConnect($('pad').hidden ? why : 'The TV went away. Is the game open?');
   };
 }
 const send = t => ws && ws.readyState === 1 && ws.send(t);
