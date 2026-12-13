@@ -8,9 +8,11 @@
 'use strict';
 const M4 = {
   make: () => new Float32Array(16),
-  persp(o, fov, aspect, near, far) {
+  // shift moves the picture up by that share of half the screen's height without turning the camera (a lens shift):
+  // a portrait screen uses it to sit the car low, under the road ahead, or above the garage's cards.
+  persp(o, fov, aspect, near, far, shift = 0) {
     const t = 1 / Math.tan(fov / 2); o.fill(0);
-    o[0] = t / aspect; o[5] = t; o[10] = (far + near) / (near - far); o[11] = -1; o[14] = 2 * far * near / (near - far);
+    o[0] = t / aspect; o[5] = t; o[9] = -shift; o[10] = (far + near) / (near - far); o[11] = -1; o[14] = 2 * far * near / (near - far);
     return o;
   },
   look(o, ex, ey, ez, cx, cy, cz) {
@@ -181,11 +183,11 @@ f=clamp((distance(w.xyz,eye)-fog.x)/(fog.y-fog.x),0.,1.);}`, FRAG, ['p', 'c', 'n
     light(r) { setRig(r); using = null; },
     get LIGHT() { return LIGHT; },
     /** Starts a frame seen from eye towards at. */
-    begin(w, h, ex, ey, ez, ax, ay, az, fov = 1.0) {
+    begin(w, h, ex, ey, ez, ax, ay, az, fov = 1.0, shift = 0) {
       gl.viewport(0, 0, w, h);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
       gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
-      M4.mul(vp, M4.persp(proj, fov, w / h, 1, 900), M4.look(view, ex, ey, ez, ax, ay, az));
+      M4.mul(vp, M4.persp(proj, fov, w / h, 1, 900, shift), M4.look(view, ex, ey, ez, ax, ay, az));
       eye[0] = ex; eye[1] = ey; eye[2] = ez; fogNow[0] = fogNear; fogNow[1] = fogFar; litNow = 1;
       gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1);
       using = null; use(false);
