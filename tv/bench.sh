@@ -8,7 +8,11 @@ q=${1:-auto}
 ./install.sh "bench.html?$q"
 tv=$(cat build/tv-serial)
 end=$((SECONDS + ${BENCH_SECONDS:-180}))
-adb -s "$tv" logcat -v brief -s RustToRocket:I | while read -r line; do
+# Read from a separate process, not a pipe: logcat only notices a closed pipe when it next prints, which after the last result is never.
+exec 3< <(exec adb -s "$tv" logcat -v brief -s RustToRocket:I)
+log=$!
+trap 'kill "$log" 2>/dev/null || true' EXIT
+while read -r -t 30 line <&3; do
   case "$line" in *BENCH*) echo "$line" | sed 's/^[^B]*BENCH/BENCH/' ;; esac
   case "$line" in *"BENCH DONE"*) break ;; esac
   [ "$SECONDS" -lt "$end" ] || break
