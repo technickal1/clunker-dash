@@ -80,9 +80,10 @@ function RRGarage(o) {
     for (const c of CARDS) {
       const lv = s[c.kind] | 0, cost = E.price(c.kind, lv, s), d = describe(c.kind, s), can = s.coins >= cost;
       c.q('.upLv').textContent = c.extra && !lv ? '🔒' : c.kind === 'car' ? E.carOf(s).stage + '/' + E.PER_ROAD : 'Lv ' + lv;
-      // every card's bar is five steps: it fills every 5 levels, then starts again; the Car's fills over its road's 10 parts
-      const fill = c.kind === 'car' ? E.carOf(s).stage / E.PER_ROAD : lv >= E.MAX[c.kind] ? 1 : (lv % 5) / 5;
-      c.q('.upBar i').style.transform = `scaleX(${fill})`;
+      // one block a level: the road's own levels for the Launcher, Coins and Car (8, 5 and 10), 5 for an extra
+      const per = E.perRoad ? E.perRoad(c.kind) : 5, got = E.perRoad ? Math.min(per, c.kind === 'car' ? E.carOf(s).stage : lv) : lv >= E.MAX[c.kind] ? per : lv % per;
+      c.q('.upBar i').style.transform = `scaleX(${got / per})`;
+      c.q('.upBar').style.setProperty('--n', per);
       c.q('.upBar').classList.add('pips');
       if (c.art !== d.art) c.q('.upArt').innerHTML = c.art = d.art;
       c.q('.upStat').innerHTML = d.will == null ? `<b class="will">${d.was}</b><small>${d.unit}</small>`

@@ -71,7 +71,8 @@ function groundAt(u, d) {
 const CTX = { Mesh, hash, pick, clamp, smooth, RW, CH: 60, OFF, curveX, roadY, groundY, groundAt, surf, tree: (...a) => tree(...a) };
 // ---------- Things on the road: boost strips to aim for, cones and puddles to dodge ----------
 // Steering well means going farther, and going farther is what pays.
-const BOOST = { hw: 1.1, hl: 2.5 }, PUDDLE = { hw: 1.7, hl: 2.3 }, CONE = { hw: .35, hl: .35 }, RAMP = { hw: 1.3, hl: 2.5, h: 1.1 };
+const BOOST = { hw: 1.6, hl: 2.5 }, // wider than the widest car (the Trail Truck's wheels reach 1.22 m out)
+      PUDDLE = { hw: 1.7, hl: 2.3 }, CONE = { hw: .35, hl: .35 }, RAMP = { hw: 1.3, hl: 2.5, h: 1.1 };
 const hasExtra = () => !!RREcon.EXTRAS[ROAD.extra];
 let things = [];
 function buildThings() {
@@ -113,11 +114,11 @@ const markThings = () => { for (const t of things) t.hit = t.kind === 'part' && 
 markThings();
 let thingAt = 0; // the first thing not yet behind the car
 function boostMesh() {
-  const m = new Mesh(), y = .02, base = [235, 110, 30], arrow = [255, 225, 70];
-  m.quad([-1.1, 0, -2.5], [1.1, 0, -2.5], [1.1, 0, 2.5], [-1.1, 0, 2.5], base, 'flat');
+  const m = new Mesh(), y = .02, base = [235, 110, 30], arrow = [255, 225, 70], W = BOOST.hw, a = W * .78;
+  m.quad([-W, 0, -2.5], [W, 0, -2.5], [W, 0, 2.5], [-W, 0, 2.5], base, 'flat');
   for (let z = -2.1; z < 2; z += 1.4) { // chevrons pointing ahead, so it reads without its color
-    m.quad([-.85, y, z], [0, y, z + .8], [0, y, z + 1.25], [-.85, y, z + .45], arrow, 'flat');
-    m.quad([0, y, z + .8], [.85, y, z], [.85, y, z + .45], [0, y, z + 1.25], arrow, 'flat');
+    m.quad([-a, y, z], [0, y, z + .8], [0, y, z + 1.25], [-a, y, z + .45], arrow, 'flat');
+    m.quad([0, y, z + .8], [a, y, z], [a, y, z + .45], [0, y, z + 1.25], arrow, 'flat');
   }
   return m;
 }
@@ -557,12 +558,38 @@ function goNewRoad() { if (!pendingRoad) return; loadRoad(pendingRoad); pendingR
 function checkUnlock() {
   const before = save.open | 0, now = Math.min(ROADS.length - 1, RREcon.unlocked ? RREcon.unlocked(save) : (0));
   if (now <= before) return 0;
-  save.open = now; save.road = now;
+  save.open = now; // (save.road moves when the new road loads: goNewRoad)
   return now;
 }
 // Switch to road i: its things, scenery, sky and backdrop. Only one road's pieces are ever kept.
-function loadRoad(i) {
+// Each road has its own Launcher, Coins and Car levels (only coins carry over): save.launcher, save.income and
+// save.car are the loaded road's, and the others wait in save.roads[i].lv. save.car is then that road's car stage,
+// 0 (bare frame) to 10. (Switched on once economy.js knows about it: RREcon.perRoad.)
+const PER_ROAD_LV = !!RREcon.perRoad, LV = ['launcher', 'income', 'car'];
+function swapLevels(from, to) {
+  if (!PER_ROAD_LV || from === to) return;
+  roadSave(from).lv = Object.fromEntries(LV.map(k => [k, save[k] | 0]));
+  const lv = roadSave(to).lv || {};
+  for (const k of LV) save[k] = lv[k] | 0;
+}
+// A save from before per-road levels: its Launcher and Coins levels stay with the first road (where they were
+// bought, clamped to one road's worth), every road after starts fresh, and each road's car is as far built as it was
+// (oldCar counted 10 a road).
+if (PER_ROAD_LV && !save.perRoad) {
+  const open = save.open | 0, here = save.road | 0, oldCar = save.car | 0;
+  for (let r = 0; r <= open; r++) {
+    const rs = roadSave(r), carDone = oldCar >= 10 * (r + 1);
+    const cap = k => RREcon.perRoad(k); // Meadow keeps what it had, up to one road's levels (no refund)
+    rs.lv = r === 0 ? { launcher: Math.min(save.launcher | 0, cap('launcher')), income: Math.min(save.income | 0, cap('income')), car: Math.min(10, oldCar) }
+      : { launcher: 0, income: 0, car: carDone ? 10 : Math.max(0, oldCar - 10 * r) };
+  }
+  for (const k of LV) save[k] = roadSave(here).lv[k] | 0;
+  save.perRoad = Date.now();
+  store();
+}
+function loadRoad(i, first) {
   i = clamp(i | 0, 0, ROADS.length - 1);
+  if (!first) swapLevels(roadNow, i);
   roadNow = i; ROAD = ROADS[i]; save.road = i; save.best = roadSave(i).best;
   buildThings(); markThings(); thingAt = 0; near.clear();
   for (const m of pieces.values()) m.free(); pieces.clear();
@@ -900,7 +927,7 @@ const garage = RRGarage({
   onBack: () => { reset(); setMode('title'); },
   extra: extraOf, roadName: r => ROADS[r]?.name || 'the next road',
 });
-loadRoad(Math.min(save.road | 0, save.open | 0));
+loadRoad(Math.min(save.road | 0, save.open | 0), true); setCar();
 setMode('title');
 if (TV) startMusic();
 requestAnimationFrame(frame);
