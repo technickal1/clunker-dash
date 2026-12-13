@@ -14,8 +14,15 @@ const RREcon = (() => {
   // Extras are earned by playing, never bought outright and never used up: once earned they stay for good, and coins
   // make them better. Level 0 means not earned yet (it can't be bought); earning one sets level 1.
   // parts: how many pieces of it are hidden on the road; finding them all earns it (game.js places them).
+  // road: the road (0 = Meadow Hills) whose 3 parts earn it. Every extra works by itself once built; nothing to press.
+  // hint: what the end card says the run it is built.
   const EXTRAS = {
-    glider: { name: 'Glider', parts: 3, partNames: ['Left wing', 'Right wing', 'Frame'] },
+    glider: { name: 'Glider', full: 'hang glider', road: 0, parts: 3, partNames: ['Left wing', 'Right wing', 'Frame'], hint: 'Hit a ramp to fly.' },
+    turbo: { name: 'Turbo', full: 'turbo', road: 1, parts: 3, partNames: ['Nozzle', 'Tank', 'Spark plug'], hint: 'It fires by itself when a climb slows you.' },
+    plow: { name: 'Snowplow', full: 'snowplow', road: 2, parts: 3, partNames: ['Blade', 'Left arm', 'Right arm'], hint: 'Snow, bushes and cones can\'t slow you now.' },
+    bounce: { name: 'Springs', full: 'bounce springs', road: 3, parts: 3, partNames: ['Front spring', 'Back spring', 'Pump'], hint: 'Every landing bounces you on.' },
+    chute: { name: 'Parachute', full: 'parachute', road: 4, parts: 3, partNames: ['Canopy', 'Lines', 'Pack'], hint: 'It opens by itself when you fall.' },
+    shield: { name: 'Shield', full: 'heat shield', road: 5, parts: 3, partNames: ['Nose plate', 'Side plates', 'Cooler'], hint: 'Nothing can crash your car now.' },
   };
   const MAX = { launcher: 8 * ROADS, car: PER_ROAD * ROADS, income: 5 * ROADS, glider: 5 };
   const clampRoad = r => Math.max(0, Math.min(ROADS - 1, r | 0));
@@ -57,6 +64,8 @@ const RREcon = (() => {
   const BASE = { launcher: 80, car: 100, income: 150, glider: 400 };
   const GROW = { launcher: 1.15, car: 1.15, income: 1.2, glider: 1.6 };
   const SCALE = [2.2, 21.8, 58.3, 135, 280, 532]; // each road's prices, from what it pays (tools/econ-calibrate.js --prices)
+  // Extras: 5 levels each, priced like the road they're found on (the glider's 400 on Meadow Hills, scaled up).
+  for (const [k, x] of Object.entries(EXTRAS)) { MAX[k] = 5; BASE[k] = Math.round(400 * SCALE[x.road] / SCALE[0]); GROW[k] = 1.6; }
   const friendly = v => v < 100 ? Math.round(v / 5) * 5 : v < 1000 ? Math.round(v / 10) * 10 : v < 10000 ? Math.round(v / 50) * 50 : v < 100000 ? Math.round(v / 500) * 500 : Math.round(v / 5000) * 5000;
   // How many levels of an upgrade the open roads allow. A car built but stuck short of the finish may also take the
   // next road's Launcher levels, so a family that can't reach the finish yet always has a way to get there.
@@ -91,6 +100,7 @@ const RREcon = (() => {
   // lv is the save, or anything with the levels; lv.road picks the road's surface.
   function stats(lv) {
     const L = lv.launcher | 0, C = Math.min(lv.car | 0, MAX.car), I = lv.income | 0, G = Math.min(lv.glider | 0, MAX.glider), road = clampRoad(lv.road);
+    const X = k => Math.min(lv[k] | 0, MAX[k]), pick = (k, a) => X(k) ? a[X(k) - 1] : 0; // an extra's level, and its number at that level
     const launch = spring(L) * carMult(C);
     const roll = ROLL[road] * Math.pow(.985, Math.max(0, C - PER_ROAD * road)); // a better car than the road's own rolls on
     return {
@@ -107,6 +117,18 @@ const RREcon = (() => {
       // the car's launch speed, and the air takes most of what the road would, so gliding carries the car well
       // but never skips a whole road, however fast the car.
       glide: G ? { time: Math.min(2.6 + .6 * (G - 1), (.06 + .015 * G) * LENGTH[road] / launch), sink: [1.5, 1.3, 1.1, .95, .8][G - 1], drag: roll * (.8 - .05 * (G - 1)) } : null,
+      // The road extras, null until built. Turbo: fires by itself when a climb has slowed the car, pushing (m/s²) for
+      // time (s), charges times a run.
+      turbo: X('turbo') ? { push: pick('turbo', [4, 5, 6, 7, 8]), time: 1.5, charges: pick('turbo', [1, 1, 2, 2, 3]) } : null,
+      // Snowplow: snow, bushes and cones take no speed; drag is how much of the grass's (and snow's) drag is left.
+      plow: X('plow') ? { drag: pick('plow', [.7, .55, .42, .32, .25]) } : null,
+      // Bounce springs: one hop after a landing, leaving the ground at hop (m/s) up; the hop lasts 2·hop/9.8 s.
+      bounce: X('bounce') ? { hop: pick('bounce', [4.6, 5.1, 5.6, 6.1, 6.6]) } : null,
+      // Parachute: opens by itself when the car falls fast; it then sinks no faster than sink (m/s), lands without the
+      // hard-landing bump, and pushes on by boost (m/s) when it touches down.
+      chute: X('chute') ? { sink: pick('chute', [3, 2.6, 2.3, 2, 1.8]), boost: pick('chute', [.5, 1, 1.5, 2, 2.5]) } : null,
+      // Heat shield: a crash into a tree, rock or lava dents nothing and keeps this share of the speed.
+      shield: X('shield') ? { keep: pick('shield', [.6, .7, .78, .86, .94]) } : null,
     };
   }
 
@@ -134,10 +156,11 @@ const RREcon = (() => {
     save.coins -= cost; save[kind] = (save[kind] | 0) + 1;
     return { kind, level: save[kind], cost, rebuilt: -1, built: kind === 'car' && carOf(save).stage === PER_ROAD };
   }
-  // The cheapest thing to buy next, and how many coins short of it the save is (0 = can buy now).
-  function next(save) {
+  // The cheapest thing to buy next, and how many coins short of it the save is (0 = can buy now). kinds: what the garage
+  // offers (on a road, the three upgrades and that road's extra: see shop()).
+  function next(save, kinds = UPGRADES) {
     let best = null;
-    for (const k of UPGRADES) { const p = priceNow(save, k); if (p < Infinity && (!best || p < best.cost)) best = { kind: k, cost: p }; }
+    for (const k of kinds) { const p = priceNow(save, k); if (p < Infinity && (!best || p < best.cost)) best = { kind: k, cost: p }; }
     if (best) best.short = Math.max(0, best.cost - (save.coins | 0));
     return best;
   }
@@ -148,9 +171,10 @@ const RREcon = (() => {
     for (let l = PER_ROAD; l < Math.min(oldCar | 0, 25); l++) sum += friendly(100 * Math.pow(1.25, 10) * Math.pow(1.12, l - 10));
     return sum;
   }
+  const shop = extra => [...KINDS, extra in EXTRAS ? extra : 'glider']; // what a road's garage sells
   return {
     KINDS, EXTRAS, UPGRADES, ROADS, PER_ROAD, PER, CAR_EVERY, TIERS, LENGTH, MAX, BASE, GROW, SCALE, CAR_STEP, PAY, ROLL,
-    price, cap, spring, tier, carOf, carCap, unlocked, toUnlock, pay, timeBonus, stats, canBuy, buy, next, found, hasPart, findPart, refund,
+    shop, price, cap, spring, tier, carOf, carCap, unlocked, toUnlock, pay, timeBonus, stats, canBuy, buy, next, found, hasPart, findPart, refund,
   };
 })();
 if (typeof module !== 'undefined') module.exports = RREcon;

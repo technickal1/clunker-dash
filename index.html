@@ -105,7 +105,7 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 .upBand{height:calc(14*var(--u));margin:calc(-6*var(--u)) 0 calc(2*var(--u));border-radius:calc(7*var(--u))}
 [data-kind=launcher] .upBand{background:repeating-linear-gradient(135deg,#ffc83d 0 calc(12*var(--u)),#2a2a30 calc(12*var(--u)) calc(24*var(--u)))}
 [data-kind=car] .upBand{background:repeating-conic-gradient(#fff 0 25%,#e8683a 0 50%) 0 0/calc(14*var(--u)) calc(14*var(--u))}
-[data-kind=glider] .upBand{background:repeating-linear-gradient(90deg,#5fd3e8 0 calc(10*var(--u)),#fff calc(10*var(--u)) calc(14*var(--u)),#f06046 calc(14*var(--u)) calc(24*var(--u)))}
+[data-kind=glider] .upBand,.up.extra .upBand{background:repeating-linear-gradient(90deg,#5fd3e8 0 calc(10*var(--u)),#fff calc(10*var(--u)) calc(14*var(--u)),#f06046 calc(14*var(--u)) calc(24*var(--u)))}
 .up.locked{border-style:dashed}.up.locked .upBuy{background:none;color:#cfe0ff}
 [data-kind=income] .upBand{background:radial-gradient(circle,#ffc83d 40%,transparent 45%) 0 0/calc(14*var(--u)) calc(14*var(--u)),#34466e}
 .upHead{display:flex;align-items:baseline;gap:calc(10*var(--u));font-size:calc(40*var(--u));line-height:1}
@@ -180,5 +180,5 @@ body[data-mode=garage] #pop{top:14%}
 </div>
 <div id="nogl" hidden>This device can't draw the game (WebGL is off).</div>
 <script>if(window.rrTV)document.body.classList.add('tv')</script>
-<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="roads.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="game.js"></script>
+<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="roads.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="extras.js"></script><script src="game.js"></script>
 </body></html>
