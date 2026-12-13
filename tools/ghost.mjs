@@ -23,7 +23,7 @@ async function run(power, shot) {
   await pg.keyboard.down('Enter');
   await pg.waitForFunction(p => rrDebug.S.mode === 'pull' && rrDebug.S.power > p, power, { timeout: 8000, polling: 'raf' });
   await pg.keyboard.up('Enter');
-  let seen = false;
+  let seen = false; const f0 = await R(() => rrDebug.bestFrames);
   for (let i = 0; i < 400; i++) {
     await wait(100);
     const s = await R(() => ({ m: rrDebug.S.mode, on: rrDebug.bestOn, ahead: rrDebug.bestOn ? rrDebug.seats[0].bestAt[2] - rrDebug.S.d : 0 }));
@@ -31,7 +31,8 @@ async function run(power, shot) {
     if (s.on && s.ahead > 14 && shot) { await pg.screenshot({ path: path.join(ROOT, 'tools/out/' + shot) }); shot = ''; }
     if (s.m === 'end') break;
   }
-  return { seen, d: await R(() => rrDebug.S.d) };
+  // (a frame-by-frame count: a quick car can pass the ghost between two looks from here)
+  return { seen: seen || (await R(() => rrDebug.bestFrames)) > f0, d: await R(() => rrDebug.S.d) };
 }
 check((await R(() => rrDebug.ghost())) === null, 'a new game has no ghost');
 const r1 = await run(.95);

@@ -1596,12 +1596,12 @@ function bestPose(mix, myD) {
   q.a = .45 * clamp((q.d - cam.z - 3) / 7, 0, 1); if (q.a < .05) return null; // fading as it comes up to the camera
   return q;
 }
-const mGh = M4.make();
+const mGh = M4.make(); let bestFrames = 0; // (frames that drew a best-run ghost, for the tests)
 function drawBest(q) {
   M4.place(mGh, surf(curveX, q.d) - q.u, q.y, q.d, q.yaw, q.pitch, 0);
   gfx.draw(carModel.body, mGh);
   for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, -q.d * 2.5); gfx.draw(wheelMesh, M4.mul(mWheel, mGh, mTmp)); }
-  seat.bestOn = true; seat.bestAt = [mGh[12], mGh[13] + carModel.top + .6, mGh[14]]; // where its star goes
+  seat.bestOn = true; bestFrames++; seat.bestAt = [mGh[12], mGh[13] + carModel.top + .6, mGh[14]]; // where its star goes
 }
 // a gold star over the best-run ghost, in this view (a lane, or the whole screen)
 let soloBox = null;
@@ -1815,7 +1815,7 @@ reset(); setMode('title'); // (reset gives the extras their per-run state: witho
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { get S() { return S; }, ghost: () => myGhost(), get bestOn() { return !!seat.bestOn; }, get sfx() { return sfx; }, get seats() { return seats; }, useSeat, phones: { ...phoneLink, sent: n => sentTo.get(n) || [], fake() { host = { send: (n, t) => { const a = sentTo.get(n) || []; a.push(t); if (a.length > 60) a.shift(); sentTo.set(n, a); } }; } }, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
+window.rrDebug = { get S() { return S; }, ghost: () => myGhost(), get bestOn() { return !!seat.bestOn; }, get bestFrames() { return bestFrames; }, get sfx() { return sfx; }, get seats() { return seats; }, useSeat, phones: { ...phoneLink, sent: n => sentTo.get(n) || [], fake() { host = { send: (n, t) => { const a = sentTo.get(n) || []; a.push(t); if (a.length > 60) a.shift(); sentTo.set(n, a); } }; } }, hitOf: t => seat.hits[t.id], // when the current seat hit a road thing (0: not yet)
   save, stats, canGlide, setMode, action, press, visTris, hasPart: i => RREcon.hasPart(save, ROAD.extra, i), get extra() { return extraOf(); }, econ: RREcon,
   get things() { return things; }, get road() { return roadNow; }, roads: ROADS,
   setRoad: i => { reset(); loadRoad(i); setCar(); }, // the bots pick a road between runs, like the title's picker
