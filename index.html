@@ -162,8 +162,43 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 body[data-mode=garage] #pop{top:14%}
 #endExtra{font-size:calc(32*var(--u));color:#cfe0ff}#endExtra.gold{color:#ffd75e}
 #endNext,#endMath{font-size:calc(30*var(--u));color:#cfe0ff}
-#turn{position:fixed;inset:0;z-index:20;background:#1d2b4a;display:none;place-content:center;text-align:center;gap:16px;font-size:24px;padding:24px}#turn b{font-size:64px}
-@media (orientation:portrait) and (pointer:coarse){#turn{display:grid}}
+/* On a phone or tablet held upright: "Playing on a TV? Use this phone as its controller" under the title's menu */
+#padLink{display:none;font-size:calc(28*var(--u));color:#cfe0ff;text-decoration:underline;text-underline-offset:.2em}
+@media (pointer:coarse) and (max-aspect-ratio:20/21){body:not(.tv) #padLink{display:block}}
+/* ---------- Portrait: a phone or tablet held upright (never the TV). The same screens, laid out for a 720x1280 screen
+   and scaled to fit; turning the device sideways goes back to the wide layout above. (game.js's portrait() agrees.) */
+@media (max-aspect-ratio:20/21){
+body:not(.tv){--u:min(calc(100vw / 720),calc(100vh / 1280));--bot:max(calc(36 * var(--u)),env(safe-area-inset-bottom))}
+/* the HUD: distance top left, speed top right, the road's progress bar across under them, pause beside the speed */
+body:not(.tv) #roadbar{left:var(--pad);right:var(--pad);width:auto;margin-left:0;top:calc(var(--top) + 236*var(--u))}
+body:not(.tv) #touchMenu{top:calc(var(--top) + 22*var(--u));right:calc(var(--pad) + 148*var(--u))}
+body:not(.tv) #prompt{bottom:calc(var(--bot) + 30*var(--u))}
+body:not(.tv) #power{bottom:calc(var(--bot) + 190*var(--u));height:calc(420*var(--u))}
+body:not(.tv) #pop{top:34%;font-size:calc(56*var(--u))}
+/* the title: the name at the top, the car turning in the middle, the menu and road picker at the bottom */
+body:not(.tv) #title{flex-direction:column;justify-content:flex-start;align-items:center;gap:calc(14*var(--u));padding:calc(var(--top) + 40*var(--u)) var(--pad) var(--bot)}
+body:not(.tv) #logo{display:contents}
+body:not(.tv) #logo h1{text-align:center}
+body:not(.tv) #titleMenu{margin-top:auto}
+body:not(.tv) #titleMenu button{min-width:calc(300*var(--u))}
+body:not(.tv) #titleNote{left:50%;transform:translateX(-50%);top:calc(var(--top) + 350*var(--u));bottom:auto;width:calc(600*var(--u));font-size:calc(24*var(--u))}
+body:not(.tv) #titleNote b{font-size:calc(30*var(--u))}
+/* playing with phones, on a tablet: the code beside the QR, across the bottom */
+body:not(.tv) #join{width:calc(640*var(--u));font-size:calc(24*var(--u));grid-template-columns:auto 1fr;column-gap:calc(22*var(--u));row-gap:calc(4*var(--u));padding:calc(16*var(--u)) calc(22*var(--u));justify-items:center}
+@media (max-width:600px){body:not(.tv) #join{display:none}} /* (a phone hosts no phones: it gets the link to steer a TV instead) */
+body:not(.tv) #joinQr{grid-row:1/6;grid-column:1;width:calc(160*var(--u));height:calc(160*var(--u))}
+/* the cards in the middle, narrower */
+body:not(.tv) .card{top:50%;min-width:calc(540*var(--u));max-width:calc(680*var(--u));padding:calc(28*var(--u)) calc(34*var(--u))}
+body:not(.tv) #endDist{font-size:calc(104*var(--u))}
+body:not(.tv) #slotList button{width:calc(580*var(--u))}
+body:not(.tv) #pause button,body:not(.tv) #settings button{width:calc(560*var(--u))}
+body:not(.tv) #settings button{min-height:calc(64*var(--u));font-size:calc(32*var(--u))}
+/* the garage: the four cards two by two, the car above them */
+body:not(.tv) #cards{display:grid;grid-template-columns:repeat(2,calc(318*var(--u)));gap:calc(20*var(--u));bottom:calc(var(--bot) + 120*var(--u))}
+body:not(.tv) .up{width:auto;gap:calc(6*var(--u));padding:calc(12*var(--u)) calc(16*var(--u))}
+body:not(.tv) .upArt{height:calc(88*var(--u))}body:not(.tv) .upSub{min-height:0}
+body:not(.tv) #garageGo{bottom:var(--bot);min-width:calc(560*var(--u))}
+}
 #nogl{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:calc(40*var(--u));padding:var(--pad)}
 </style></head><body>
 <canvas id="view"></canvas>
@@ -177,7 +212,7 @@ body[data-mode=garage] #pop{top:14%}
 <div id="pop" class="out" hidden></div>
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
-  <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel half">Settings</button><button data-do="slots" class="panel half">Games</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div></div>
+  <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel half">Settings</button><button data-do="slots" class="panel half">Games</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div><a id="padLink" href="controller.html">Playing on a TV? Steer it from here</a></div>
   <div id="titleNote" class="panel" hidden></div><div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
 </div>
 <div id="end" class="card panel" hidden>
@@ -194,7 +229,6 @@ body[data-mode=garage] #pop{top:14%}
   <h2>Paused</h2>
   <button data-do="resume">Keep going</button><button data-do="restart">Start the run again</button><button data-do="settings">Settings</button><button data-do="title">Title screen</button><button data-do="quit" id="quitBtn">Leave the game</button>
 </div>
-<div id="turn"><b>↻</b>Turn your phone sideways to play.<br>Or open the controller to steer the TV.</div>
 <div id="update" hidden><div class="upd"><svg id="updIcon" viewBox="-110 -90 220 180" aria-hidden="true"><g class="gear" fill="#ffc83d"><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(0)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(45)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(90)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(135)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(180)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(225)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(270)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(315)"/><circle r="46"/><circle r="18" fill="#1d2b4a"/></g><g class="gear2" fill="#5fd3e8" transform="translate(70 38)"><g><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(0)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(45)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(90)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(135)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(180)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(225)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(270)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(315)"/><circle r="46"/><circle r="18" fill="#1d2b4a"/></g></g><g transform="translate(-58 52)"><g class="car"><rect x="-38" y="-22" width="76" height="22" rx="7" fill="#e8683a"/><rect x="-20" y="-38" width="40" height="18" rx="6" fill="#e8683a"/><rect x="-14" y="-34" width="28" height="11" rx="3" fill="#cfe0ff"/><circle cx="-22" cy="2" r="11" fill="#22283a"/><circle cx="22" cy="2" r="11" fill="#22283a"/><circle cx="-22" cy="2" r="4" fill="#cfd3dc"/><circle cx="22" cy="2" r="4" fill="#cfd3dc"/></g></g></svg><h2 id="updHead">Updating…</h2><p id="updSub">Back in a moment!</p><ul id="updList"></ul></div></div>
 <div id="slots" class="card panel" hidden><h2 id="slotsHead">Games</h2><div id="slotList"></div><p id="slotNote"></p></div>
 <div id="settings" class="card panel" hidden>
