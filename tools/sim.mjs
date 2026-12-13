@@ -316,19 +316,20 @@ try {
   }
   // Each road as it opens: the car that just opened it, with no glider and with a full one
   if (ROADS.length > 1 && dbg.setRoad) {
-    P(`## Each road when it opens (the car that opened it; glider off vs maxed)`);
+    P(`## Each road when it opens (the car that opened it; glider off vs maxed vs every extra maxed)`);
     P(`Levels come from the average bot's careers when they opened the road, or Car at 10 a road otherwise. Meters, and the share of runs that finish.`);
     P();
-    P(`| Road | Length m | Levels L/C/I | Pro, no glider | Pro, full glider | Kid, no glider | Kid, full glider | Longest glide m |`);
-    P(`| --- | --- | --- | --- | --- | --- | --- | --- |`);
+    P(`| Road | Length m | Levels L/C/I | Pro, no glider | Pro, full glider | Pro, every extra maxed | Kid, no glider | Kid, full glider | Kid, every extra maxed | Longest glide m |`);
+    P(`| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |`);
     report.roads = [];
     for (let i = 0; i < ROADS.length; i++) {
       const op = (report.careers.average || []).map(c => c.opened.find(o => o.road === i)).filter(Boolean);
       const lv = op.length ? { launcher: median(op.map(o => o.levels.launcher)), car: median(op.map(o => o.levels.car)), income: median(op.map(o => o.levels.income)) } : guessLevels(i);
       const n = QUICK ? 2 : 4, row = { road: i, lv, pro0: probe('pro', i, lv, 0, n), proG: probe('pro', i, lv, MAX_GLIDER, n), kid0: probe('kid', i, lv, 0, n), kidG: probe('kid', i, lv, MAX_GLIDER, n) };
+      const allX = { ...lv, ...Object.fromEntries(EXTRAS.map(k => [k, ECON?.MAX?.[k] ?? 5])) }; row.proX = probe('pro', i, allX, MAX_GLIDER, n); row.kidX = probe('kid', i, allX, MAX_GLIDER, n);
       report.roads.push(row);
       const f = x => `${x.dist} (${Math.round(x.finished * 100)}%)`;
-      P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${lv.launcher}/${lv.car}/${lv.income}${op.length ? '' : ' (guess)'} | ${f(row.pro0)} | ${f(row.proG)} | ${f(row.kid0)} | ${f(row.kidG)} | ${Math.max(row.proG.maxGlide, row.kidG.maxGlide)} |`);
+      P(`| ${i + 1} ${ROADS[i].name} | ${roadLen(i)} | ${lv.launcher}/${lv.car}/${lv.income}${op.length ? '' : ' (guess)'} | ${f(row.pro0)} | ${f(row.proG)} | ${f(row.proX)} | ${f(row.kid0)} | ${f(row.kidG)} | ${f(row.kidX)} | ${Math.max(row.proG.maxGlide, row.kidG.maxGlide)} |`);
     }
     P();
   }
