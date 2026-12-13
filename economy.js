@@ -45,7 +45,7 @@ const RREcon = (() => {
   // 1/K, so the same levels reach the same share of every road, and a run on Volcano lasts only about a third longer
   // than on Meadow Hills (not four times).
   const K = LENGTH.map(l => l / LENGTH[0]);
-  const SPEED = [1.1, 1.32, 1.32, 1.43, 1.27, 1.52]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
+  const SPEED = [1.1, 1.38, 1.32, 1.52, 1.2, 1.52]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
   const ROLL = K.map(k => 1.15 * Math.sqrt(k));
   const DRAG = K.map(k => .0002 / k);
   // A road's levels: the flat fields for the road being played, save.roads[r].lv for the others.
