@@ -779,6 +779,7 @@ function back() {
   else setMode('pause');
 }
 function press(key, down) {
+  if (!$('update').hidden && $('update').classList.contains('done')) { if (down) $('update').hidden = true; return; } // any key closes "Updated!"
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
@@ -794,6 +795,18 @@ function press(key, down) {
   if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
   if (items.length && S.mode === 'settings' && (key === 'ArrowLeft' || key === 'ArrowRight')) { const b = items[menuAt]; if (b && b.dataset.do !== 'done') choose(b.dataset.do); }
 }
+// The TV's update screen. install.sh asks the running app to show it (with the update's top three changes) just
+// before it installs the new version, so the game doesn't just vanish, and opens the new one with ?updated, which shows
+// "Updated!" and the same list (update.txt, from tv/update-notes.txt) until a key is pressed or 10 s pass.
+function showUpdate(done, notes) {
+  $('updHead').textContent = done ? 'Updated!' : 'Updating…';
+  $('updSub').textContent = done ? 'What\'s new:' : 'Back in a moment! What\'s new:';
+  $('updList').innerHTML = notes.slice(0, 3).map(n => `<li>${n.replace(/[<>&]/g, '')}</li>`).join('');
+  $('update').hidden = false; $('update').classList.toggle('done', done);
+  if (done) setTimeout(() => { $('update').hidden = true; }, 10000);
+}
+window.rrUpdating = notes => showUpdate(false, String(notes || '').split('|').map(s => s.trim()).filter(Boolean));
+if (/[?&]updated\b/.test(location.search)) fetch('update.txt').then(r => r.ok ? r.text() : '').then(t => { const n = t.split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('#')); if (n.length) showUpdate(true, n); }).catch(() => {});
 // The TV app: every remote and game controller.
 window.onRemoteKey = (player, key, down) => press(key, down);
 const KEYS = { ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown', Enter: 'Enter', ' ': 'Enter', Escape: 'Back', Backspace: 'Back', p: 'Back' };

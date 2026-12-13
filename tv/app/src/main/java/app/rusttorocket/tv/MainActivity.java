@@ -154,6 +154,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // install.sh, just before installing a new version: show the update screen with its top changes ("a|b|c")
+        if (intent.hasExtra("updating") && web != null) {
+            String notes = intent.getStringExtra("updating");
+            web.evaluateJavascript("window.rrUpdating&&rrUpdating(" + org.json.JSONObject.quote(notes == null ? "" : notes) + ")", null);
+            return;
+        }
         if (intent.hasExtra("page")) open(intent);
     }
 
