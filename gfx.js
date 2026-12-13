@@ -83,12 +83,21 @@ class Mesh {
       for (const x of [-w / 2, w / 2]) { this.tri(p(a, r, x), p(b, r, x), [x, 0, 0], tire, m); this.tri(p(a, r * .6, x * 1.04), p(b, r * .6, x * 1.04), [x * 1.04, 0, 0], cap, m); }
     }
   }
-  /** A lumpy ball, for treetops and bushes. */
-  blob(x, y, z, rx, ry, col, seed = 0) {
-    const N = 6, top = [x, y + ry, z], bot = [x, y - ry * .7, z], ring = [];
-    for (let i = 0; i < N; i++) { const a = i / N * 6.2832 + hash(seed, i) * .4; ring.push([x + Math.cos(a) * rx, y + (hash(i, seed) - .5) * ry * .4, z + Math.sin(a) * rx]); }
-    const dark = col.map(v => v * .78), m = [x, y, z];
-    for (let i = 0; i < N; i++) { const a = ring[i], b = ring[(i + 1) % N]; this.tri(top, b, a, col, m); this.tri(bot, a, b, dark, m); }
+  /** A lumpy ball, for treetops and bushes: two rings of n points, so it reads round. */
+  blob(x, y, z, rx, ry, col, seed = 0, n = 8) {
+    const top = [x, y + ry, z], bot = [x, y - ry * .75, z], up = [], low = [], m = [x, y, z];
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 6.2832 + hash(seed, i) * .35, j = .88 + hash(i, seed) * .24;
+      up.push([x + Math.cos(a + .3) * rx * .72 * j, y + ry * .55 + (hash(i + 7, seed) - .5) * ry * .15, z + Math.sin(a + .3) * rx * .72 * j]);
+      low.push([x + Math.cos(a) * rx * j, y + (hash(i, seed + 3) - .5) * ry * .3, z + Math.sin(a) * rx * j]);
+    }
+    const lit = col.map(v => Math.min(255, v * 1.12)), dark = col.map(v => v * .78);
+    for (let i = 0; i < n; i++) {
+      const k = (i + 1) % n;
+      this.tri(top, up[k], up[i], lit, m);
+      this.tri(up[i], up[k], low[k], col, m); this.tri(up[i], low[k], low[i], col, m);
+      this.tri(bot, low[i], low[k], dark, m);
+    }
   }
   get count() { return this.f.length / 3; }
 }

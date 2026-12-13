@@ -21,7 +21,11 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 #hud{position:fixed;inset:0;pointer-events:none}
 #left{position:absolute;left:var(--pad);top:var(--top)}
 #dist{font-size:calc(64*var(--u));font-weight:800;line-height:1;will-change:contents}
-#coins{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(34*var(--u));font-weight:800;color:#ffd75e}
+#coins{display:flex;align-items:center;gap:calc(8*var(--u));margin-top:calc(10*var(--u));font-size:calc(30*var(--u));font-weight:700;color:#ffe39a}
+.label{font-size:calc(28*var(--u));font-weight:700;color:#d6e4ff;line-height:1;letter-spacing:.03em}
+.coin{display:inline-block;flex:none;width:.82em;height:.82em;border-radius:50%;background:#ffc83d;box-shadow:inset 0 0 0 .09em #c98a22,inset 0 0 0 .2em #ffe28a;vertical-align:-.1em}
+.pin{display:inline-block;flex:none;width:.72em;height:.96em;vertical-align:-.14em;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 32'%3E%3Cpath d='M12 1C6 1 1.5 5.6 1.5 11.4 1.5 19 12 31 12 31s10.5-12 10.5-19.6C22.5 5.6 18 1 12 1z' fill='%23ff5a4a' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='12' cy='11.5' r='4' fill='%23fff'/%3E%3C/svg%3E")}
+#bestPin{position:absolute;top:calc(-40*var(--u));left:0;font-size:calc(34*var(--u));transform:translateX(-50%)}
 #speedo{position:absolute;right:var(--pad);top:var(--top);width:calc(128*var(--u));height:calc(128*var(--u));border-radius:50%;display:grid;place-content:center;text-align:center;line-height:.9}
 #speed{font-size:calc(56*var(--u));font-weight:800}#speedo small{font-size:calc(28*var(--u));color:#cfe0ff}
 #roadbar{position:absolute;left:50%;top:calc(var(--top) + 26*var(--u));width:calc(560*var(--u));margin-left:calc(-280*var(--u))}
@@ -76,9 +80,9 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 </style></head><body>
 <canvas id="view"></canvas>
 <div id="hud" hidden>
-  <div id="left" class="out"><div id="dist">0 m</div><div id="coins">🪙 <span id="coinCount">0</span></div></div>
-  <div id="roadbar" class="out"><div id="track"><div id="flags"></div><div id="markerRun"><div id="marker"></div></div></div><div id="roadName"></div></div>
-  <div id="speedo" class="panel"><span id="speed">0</span><small id="speedUnit">mph</small></div>
+  <div id="left" class="out"><div id="dist">0</div><div class="label">distance</div><div id="coins"><i class="coin"></i><span id="coinCount">0</span></div></div>
+  <div id="roadbar" class="out"><div id="track"><div id="flags"></div><i id="bestPin" class="pin" hidden></i><div id="markerRun"><div id="marker"></div></div></div><div id="roadName"></div></div>
+  <div id="speedo" class="panel"><span id="speed">0</span><small>speed</small></div>
 </div>
 <div id="power" hidden><div id="powerGold"></div><div id="powerFill"></div></div>
 <div id="prompt" class="panel" hidden></div>
@@ -90,7 +94,7 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 </div>
 <div id="end" class="card panel" hidden>
   <h2 id="endTitle">Nice run!</h2><div id="endDist">0 m</div>
-  <div class="row"><span>🪙 <b id="endCoins">+0</b></span><span id="endTop"></span></div>
+  <div class="row"><span><i class="coin"></i> <b id="endCoins">+0</b></span><span id="endTop"></span></div>
   <div id="endBest"></div><div class="hint" id="again">Press OK to go again</div>
 </div>
 <div id="pause" class="card panel" hidden>
@@ -100,7 +104,7 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 <div id="turn"><b>↻</b>Turn your phone sideways to play.<br>Or open the controller to steer the TV.</div>
 <div id="settings" class="card panel" hidden>
   <h2>Settings</h2>
-  <button data-do="units">Speed: <span id="setUnits">Miles per hour</span></button>
+  <button data-do="units">Units: <span id="setUnits">Miles and feet</span></button>
   <button data-do="music">Music: <span id="setMusic">On</span></button>
   <button data-do="done">Done</button>
 </div>
