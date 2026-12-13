@@ -5,6 +5,7 @@
 const E = require('../economy.js');
 // try other prices without editing economy.js: BASE=60,80,120 GROW=1.25,1.25,1.3 node tools/econ-sim.js
 if (process.env.BASE) process.env.BASE.split(',').forEach((v, i) => E.BASE[E.KINDS[i]] = +v);
+if (process.env.TAPER) { const [t, l] = process.env.TAPER.split(','); E.setTaper(+t, +l); }
 if (process.env.GROW) process.env.GROW.split(',').forEach((v, i) => E.GROW[E.KINDS[i]] = +v);
 const { run } = require('./physics-sim.js');
 const PLAYERS = {
@@ -28,6 +29,7 @@ function session(player, shop, runs = 40, seed = 7) {
     if (res.finished && !out.finishRun) out.finishRun = n;
     let bought = 0, k;
     while ((k = shop(s))) { const b = E.buy(s, k); bought++; if (b.rebuilt > 0) out.rebuild[b.rebuilt] = n; }
+    if (!E.next(s)) { out.maxRun = out.maxRun || n; break; } // everything bought: nothing left to wait for
     out.buys.push(bought);
     out.dry = bought ? 0 : out.dry + 1; out.worstDry = Math.max(out.worstDry, out.dry);
   }
@@ -37,7 +39,7 @@ function session(player, shop, runs = 40, seed = 7) {
 const RUNS = +process.argv[2] || 30;
 for (const p of Object.keys(PLAYERS)) for (const sh of Object.keys(SHOPPERS)) {
   const o = session(p, SHOPPERS[sh], RUNS);
-  const noBuy = o.buys.filter(b => !b).length;
-  console.log(`${p.padEnd(8)} ${sh.padEnd(12)} runs w/o a buy ${noBuy}/${RUNS}, longest dry ${o.worstDry} | wagon run ${o.rebuild[1] || '-'}, truck ${o.rebuild[2] || '-'}, hatch ${o.rebuild[3] || '-'} | finish run ${o.finishRun || '-'} | end L${o.save.launcher} C${o.save.car} I${o.save.income}`);
+  const noBuy = o.buys.filter(b => !b).length, played = o.buys.length;
+  console.log(`${p.padEnd(8)} ${sh.padEnd(12)} runs w/o a buy ${noBuy}/${played}, longest dry ${o.worstDry} | wagon run ${o.rebuild[1] || '-'}, truck ${o.rebuild[2] || '-'}, hatch ${o.rebuild[3] || '-'} | finish run ${o.finishRun || '-'} | all bought ${o.maxRun || '-'} | end L${o.save.launcher} C${o.save.car} I${o.save.income}`);
   if (process.env.V) console.log('   dist ' + o.dist.join(' ') + '\n   buys ' + o.buys.join(' '));
 }

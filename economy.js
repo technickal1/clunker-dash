@@ -10,11 +10,16 @@ const RREcon = (() => {
   // Price of going from level n to n+1: base * grow^n, then rounded to a friendly number.
   const BASE = { launcher: 80, car: 100, income: 150 };
   const GROW = { launcher: 1.25, car: 1.25, income: 1.3 };
+  let TAPER = 10, LATE = 1.12; // from level 10 on, each level costs ×1.12 more instead
   const friendly = v => v < 100 ? Math.round(v / 5) * 5 : v < 1000 ? Math.round(v / 10) * 10 : v < 10000 ? Math.round(v / 50) * 50 : Math.round(v / 500) * 500;
   function price(kind, level) {
     if (!(kind in MAX)) throw new Error('no upgrade called ' + kind);
     level = level | 0;
-    return level >= MAX[kind] ? Infinity : friendly(BASE[kind] * Math.pow(GROW[kind], level));
+    if (level >= MAX[kind]) return Infinity;
+    // past TAPER levels prices climb more gently: runs stop paying more once the road is finished, so a steep curve
+    // there means runs with nothing to buy
+    const steep = Math.min(level, TAPER), gentle = level - steep;
+    return friendly(BASE[kind] * Math.pow(GROW[kind], steep) * Math.pow(LATE, gentle));
   }
   const tier = car => Math.min(TIERS - 1, Math.floor((car | 0) / CAR_EVERY));
   // What the levels do to the car. lv is the save, or anything with launcher, car and income levels.
@@ -45,6 +50,6 @@ const RREcon = (() => {
     if (best) best.short = Math.max(0, best.cost - (save.coins | 0));
     return best;
   }
-  return { KINDS, CAR_EVERY, TIERS, MAX, BASE, GROW, price, tier, stats, canBuy, buy, next };
+  return { KINDS, CAR_EVERY, TIERS, MAX, BASE, GROW, price, setTaper(t, l) { TAPER = t; LATE = l; }, tier, stats, canBuy, buy, next };
 })();
 if (typeof module !== 'undefined') module.exports = RREcon;
