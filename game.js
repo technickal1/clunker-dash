@@ -607,13 +607,13 @@ function frame(now) {
 // ---------- Start ----------
 $('roadName').textContent = ROAD.name;
 const flagMarks = $('flags');
-ROAD.flags.forEach((f, i) => { const e = document.createElement('i'); e.style.left = (f / ROAD.flags[ROAD.flags.length - 1] * 100) + '%'; e.textContent = i === ROAD.flags.length - 1 ? '🏁' : '⚑'; flagMarks.append(e); });
+{ const e = document.createElement('i'); e.style.left = '100%'; e.textContent = '🏁'; flagMarks.append(e); } // only the finish on the bar; the best pin is the other mark
 function showBest() {
   $('titleBest').innerHTML = save.best ? PIN + ' Best ' + fmt(distOf(save.best)) + ' ' + distUnit() + ' &nbsp; ' + COIN + ' ' + fmt(save.coins) : '';
   const pin = $('bestPin'), total = ROAD.flags[ROAD.flags.length - 1], at = clamp(save.best / total, 0, 1);
   pin.hidden = !save.best; pin.style.left = at * 100 + '%';
-  // a flag under the pin hides, so the two don't overlap; the pin marks the spot
-  [...$('flags').children].forEach((e, i) => { e.style.visibility = save.best && Math.abs(ROAD.flags[i] / total - at) < .045 ? 'hidden' : ''; });
+  // near the finish, the pin stands in for the checkered flag
+  for (const e of $('flags').children) e.style.visibility = save.best && at > .955 ? 'hidden' : '';
   $('coinCount').textContent = fmt(save.coins); shown.coins = -1;
 }
 showBest();
