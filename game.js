@@ -15,7 +15,7 @@ const SAVE_KEY = 'rr-save';
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
 const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
-const settings = Object.assign({ units: 'mph', music: true }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+const settings = Object.assign({ units: 'mph', music: true, launch: 'tap' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -42,6 +42,8 @@ const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0
 const slopeAt = d => roadY(d + .5) - roadY(d - .5);
 // The road is drawn straight between rows 5 m apart; things on it follow those straight pieces, not the smooth curve.
 const surf = (f, d) => { const a = Math.floor(d / 5) * 5, t = (d - a) / 5; return f(a) * (1 - t) + f(a + 5) * t; };
+const OFF = RW + 19; // how far off the road the car can go before the hills stop it
+const COLS = [-170, -120, -82, -55, -38, -27, -19, -13, -RW - 1.5, RW + 1.5, 13, 19, 27, 38, 55, 82, 120, 170];
 const groundY = (u, d) => {
   const a = Math.abs(u); if (a < RW + 1.5) return roadY(d) - .04;
   const e = a - RW - 1.5;
@@ -51,6 +53,13 @@ const groundY = (u, d) => {
 // Coins come from distance (and flag bonuses), not pickups on the road.
 const PAY_PER_M = 1;
 
+// The ground as drawn: the terrain grid's corners, blended, so the car sits on what you see. u is scenery side (+ = world +x).
+function groundAt(u, d) {
+  let j = 0; while (j < COLS.length - 2 && u > COLS[j + 1]) j++;
+  const u0 = COLS[j], u1 = COLS[j + 1], tu = clamp((u - u0) / (u1 - u0), 0, 1);
+  const a = Math.floor(d / 5) * 5, td = (d - a) / 5, g = (uu, dd) => groundY(uu, dd);
+  return (g(u0, a) * (1 - tu) + g(u1, a) * tu) * (1 - td) + (g(u0, a + 5) * (1 - tu) + g(u1, a + 5) * tu) * td;
+}
 // ---------- Things on the road: boost strips to aim for, cones and puddles to dodge ----------
 // Steering well means going farther, and going farther is what pays.
 const BOOST = { hw: 1.1, hl: 2.5 }, PUDDLE = { hw: 1.7, hl: 2.3 }, CONE = { hw: .35, hl: .35 };
@@ -133,6 +142,17 @@ const carName = t => CARS[t]?.name || CAR_NAMES[t] || 'Rocket';
 
 // ---------- Scenery, built in 60 m pieces as the car goes ----------
 const CH = 60;
+// Trees, bushes and rocks for road piece k, the same every time: drawn by piece(), and what the car can crash into.
+function sceneryOf(k) {
+  const d0 = k * CH, out = [];
+  for (let n = 0; n < 40; n++) {
+    const side = n & 1 ? 1 : -1, far = hash(d0, n), u = side * (RW + 4 + far * far * 75), d = d0 + hash(n, d0) * CH, s = .8 + hash(d0 + 1, n) * .7, kind = hash(n, 7 + d0);
+    out.push({ n, u, d, s, kind: kind < .62 ? 'tree' : kind < .85 ? 'bush' : 'rock', round: kind < .3, r: kind < .62 ? .3 * s : kind < .85 ? 1 * s : .8 * s });
+  }
+  return out;
+}
+const near = new Map(); // piece -> the scenery close enough to the road to hit
+const hittable = k => { if (!near.has(k)) near.set(k, sceneryOf(k).filter(o => Math.abs(o.u) < OFF + 2)); return near.get(k); };
 function piece(k) {
   const m = new Mesh(), d0 = k * CH, STEP = 5, rows = CH / STEP, R = ROAD;
   const us = [-170, -120, -82, -55, -38, -27, -19, -13, -RW - 1.5, RW + 1.5, 13, 19, 27, 38, 55, 82, 120, 170];
@@ -149,14 +169,12 @@ function piece(k) {
     const y0 = roadY(da) + .02, y1 = roadY(db) + .02, E = .32;
     for (const [a, b, col] of [[-RW, -RW + E, [250, 250, 250]], [RW - E, RW, [250, 250, 250]], [-RW + E, RW - E, [118, 122, 134]]]) m.quad([ca + a, y0, da], [cb + a, y1, db], [cb + b, y1, db], [ca + b, y0, da], col, 'up');
     if (((da / STEP) | 0) % 2 === 0) { const de = da + 3, ce = curveX(de), ye = roadY(de) + .05; m.quad([ca - .14, y0 + .03, da], [ce - .14, ye, de], [ce + .14, ye, de], [ca + .14, y0 + .03, da], [255, 210, 70], 'up'); }
-    // red and white posts along both edges: the soft rails
-    if (((da / STEP) | 0) % 2 === 0) for (const s of [-1, 1]) { const x = ca + s * (RW + .7), y = roadY(da); m.box(x - .14, y, da - .14, x + .14, y + .5, da + .14, [240, 240, 240]); m.box(x - .15, y + .5, da - .15, x + .15, y + .85, da + .15, [222, 60, 50]); }
   }
-  for (let n = 0; n < 40; n++) { // trees, bushes and rocks
-    const side = n & 1 ? 1 : -1, far = hash(d0, n), u = side * (RW + 4 + far * far * 75), d = d0 + hash(n, d0) * CH, x = curveX(d) + u, y = groundY(u, d), s = .8 + hash(d0 + 1, n) * .7, kind = hash(n, 7 + d0);
-    if (kind < .62) tree(m, x, y, d, s, kind < .3, n + d0);
-    else if (kind < .85) m.blob(x, y + .5 * s, d, 1.1 * s, .7 * s, pick(R.leaves, n), n);
-    else { const c = 150 + hash(n, d) * 40; m.blob(x, y + .25 * s, d, .9 * s, .55 * s, [c, c - 4, c - 12], n); }
+  for (const o of sceneryOf(k)) { // trees, bushes and rocks
+    const x = curveX(o.d) + o.u, y = groundAt(o.u, o.d);
+    if (o.kind === 'tree') tree(m, x, y, o.d, o.s, o.round, o.n + d0);
+    else if (o.kind === 'bush') m.blob(x, y + .5 * o.s, o.d, 1.1 * o.s, .7 * o.s, pick(R.leaves, o.n), o.n);
+    else { const c = 150 + hash(o.n, o.d) * 40; m.blob(x, y + .25 * o.s, o.d, .9 * o.s, .55 * o.s, [c, c - 4, c - 12], o.n); }
   }
   for (let n = 0; n < 18; n++) { // grass tufts
     const u = (n & 1 ? 1 : -1) * (RW + 2 + hash(d0 + 3, n) * 22), d = d0 + hash(n + 9, d0) * CH, x = curveX(d) + u, y = groundY(u, d);
@@ -167,7 +185,7 @@ function piece(k) {
     const col = pick([[255, 240, 120], [255, 255, 255], [240, 120, 170], [170, 140, 255]], n + d0);
     m.tri([x - .3, y, d - .3], [x + .3, y, d - .3], [x, y, d + .35], col, 'flat'); m.tri([x - .3, y, d + .15], [x + .3, y, d + .15], [x, y, d - .45], col, 'flat');
   }
-  R.flags.forEach((fd, i) => { if (fd >= d0 && fd < d0 + CH) arch(m, fd, i === R.flags.length - 1); });
+  R.flags.forEach((fd, i) => { if (fd >= d0 && fd < d0 + CH) checkLine(m, fd, i === R.flags.length - 1); });
   if (k === 0 || k === -1) launchPad(m, k);
   return m;
 }
@@ -180,19 +198,30 @@ function tree(m, x, y, z, s, round, seed) {
   } else if (round) { m.blob(x, y + h + .9 * s, z, 1.5 * s, 1.3 * s, pick(R.leaves, seed), seed); m.blob(x, y + h + 2.2 * s, z, 1.05 * s, .9 * s, pick(R.leaves, seed + 1), seed + 1); }
   else m.blob(x, y + h + .5 * s, z, 2.5 * s, .75 * s, pick(R.leaves, seed + 2), seed);
 }
-// A flag arch over the road; the finish has a checkered banner.
-function arch(m, d, finish) {
-  const c = curveX(d), y = roadY(d), H = 6.2, poleCol = [245, 245, 245];
-  for (const s of [-1, 1]) m.box(c + s * (RW + .6) - .25, y, d - .25, c + s * (RW + .6) + .25, y + H, d + .25, poleCol);
-  if (finish) for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { const x0 = c - RW - .6 + i * (2 * RW + 1.2) / 12; m.box(x0, y + H - 1.6 + j * .8, d - .15, x0 + (2 * RW + 1.2) / 12, y + H - .8 + j * .8, d + .15, (i + j) & 1 ? [30, 30, 36] : [250, 250, 250]); }
-  else { m.box(c - RW - .6, y + H - 1.4, d - .15, c + RW + .6, y + H, d + .15, [255, 196, 50]); for (let i = 0; i < 6; i++) m.box(c - RW + i * 2.1, y + H - 1.15, d - .2, c - RW + i * 2.1 + .9, y + H - .25, d + .2, [240, 110, 40]); }
+// A checkpoint painted across the road: a row of gold and white tiles, or a black and white checker at the finish.
+function checkLine(m, d, finish) {
+  const n = 12, w = 2 * RW / n;
+  for (let r = 0; r < (finish ? 2 : 1); r++) for (let i = 0; i < n; i++) {
+    const za = d + r * .7, zb = za + .7, ya = surf(roadY, za) + .045, yb = surf(roadY, zb) + .045, ca = surf(curveX, za), cb = surf(curveX, zb), u0 = -RW + i * w, u1 = u0 + w;
+    const col = finish ? ((i + r) & 1 ? [30, 30, 36] : [250, 250, 250]) : (i & 1 ? [255, 200, 40] : [250, 250, 250]);
+    m.quad([ca + u0, ya, za], [cb + u0, yb, zb], [cb + u1, yb, zb], [ca + u1, ya, za], col, 'up');
+  }
 }
 // The launcher is just a spring and a small peg it pushes from, so the car stays in view.
+const PEG = -4.3; // the back stop the spring pushes from; the plate rests against the car's back bumper
 function launchPad(m, k) {
   if (k !== 0) return;
   const y = roadY(0);
-  m.box(-.45, y, -9, .45, y + .7, -8.4, [80, 84, 96], .06, .06); // the peg
-  m.box(-.6, y, -9.2, .6, y + .06, -8.2, [255, 200, 40]);       // its footing
+  m.box(-.55, y, PEG - .5, .55, y + .9, PEG, [80, 84, 96], .06, .06); // the peg
+  m.box(-.7, y, PEG - .7, .7, y + .06, PEG + .2, [255, 200, 40]);      // its footing
+}
+// The push plate: low, so the car stays in view. It rides on the spring and shoves the car off.
+function plateMesh() {
+  const m = new Mesh();
+  m.box(-.85, .08, -.3, .85, 1.05, 0, [255, 200, 40], .04, 0);
+  for (const z of [.001, -.301]) for (let i = 0; i < 3; i++) m.box(-.75 + i * .55, .3, z - .03, -.5 + i * .55, .85, z + .03, [36, 36, 42]); // hazard stripes, front and back
+  m.box(-.9, 0, -.45, .9, .1, .05, [60, 62, 70]);       // its sled
+  return m;
 }
 // The spring: a coil one unit long along +z, stretched to fit. It grows bigger, thicker and warmer with Launcher levels.
 const springLook = L => { const k = Math.sqrt(clamp(L / 30, 0, 1)); return { r: .3 + .3 * k, t: .05 + .07 * k, col: [200 + 55 * k, 205 - 25 * k, 220 - 170 * k] }; };
@@ -237,7 +266,7 @@ function setCar(t = carTier()) {
 }
 function buildModels() {
   carModel = null; setCar();
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); springAt = -1; meshes.spring = null; meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [92, 92, 100], 3, 6); meshes.puff = gfx.upload(pm); } meshes.mountains = gfx.upload(mountainsMesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 buildModels();
@@ -267,10 +296,12 @@ function resize() {
 addEventListener('resize', resize); resize();
 
 // ---------- The car's state ----------
+let runId = 0;
+const smoke = []; // puffs from a damaged car: x, y, z, age
 const S = {
   mode: 'title',  // title, ready, pull, run, stop, end, pause
   d: 0, u: 0, v: 0, vu: 0, drift: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
-  flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99,
+  flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0,
   springD: -1.9, // where the plate is
 };
 const stats = () => RREcon.stats(save); // launch, top, roll, climb, income: see economy.js
@@ -282,7 +313,7 @@ const steerInput = () => {
 };
 
 // ---------- Game steps, 60 a second whatever the frame rate, so every device pays the same ----------
-const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 3.2;
+const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 1.5;
 function step() {
   const st = stats();
   if (S.mode === 'pull') {
@@ -299,17 +330,21 @@ function step() {
   // The road takes a steady share of speed (roll) and a little more when fast (air), so distance grows with the square
   // of the launch speed and a run lasts about launch speed / roll seconds. Hills can't push the car past its top speed,
   // but a launch or boost over it is kept: that is what Launcher levels buy.
-  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - .0002 * S.v * S.v; // better cars lose less going up
+  const grass = Math.abs(S.u) > RW - .3; // a wheel or more off the road: the grass drags
+  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - .0002 * S.v * S.v - (grass ? 2.4 : 0); // better cars lose less going up
   if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
-  S.v = clamp(S.v + a * DT, 0, Math.max(st.top, S.v));
+  const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
+  S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
   const want = steerInput() * (3.4 + .07 * S.v);
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
   // on a bend the car runs wide a little, so steering matters
   S.drift = clamp(S.drift + curveDDX(S.d) * S.v * S.v * .35 * DT, -4, 4) * (1 - DT * .8);
   S.u += (S.vu + S.drift) * DT;
-  if (Math.abs(S.u) > EDGE) { S.u = Math.sign(S.u) * EDGE; S.vu = 0; S.drift = 0; S.v *= 1 - .5 * DT; S.scrape = .25; }
-  S.scrape = Math.max(0, S.scrape - DT);
+  if (grass) S.vu += (groundAt(-S.u - .5, S.d) - groundAt(-S.u + .5, S.d)) * -6 * DT; // the bank leans the car back toward the road
+  if (Math.abs(S.u) > OFF) { S.u = Math.sign(S.u) * OFF; S.vu = 0; S.drift = 0; S.v *= 1 - .8 * DT; S.scrape = .25; } // the hills stop it
+  if (S.mode === 'run' && Math.abs(S.u) > RW) crashCheck();
+  S.scrape = Math.max(0, S.scrape - DT); S.shake = Math.max(0, S.shake - DT);
   S.d += S.v * DT;
   S.spin += S.v * DT / carModel.wheel.r;
   if (S.springD < S.d - 1.95 && S.springD < -1.95) S.springD = Math.min(-1.95, S.d - 1.95);
@@ -333,6 +368,18 @@ function step() {
   if (S.mode === 'run' && S.v < 1.6 && S.runT > 1) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
   if (S.mode === 'stop' && S.v <= 0) finish();
 }
+// Trees and rocks: a crash, a dent and smoke, and the car loses speed for the rest of the run. Bushes just slow it.
+function crashCheck() {
+  const k0 = Math.floor(S.d / CH);
+  for (let k = k0 - 1; k <= k0 + 1; k++) for (const o of hittable(k)) {
+    if (o.hitRun === runId || Math.abs(o.d - S.d) > 1.9 + o.r || Math.abs(-o.u - S.u) > .9 + o.r) continue;
+    o.hitRun = runId;
+    if (o.kind === 'bush') { S.v *= .8; pop('Bush!', ''); continue; }
+    S.v *= o.kind === 'tree' ? .35 : .5; S.damage++; S.shake = .45;
+    S.vu = Math.sign(S.u + o.u || 1) * 4; // bounce off, away from it
+    pop(S.damage >= 3 ? 'Ouch, the car is wrecked!' : 'Crash!', '');
+  }
+}
 function letGo() {
   if (S.mode !== 'pull') return;
   const p = S.power, st = stats();
@@ -350,18 +397,14 @@ function finish() {
   $('endDist').textContent = fmt(distOf(m)) + ' ' + distUnit();
   $('endCoins').textContent = '+' + fmt(earned);
   $('endBest').innerHTML = PIN + ' ' + (best && save.runs > 1 ? 'New best!' : 'Best ' + fmt(distOf(save.best)) + ' ' + distUnit());
-  $('endTop').textContent = 'Top ' + speedOf(S.topSpeed) + ' ' + settings.units;
   $('endTitle').textContent = S.finished ? 'Road complete!' : S.perfect ? 'Great launch!' : 'Nice run!';
-  // the coin math in words, so a run in feet doesn't look like it paid the wrong number
-  $('endMath').textContent = fmt(drive) + ' for the drive' + (S.coins ? ' + ' + fmt(S.coins) + ' for flags' : '') + (st.income > 1 ? ' (coins ×' + (Math.round(st.income * 100) / 100) + ')' : '');
   const nx = RREcon.next(save);
-  $('endNext').textContent = !nx ? '' : nx.short ? fmt(nx.short) + ' more coins for an upgrade' : 'You can buy an upgrade!';
-  $('again').textContent = OK + (nx && !nx.short ? ' for the garage' : ' to go again');
+  $('again').textContent = OK + (nx && !nx.short ? ' to upgrade' : ' to try again');
   setMode('end');
 }
 function reset() {
   touches.clear(); input.touch = 0; snap = true; thingAt = 0; for (const t of things) t.hit = 0;
-  Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99 });
+  Object.assign(S, { d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0 }); runId++; smoke.length = 0;
 }
 
 // ---------- Screens ----------
@@ -372,7 +415,7 @@ function setMode(m) {
   if ((m === 'pause' || m === 'settings') && S.mode !== 'pause' && S.mode !== 'settings') before = S.mode;
   S.mode = m; modeAt = performance.now();
   document.body.dataset.mode = m;
-  if (m === 'title') $('again').textContent = OK + ' to go again';
+  if (m === 'title') $('again').textContent = OK + ' to try again';
   $('title').hidden = m !== 'title';
   $('end').hidden = m !== 'end';
   $('pause').hidden = m !== 'pause';
@@ -383,7 +426,7 @@ function setMode(m) {
   $('hud').hidden = m === 'title' || m === 'garage';
   if (m === 'pause' || m === 'settings' || m === 'title') { menuAt = 0; focusMenu(); }
   if (m === 'settings') showSettings();
-  prompt(m === 'ready' ? OK + ' to pull back' : m === 'pull' ? OK + ' to let go!' : '');
+  prompt(launchPrompt(m));
   if (window.rrApp?.top) rrApp.top(m === 'title');
   tellPhones();
 }
@@ -404,13 +447,23 @@ function choose(what, step = 1) {
   else if (what === 'settings') { settingsFrom = S.mode; setMode('settings'); }
   else if (what === 'done') setMode(settingsFrom === 'pause' ? 'pause' : 'title');
   else if (what === 'units') { settings.units = settings.units === 'mph' ? 'km/h' : 'mph'; keepSettings(); showSettings(); shown.speed = shown.dist = -1; showBest(); }
+  else if (what === 'launch') { const k = Object.keys(LAUNCHES); settings.launch = k[(k.indexOf(settings.launch) + 1) % k.length]; keepSettings(); showSettings(); }
   else if (what === 'music') { settings.music = !settings.music; keepSettings(); showSettings(); if (settings.music) startMusic(); else stopMusic(); }
 }
-function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; }
+function showSettings() { $('setLaunch').textContent = LAUNCHES[settings.launch] || LAUNCHES.tap; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; }
 for (const id of ['pause', 'settings', 'titleMenu']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do); } });
 $('quitBtn').hidden = !window.rrApp?.quit;
 
 // One action button does everything: OK on a remote, Enter or Space, a tap, or the phone's big button.
+// Three ways to launch, picked in Settings: press OK twice, hold OK and let go, or hold Down and let go.
+const LAUNCHES = { tap: 'Press OK twice', hold: 'Hold OK, let go', down: 'Hold Down, let go' };
+const HOLD = TV ? 'Hold OK' : matchMedia('(pointer: coarse)').matches ? 'Hold' : 'Hold Space';
+function launchPrompt(m) {
+  if (m !== 'ready' && m !== 'pull') return '';
+  if (settings.launch === 'hold') return m === 'ready' ? HOLD + ' to pull back' : 'Let go to launch!';
+  if (settings.launch === 'down') return m === 'ready' ? 'Hold ▼ to pull back' : 'Let go of ▼ to launch!';
+  return m === 'ready' ? OK + ' to pull back' : OK + ' to let go!';
+}
 function action() {
   // a child mashing OK while the car rolls shouldn't skip the result, or launch with no power
   const since = performance.now() - modeAt;
@@ -419,7 +472,7 @@ function action() {
     case 'title': menuItems()[menuAt]?.click(); break;
     case 'settings': menuItems()[menuAt]?.click(); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
-    case 'pull': letGo(); break;
+    case 'pull': if (settings.launch !== 'hold') letGo(); break; // holding: letting go launches
     case 'end': reset(); setMode(RREcon.next(save)?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
     case 'garage': garage.key('Enter'); break;
     case 'pause': menuItems()[menuAt]?.click(); break;
@@ -435,7 +488,11 @@ function back() {
 }
 function press(key, down) {
   if (down) startMusic(); // the first press anywhere lets the browser play sound
-  if (key === 'Enter' || key === ' ') { if (down) action(); return; }
+  if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull' && settings.launch === 'hold') letGo(); return; }
+  if (key === 'ArrowDown' && settings.launch === 'down' && (S.mode === 'ready' || S.mode === 'pull')) {
+    if (down && S.mode === 'ready' && performance.now() - modeAt > 300) { S.pullT = 0; setMode('pull'); } else if (!down && S.mode === 'pull') letGo();
+    return;
+  }
   if (key === 'Back') { if (down) back(); return; }
   if (down) input.keys.add(key); else input.keys.delete(key);
   if (S.mode === 'garage') { if (down) garage.key(key); return; }
@@ -461,6 +518,7 @@ const lift = e => { touches.delete(e.pointerId); touchSteer(); };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 $('touchMenu').addEventListener('click', () => back());
 $('end').addEventListener('click', () => action());
+canvas.addEventListener('pointerup', () => { if (S.mode === 'pull' && settings.launch === 'hold') letGo(); });
 $('title').addEventListener('click', e => { if (!e.target.closest('#join') && !e.target.closest('button')) choose('play'); });
 
 // ---------- Music: one loop, gapless through Web Audio ----------
@@ -540,7 +598,8 @@ function frame(now) {
   if (S.mode === 'run') { fpsN++; fpsT += dt; if (fpsT > 10) { console.log('FPS ' + JSON.stringify({ fps: +(fpsN / fpsT).toFixed(1), scale, pieces: pieces.size, tris: visTris(), d: Math.round(S.d) })); fpsN = fpsT = 0; } }
 
   const d = S.d, cx = surf(curveX, d), cy = surf(roadY, d) + .02, yaw = Math.atan2(curveDX(d), 1) + clamp(-S.vu * .05, -.3, .3), pitch = Math.atan(slopeAt(d) * 2) * .5;
-  const carX = cx - S.u, carY = cy;
+  const offRoad = Math.abs(S.u) > RW, carX = cx - S.u, carY = offRoad ? groundAt(-S.u, d) + .02 : cy;
+  const bank = offRoad ? Math.atan(groundAt(-S.u + .6, d) - groundAt(-S.u - .6, d)) * .8 : 0;
   // where the camera wants to be
   let ex, ey, ez, lx, ly, lz, fov = 1;
   if (S.mode === 'garage') {
@@ -553,16 +612,17 @@ function frame(now) {
     ex = carX + Math.sin(a) * 7.5; ey = carY + 2.6; ez = d + Math.cos(a) * 7.5; lx = carX; ly = carY + 1; lz = d + .5;
   } else if (S.mode === 'end') {
     // high behind and to one side, above any flag banner the car stopped under
-    // if the car stopped just past a flag, look from in front instead, so the banner isn't across the view
-    const behind = ROAD.flags.some(f => f > d - 11 && f < d + 1), s = behind ? -1 : 1;
-    ex = carX + 4; ey = carY + 9.5; ez = d - 7 * s; lx = carX; ly = carY + .5; lz = d + 2 * s;
+    ex = carX + 4; ey = carY + 9.5; ez = d - 7; lx = carX; ly = carY + .5; lz = d + 2;
   } else {
     const moving = S.mode === 'run' || S.mode === 'stop', back = moving ? 9 : 10.5, b = d - back;
-    ex = curveX(b) - S.u * .6; ey = roadY(b) + (moving ? 4.2 : 5.6); ez = b;
+    const follow = Math.abs(S.u) > RW ? .9 : .6; // off the road, the camera follows the car out
+    ex = curveX(b) - S.u * follow; ey = roadY(b) + (moving ? 4.2 : 5.6); ez = b;
     // before the launch, look down at the car and spring so they sit mid-screen, clear of the prompt
-    const ah = d + (moving ? 14 : 5); lx = curveX(ah) - S.u * .5; ly = roadY(ah) + (moving ? 1.1 : .2); lz = ah;
+    const ah = d + (moving ? 14 : 5); lx = curveX(ah) - S.u * (follow - .1); ly = roadY(ah) + (moving ? 1.1 : .2); lz = ah;
+    if (!moving) { ex = carX - 5.5; ey = roadY(d) + 3.6; ez = d - 7.5; lx = carX - .5; ly = roadY(d) + .5; lz = d - 1.8; } // before the launch: from the side and behind, so the spring and plate show
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
+  if (S.shake > 0) { const j = S.shake * .6; ex += (Math.random() - .5) * j; ey += (Math.random() - .5) * j; }
   const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); snap = false;
   cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k;
   { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }
@@ -572,9 +632,10 @@ function frame(now) {
   for (let p = first; p <= last2; p++) gfx.draw(pieces.get(p), mI);
   // the launcher's moving parts
   if (cam.z < 60) {
-    const y0 = roadY(0), len = Math.max(.6, S.springD - -8.4);
+    const y0 = roadY(0), len = Math.max(.3, S.springD - .3 - PEG); // short at rest, squeezed when pulled back
     if (springAt !== (save.launcher | 0)) { if (meshes.spring) meshes.spring.free(); springAt = save.launcher | 0; meshes.spring = gfx.upload(springMesh(springAt)); }
-    gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, -8.4, 0, 0, 0, 1, 1, len));
+    gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, PEG, 0, 0, 0, 1, 1, len));
+    gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, S.springD + .05));
   }
   // boost strips, cones and puddles ahead
   for (let i = thingAt; i < things.length; i++) {
@@ -587,8 +648,15 @@ function frame(now) {
   }
   // the car, its shadow and wheels
   gfx.draw(meshes.shadow, M4.place(mTmp, carX, carY + .04, d, yaw, pitch));
-  const bounce = S.mode === 'run' ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = clamp(-S.vu * .02, -.08, .08);
+  const bounce = S.mode === 'run' ? Math.sin(S.runT * 23) * .015 * Math.min(1, S.v / 10) : 0, roll = clamp(-S.vu * .02, -.08, .08) + bank + .035 * Math.min(S.damage, 3) + (offRoad && S.v > 2 ? Math.sin(S.runT * 31) * .02 : 0); // a dented car leans
   M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
+  // smoke from a damaged car, more the worse it is
+  if (S.damage && S.mode !== 'title' && S.mode !== 'garage' && smoke.length < 30 && Math.random() < dt * 5 * Math.min(S.damage, 3)) smoke.push({ x: carX + (Math.random() - .5) * .6, y: carY + 1.3, z: d + 1.1, t: 0 });
+  for (let i = smoke.length - 1; i >= 0; i--) {
+    const p = smoke[i]; p.t += dt; p.y += dt * 1.4; p.x += dt * .3;
+    if (p.t > 1.6) { smoke.splice(i, 1); continue; }
+    const k = .5 + p.t * 1.2; gfx.draw(meshes.puff, M4.place(mTmp, p.x, p.y, p.z, 0, 0, 0, k, k, k));
+  }
   gfx.draw(carModel.body, mCar);
   for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, -S.spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mCar, mTmp)); }
   if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
