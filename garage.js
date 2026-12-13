@@ -52,9 +52,9 @@ function RRGarage(o) {
     const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top)), car = E.carOf(s), name = o.carName(car.tier);
     const cost = E.price('car', lv, s), road = o.roadName || (r => 'the next road');
     if (cost === Infinity) {
-      const need = E.toUnlock(s);
-      return { was: a, will: null, unit: u, gold: !!need, art: RRArt.car(car.tier, 5, true),
-        sub: !need ? 'Fully built!' : need.finished ? 'Built! ' + road(need.road) + ' opens next' : 'Built! Reach the finish to open ' + road(need.road) };
+      const need = E.toUnlock(s), nextHere = need && need.road - 1 === (s.road | 0); // only this road's finish opens the next one
+      return { was: a, will: null, unit: u, gold: !!nextHere, art: RRArt.car(car.tier, 5, true),
+        sub: !nextHere ? 'Fully built!' : need.finished ? 'Built! ' + road(need.road) + ' opens next' : 'Built! Reach the finish to open ' + road(need.road) };
     }
     const left = E.PER_ROAD - car.stage;
     return { was: a, will: b, unit: u, gold: left === 1, art: RRArt.car(car.tier, (car.stage + 1) / 2),

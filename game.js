@@ -13,18 +13,21 @@ const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.h
 // ---------- Save ----------
 const SAVE_KEY = 'rr-save';
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
+const RAW = ls(SAVE_KEY); // the save as stored, before any move below changes it
 const save = Object.assign({ coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {}, road: 0 }, (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })());
 const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
 // Every road keeps its own best (m), best time (s, 0 = not finished yet) and whether it's done. save.best is the
 // loaded road's best, kept in step for the code that only knows one road.
 // A save from before the roads: its one best becomes Meadow Hills', and Car levels bought past a finished Clunker
 // (the old curve rebuilt every 5) are paid back, since the next cars now come with the next roads.
-if (!Array.isArray(save.roads) && RREcon.refund) { // (waits for the economy that knows the roads)
+// (A save stored by the short-lived build that had roads but no refund carries `unsaved`: it moves now too.)
+if ((!Array.isArray(save.roads) || save.unsaved && !save.moved) && RREcon.refund) { // (waits for the economy that knows the roads)
   const oldCar = save.car | 0, done = save.best >= 1000;
-  save.roads = [{ best: save.best || 0, time: 0, done }];
+  if (!Array.isArray(save.roads)) save.roads = [{ best: save.best || 0, time: 0, done }];
+  delete save.unsaved;
   if (oldCar > 10) { save.refunded = RREcon.refund(oldCar); save.coins += save.refunded; save.car = 10; }
   save.open = RREcon.unlocked(save); save.road = save.open; // a finished Meadow Hills opens Desert Canyon straight away
-  save.moved = Date.now(); // when the save moved to roads: the title explains it until the next Play
+  if (RAW) save.moved = Date.now(); // when the save moved to roads: the title explains it until the next Play (not for a new player)
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
 }
 if (!Array.isArray(save.roads)) save.roads = [{ best: save.best || 0, time: 0, done: save.best >= 1000 }], save.unsaved = true;
@@ -329,12 +332,12 @@ function setCar(t = carTier(), stage = carOf().stage) {
 }
 function buildModels() {
   carModel = null; setCar(); RRPlay.meshes(gfx);
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.glider = gfx.upload(gliderMesh()); meshes.part = gfx.upload(partMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); } meshes.mountains = gfx.upload(mountainsMesh());
-  gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.glider = gfx.upload(gliderMesh()); meshes.part = gfx.upload(partMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); }
+  roadMeshes(false);
 }
 buildModels();
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
-canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); for (const k in hazardMeshes) delete hazardMeshes[k]; try { gfx = Gfx(canvas); buildModels(); lost = false; } catch {} });
+canvas.addEventListener('webglcontextrestored', () => { pieces.clear(); try { gfx = Gfx(canvas); buildModels(); lost = false; } catch {} });
 let lost = false;
 // The road is short enough to keep every piece once built (about 2 MB). Building one costs a few ms on the TV, so one
 // a frame: the nearest missing one in view first, then the rest of the road while nobody is driving.
@@ -554,7 +557,7 @@ function finish() {
 // The next road opens when this one is finished and its car is fully built (economy.js decides). Returns the road
 // that just opened, or 0. The new road is where the next run goes; its car starts as a bare frame.
 let pendingRoad = 0;
-function goNewRoad() { if (!pendingRoad) return; loadRoad(pendingRoad); pendingRoad = 0; setCar(); store(); }
+function goNewRoad() { if (!pendingRoad) return; loadRoad(pendingRoad); pendingRoad = 0; store(); }
 function checkUnlock() {
   const before = save.open | 0, now = Math.min(ROADS.length - 1, RREcon.unlocked ? RREcon.unlocked(save) : (0));
   if (now <= before) return 0;
@@ -574,19 +577,26 @@ function swapLevels(from, to) {
 }
 // A save from before per-road levels: its Launcher and Coins levels stay with the first road (where they were
 // bought, clamped to one road's worth), every road after starts fresh, and each road's car is as far built as it was
-// (oldCar counted 10 a road).
+// (oldCar counted 10 a road). Only coins carry over between roads now, and Nick said they can be readjusted: a big
+// pile from the old prices would buy most of the next road at once, so it comes down to START_COINS. The save as it
+// was is kept in rr-save-before-perRoad, and the title says what changed until the next Play.
+const START_COINS = 3000;
 if (PER_ROAD_LV && !save.perRoad) {
   const open = save.open | 0, here = save.road | 0, oldCar = save.car | 0;
+  if (RAW && !ls(SAVE_KEY + '-before-perRoad')) ls(SAVE_KEY + '-before-perRoad', RAW);
   for (let r = 0; r <= open; r++) {
     const rs = roadSave(r), carDone = oldCar >= 10 * (r + 1);
-    const cap = k => RREcon.perRoad(k); // Meadow keeps what it had, up to one road's levels (no refund)
+    const cap = k => RREcon.perRoad(k);
     rs.lv = r === 0 ? { launcher: Math.min(save.launcher | 0, cap('launcher')), income: Math.min(save.income | 0, cap('income')), car: Math.min(10, oldCar) }
       : { launcher: 0, income: 0, car: carDone ? 10 : Math.max(0, oldCar - 10 * r) };
   }
-  for (const k of LV) save[k] = roadSave(here).lv[k] | 0;
+  for (const k of LV) save[k] = (roadSave(here).lv || {})[k] | 0;
+  if (RAW) { save.perRoadFrom = save.coins | 0; if (save.coins > START_COINS) save.coins = START_COINS; save.perRoadSeen = false; }
   save.perRoad = Date.now();
   store();
 }
+// The open roads never fall behind what the save has earned (a save from an older build may lack save.open).
+if (RREcon.unlocked) save.open = Math.min(ROADS.length - 1, Math.max(save.open | 0, RREcon.unlocked(save)));
 function loadRoad(i, first) {
   i = clamp(i | 0, 0, ROADS.length - 1);
   if (!first) swapLevels(roadNow, i);
@@ -594,14 +604,20 @@ function loadRoad(i, first) {
   buildThings(); markThings(); thingAt = 0; near.clear();
   for (const m of pieces.values()) m.free(); pieces.clear();
   LAST_PIECE = Math.ceil((roadEnd() + 220) / CH);
-  if (meshes.mountains) meshes.mountains.free();
-  meshes.mountains = gfx.upload(backdropMesh());
-  for (const k in hazardMeshes) { hazardMeshes[k].free(); delete hazardMeshes[k]; }
-  for (const [k, h] of Object.entries(ROAD.hazards || {})) if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh());
-  gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
+  roadMeshes(true);
   $('roadName').textContent = ROAD.name;
+  if (!first) setCar(); // the car belongs to the road
   shown.parts = -1; showBest();
   keepPieces(0, true);
+}
+// The loaded road's backdrop, hazards and sky on the GPU. fresh: the old ones are still there to free (a road
+// switch); after a lost GPU context they're already gone.
+function roadMeshes(fresh) {
+  if (fresh && meshes.mountains) meshes.mountains.free();
+  meshes.mountains = gfx.upload(backdropMesh());
+  for (const k in hazardMeshes) { if (fresh) hazardMeshes[k].free(); delete hazardMeshes[k]; }
+  for (const [k, h] of Object.entries(ROAD.hazards || {})) if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh());
+  gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 function reset() {
   touches.clear(); input.touch = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
@@ -616,7 +632,7 @@ function setMode(m) {
   if ((m === 'pause' || m === 'settings') && S.mode !== 'pause' && S.mode !== 'settings') before = S.mode;
   S.mode = m; modeAt = performance.now();
   document.body.dataset.mode = m;
-  if (m === 'title') $('again').textContent = OK + ' to try again';
+  if (m === 'title') { $('again').textContent = OK + ' to try again'; goNewRoad(); } // a road that just opened is the one the title offers
   $('title').hidden = m !== 'title';
   $('end').hidden = m !== 'end';
   $('pause').hidden = m !== 'pause';
@@ -641,7 +657,7 @@ function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i 
 let settingsFrom = 'title';
 function choose(what, step = 1) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
-  else if (what === 'play') { if (save.moved && !save.movedSeen) { save.movedSeen = true; store(); } }
+  else if (what === 'play') { if (save.moved && !save.movedSeen || save.perRoadSeen === false) { save.movedSeen = true; save.perRoadSeen = true; store(); showBest(); } }
   if (what === 'play') setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready');
   else if (what === 'restart') { reset(); setMode('ready'); }
   else if (what === 'title') { reset(); setMode('title'); }
@@ -874,7 +890,7 @@ function frame(now) {
   // the glider: its wings open while gliding; it grows a little with each level
   wing += (S.gliding - wing) * Math.min(1, dt * 7);
   if (wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * wing, .8 + .2 * wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
-  RRPlay.draw(gfx, S, null, save, inCar, dt); // the road extras: snowplow blade, turbo flame, parachute
+  RRPlay.draw(gfx, S, stats(), save, inCar, dt); // the road extras: snowplow blade, turbo flame, parachute
   if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
   gfx.end();
@@ -898,14 +914,19 @@ const flagMarks = $('flags');
 function pickRoad(step) {
   const n = Math.min(ROADS.length - 1, save.open | 0), i = roadNow + step;
   if (i < 0 || i > n) { $('titleRoad').classList.remove('nope'); void $('titleRoad').offsetWidth; $('titleRoad').classList.add('nope'); return; }
+  pendingRoad = 0; // the player chose: no newer road takes over at the next Go
   loadRoad(i); store();
 }
 function showBest() {
   const rs = roadSave(roadNow), open = Math.min(ROADS.length - 1, save.open | 0);
   $('titleRoad').innerHTML = `<button class="l"${roadNow > 0 ? '' : ' hidden'}>◀</button><span>${ROAD.name}</span><button class="r"${roadNow < open ? '' : ' hidden'}>▶</button>`;
-  const note = $('titleNote'); note.hidden = !(save.moved && !save.movedSeen);
-  if (!note.hidden) note.innerHTML = `<b>A road for every car!</b>Build the ${carName(carTier())} on ${ROAD.name} to open the next road.`
-    + (save.refunded ? ` Car upgrades paid back: ${COIN} ${fmt(save.refunded)}` : '');
+  const note = $('titleNote'), perRoad = save.perRoad && save.perRoadSeen === false;
+  note.hidden = !(save.moved && !save.movedSeen) && !perRoad;
+  if (!note.hidden) note.innerHTML = perRoad
+    ? `<b>Every road starts fresh!</b>Each road has its own Launcher, Car and Coins upgrades now. Only coins carry over`
+      + (save.perRoadFrom > save.coins ? `, set to ${COIN} ${fmt(save.coins)} for the new prices.` : '.')
+    : `<b>A road for every car!</b>Build the ${carName(carTier())} on ${ROAD.name} to open the next road.`
+      + (save.refunded ? ` Car upgrades paid back: ${COIN} ${fmt(save.refunded)}` : '');
   $('titleBest').innerHTML = (rs.time ? '⏱ ' + rs.time.toFixed(1) + ' s &nbsp; ' : save.best ? PIN + ' Best ' + fmt(distOf(save.best)) + ' ' + distUnit() + ' &nbsp; ' : '') + (save.coins || save.best ? COIN + ' ' + fmt(save.coins) : '');
   const pin = $('bestPin'), total = ROAD.flags[ROAD.flags.length - 1], at = clamp(save.best / total, 0, 1);
   pin.hidden = !save.best; pin.style.left = at * 100 + '%';

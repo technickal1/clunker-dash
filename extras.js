@@ -92,7 +92,7 @@ const RRPlay = (() => {
   let chuteOpen = 0;
   function draw(gfx, S, st, save, place, dt) {
     if (!M) return;
-    if (save.plow) gfx.draw(M.blade, place(0, 0, 2.15));
+    if (st ? st.plow : save.plow) gfx.draw(M.blade, place(0, 0, 2.15)); // only where the plow works (its own road)
     if (S.turboT > 0) gfx.draw(M.flame, place(0, .55, -2.2, 0, 0, 0, 1, 1, 1.6 + Math.random() * .8));
     chuteOpen += ((S.chute ? 1 : 0) - chuteOpen) * Math.min(1, dt * 6);
     if (chuteOpen > .03) gfx.draw(M.canopy, place(0, 0, -.3, 0, 0, 0, chuteOpen, .4 + .6 * chuteOpen, chuteOpen));
