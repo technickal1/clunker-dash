@@ -79,7 +79,7 @@
   const cycleBuy = s => { s.buy = { 1: 10, 10: 100, 100: 'max', max: 1 }[s.buy]; return s.buy; };
   // Time away (the game was closed or the TV asleep): every stall kept selling (slowly without its helper). Returns what they made.
   function away(s, now = Date.now()) {
-    const sec = Math.min(AWAY_CAP, Math.max(0, (now - s.at) / 1000)); s.at = now;
+    let sec = Math.min(AWAY_CAP, Math.max(0, (now - s.at) / 1000)); s.at = now; if (sec < 5) sec = 0; // (a reload is not time away)
     const v = rate(s) * sec; if (v > 0) earn(s, v);
     return { sec, v };
   }

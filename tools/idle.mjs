@@ -34,7 +34,7 @@ for (const game of ['vendor-cart', 'bun-baron']) {
   await p.keyboard.press('Enter');
   ok(!await p.evaluate(G + '.layer()'), 'OK closes it');
   ok(await p.evaluate(() => document.querySelector('.focus')?.classList.contains('sell')), 'the remote starts on the first stall');
-  ok(await p.evaluate(() => document.querySelector('.sell.hint') && /Tap it/.test(document.querySelector('.tip').textContent)), 'the tip says to tap, and that stall is ringed');
+  ok(await p.evaluate(() => document.querySelector('.sell.hint') && /Tap the/.test(document.querySelector('.tip').textContent)), 'the tip says to tap, and that stall is ringed');
   await p.waitForTimeout(2600);
   ok(await p.evaluate(G + '.team.cash') >= 1, 'the first stall sells by itself, slowly');
   const fits = await p.evaluate(() => { const a = document.getElementById('app'); return a.scrollHeight <= a.clientHeight + 1 && [...document.querySelectorAll('.card')].every(c => c.scrollHeight <= c.clientHeight + 2); });
