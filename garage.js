@@ -58,7 +58,9 @@ function RRGarage(o) {
       return { icon: 'top', was: a, will: null, unit: u, gold: !!nextHere, art: RRArt.car(car.tier, 5, true),
         sub: !nextHere ? '' : need.finished ? road(need.road) + ' is open!' : '🏁 Finish to open ' + road(need.road) };
     }
-    return { icon: 'top', was: a, will: b, unit: u, sub: '', art: RRArt.car(car.tier, (car.stage + 1) / 2) };
+    // the road is finished but its car isn't built yet: say that the car is what still stands between you and the next road
+    const need = E.toUnlock(s), waits = need && need.road - 1 === (s.road | 0) && need.finished;
+    return { icon: 'top', was: a, will: b, unit: u, gold: !!waits, sub: waits ? '🔧 Build it to open ' + road(need.road) : '', art: RRArt.car(car.tier, (car.stage + 1) / 2) };
   }
   // Each extra's card: [now, next, unit, the stat's icon]
   const pct = v => Math.round(v * 100) + '%', mph = v => num(o.speed(v));

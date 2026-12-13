@@ -919,10 +919,13 @@ function finish() {
   $('endTitle').textContent = opened ? ROADS[opened].name + ' is open!' : S.finished ? 'Road complete!' : S.perfect ? 'Great launch!' : 'Nice run!';
   // the hunt for this road's extra, when there is news: a part found this run, or parts still to find
   const ex = $('endExtra'), id = ROAD.extra, E = RREcon.EXTRAS[id];
+  const need = !opened && S.finished && RREcon.toUnlock ? RREcon.toUnlock(save) : null; // finished, but the car isn't built yet
   if (opened) ex.textContent = 'A new road, and a new car to build!';
+  else if (need && need.road - 1 === roadNow && need.built < need.of) ex.textContent = 'Build the car (' + need.built + '/' + need.of + ') to open ' + ROADS[need.road].name + '!';
   else if (E) { const found = RREcon.found(save, id), of = E.parts; ex.textContent = S.earned ? 'You built the ' + E.full + '! ' + E.hint : S.gotPart ? E.name + ' part ' + found + ' of ' + of + ' found!' : found && found < of ? E.name + ' parts: ' + found + ' of ' + of + '. Keep looking!' : ''; }
   else ex.textContent = '';
-  ex.hidden = !ex.textContent; ex.classList.toggle('gold', S.gotPart || !!opened);
+  ex.hidden = !ex.textContent; ex.classList.toggle('gold', S.gotPart || !!opened || !!need);
+  if (need && ex.textContent) seat.result.note = ex.textContent; // (in split screen the big card hides this line: the lane's own finish card shows it)
   const nx = RREcon.next(save, shopOf());
   $('again').textContent = OK + (nx && !nx.short ? ' to upgrade' : ' to try again');
   setMode('end'); showParty();
@@ -1464,8 +1467,8 @@ function laneTag(i, s, x, y, w, h) {
   const say = toast || st.mode === 'end' ? toast : { ready: (s.n ? 'Hold' : HOLD) + ' to pull back', pull: 'Let go to launch!', wait: 'Next round soon' }[st.mode] || '';
   const p = el.querySelector('.say'); if (p.textContent !== say) p.textContent = say; p.hidden = !say;
   // this player's own finish card, in their lane (the big card with everyone waits until every car has stopped)
-  const r = st.mode === 'end' && s.result, f = el.querySelector('.fin'), fk = r ? [r.m, r.earned, r.best, r.finished, r.time].join() : '';
-  if (f.dataset.k !== fk) { f.dataset.k = fk; f.hidden = !r; if (r) f.innerHTML = `<b>${r.finished ? '⏱ ' + r.time.toFixed(1) + ' s' : fmt(distOf(r.m)) + ' ' + distUnit()}</b><span>${COIN} +${fmt(r.earned)}</span>${r.best ? '<em>★ New best!</em>' : ''}`; }
+  const r = st.mode === 'end' && s.result, f = el.querySelector('.fin'), fk = r ? [r.m, r.earned, r.best, r.finished, r.time, r.note].join() : '';
+  if (f.dataset.k !== fk) { f.dataset.k = fk; f.hidden = !r; if (r) f.innerHTML = `<b>${r.finished ? '⏱ ' + r.time.toFixed(1) + ' s' : fmt(distOf(r.m)) + ' ' + distUnit()}</b><span>${COIN} +${fmt(r.earned)}</span>${r.best ? '<em>★ New best!</em>' : ''}${r.note ? '<em>' + esc(r.note) + '</em>' : ''}`; }
   const pw = el.querySelector('.pow'); pw.hidden = st.mode !== 'pull'; if (!pw.hidden) pw.firstElementChild.style.transform = `scaleY(${st.power})`;
   // a face over each other player's ghost car in this lane (moved with a transform, so the page isn't laid out again)
   for (const o of seats) {
