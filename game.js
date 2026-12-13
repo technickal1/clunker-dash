@@ -500,7 +500,9 @@ function step() {
     if (S.flag === R.flags.length) { S.finished = true; S.finishT = S.runT; S.mode = 'stop'; document.body.dataset.mode = 'stop'; pop('Finish! +' + b + ' coins', 'gold'); }
     else pop('Bonus! +' + b + ' coins', 'gold');
   }
-  if (S.mode === 'run' && S.v < 1.6 && S.runT > 1 && !S.air) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
+  // a long crawl (a gentle slope holding the car at walking pace) ends the run too, after 3 s, so it doesn't drag on
+  S.slowT = S.mode === 'run' && !S.air && S.v < 4.5 && S.turboT <= 0 ? (S.slowT || 0) + DT : 0;
+  if (S.mode === 'run' && (S.v < 1.6 || S.slowT > 3) && S.runT > 1 && !S.air) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
   if (S.mode === 'stop' && S.v <= 0 && !S.air) finish();
 }
 // What a road's own hazards (roads.js hazards[kind].hit) get to act with.
@@ -636,7 +638,7 @@ function roadMeshes(fresh) {
 }
 function reset() {
   touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
-  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null }); runId++; smoke.length = 0;
+  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null }); runId++; smoke.length = 0;
 }
 
 // ---------- Screens ----------
