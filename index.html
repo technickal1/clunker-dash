@@ -117,15 +117,15 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 #slotList button.slot.on .sHead{color:#fff}#slotList button.slot.on .sBar{background:#0003}#slotList button.slot.on .sBar i{background:#fff}
 /* the TV's update screen: shown just before a new version installs, and "Updated!" when it opens again */
 #update{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,#34466e,#111a30 70%);color:#fff}
-#update .upd{display:grid;justify-items:center;gap:calc(14*var(--u));max-width:calc(1400*var(--u));text-align:center}
-#updIcon{width:calc(300*var(--u));height:calc(245*var(--u));overflow:visible}
+#update .upd{display:grid;justify-items:center;gap:calc(12*var(--u));max-width:calc(1500*var(--u));padding:0 calc(120*var(--u));box-sizing:border-box;text-align:center}
+#updIcon{width:calc(240*var(--u));height:calc(196*var(--u));overflow:visible}
 #updIcon .gear{animation:spin 3s linear infinite}#updIcon .gear2>g{transform-origin:0 0;transform:scale(.55);animation:spin2 2s linear infinite}
 #updIcon .car{animation:hop .9s ease-in-out infinite}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes spin2{from{transform:scale(.55) rotate(0)}to{transform:scale(.55) rotate(-360deg)}}@keyframes hop{50%{transform:translateY(-10px)}}
-#updHead{margin:0;font:800 calc(110*var(--u))/1 B,sans-serif;color:#ffc83d;-webkit-text-stroke:calc(3*var(--u)) #1d2b4a;paint-order:stroke fill}
+#updHead{margin:0;font:800 calc(96*var(--u))/1 B,sans-serif;color:#ffc83d;-webkit-text-stroke:calc(3*var(--u)) #1d2b4a;paint-order:stroke fill}
 #updSub{margin:0;font-size:calc(44*var(--u));color:#cfe0ff}
 #updList{margin:calc(10*var(--u)) 0 0;padding:0;list-style:none;display:grid;gap:calc(16*var(--u));justify-items:start}
-#updList li{font-size:calc(52*var(--u));font-weight:800;line-height:1.15;padding-left:calc(70*var(--u));position:relative}
+#updList li{font-size:calc(46*var(--u));font-weight:800;line-height:1.15;padding-left:calc(70*var(--u));position:relative}
 #updList li::before{content:"";position:absolute;left:0;top:calc(10*var(--u));width:calc(40*var(--u));height:calc(40*var(--u));border-radius:50%;background:#7ae86a;box-shadow:inset 0 0 0 calc(8*var(--u)) #4fc24a}
 #slotNote{margin:0;font-size:calc(24*var(--u));color:#cfe0ff;min-height:1em}
 #pause button.on,#settings button.on{background:#e8683a;border-color:#fff;transform:scale(1.04)}

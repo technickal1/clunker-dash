@@ -1,4 +1,5 @@
-# The update screen on the TV shows the first three lines (the biggest changes, short enough to read from the couch).
-Up to 4 players: each phone picks who is playing
-Coins up top, simpler garage, gold maxed-out cards
-Load Game shows each game's road, coins and % done
+# The update screen on the TV shows the first three lines (the biggest changes, short enough to read from the couch:
+# keep each under about 32 characters so it fits on one line).
+4 players: phones pick who plays
+Simpler garage, gold maxed cards
+Load Game shows how far you are
