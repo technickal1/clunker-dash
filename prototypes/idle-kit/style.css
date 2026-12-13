@@ -11,7 +11,7 @@ body{--u:min(calc(100vw/1920),calc(100vh/1080));height:100dvh;color:var(--ink);f
 button{font:inherit;color:inherit;border:0;cursor:pointer;background:none;padding:0}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
 #app{position:absolute;inset:0;display:grid;grid-template-columns:1fr calc(380*var(--u));grid-template-rows:auto 1fr;gap:calc(22*var(--u));padding:calc(28*var(--u)) calc(40*var(--u))}
-.play #app{grid-template-columns:1fr}
+.play #app{grid-template-columns:1fr}.play #join{display:none}
 #game{display:contents}
 .brand{grid-column:1/-1;display:none}
 

@@ -6,7 +6,7 @@
 'use strict';
 const B = window.VC, T = window.THEME, W = T.w, $ = id => document.getElementById(id);
 for (const k in T.vars) document.body.style.setProperty('--' + k, T.vars[k]);
-const PLAY = /[?&]play\b/.test(location.search); // "Play on this phone": no TV panel, no phones
+const PLAY = /[?&]play\b/.test(location.search) || !!window.SOLO; // "Play on this phone": no TV panel, no phones
 document.body.classList.add(PLAY ? 'play' : 'tv');
 const SITE = location.href.replace(/[?#].*$/, '').replace(/index\.html$/, '');
 const ls = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch {} return null; };
