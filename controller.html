@@ -40,6 +40,7 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 #knob{position:absolute;top:60%;left:50%;width:calc(84*var(--u));height:calc(84*var(--u));margin:calc(-37*var(--u)) 0 0 calc(-42*var(--u));border-radius:50%;background:#e8683a;border:calc(5*var(--u)) solid #fff;display:grid;place-items:center;font-size:calc(40*var(--u));pointer-events:none;will-change:transform}
 #steer .arrow{position:absolute;top:44%;font-size:calc(40*var(--u));color:#ffffff55;pointer-events:none}
 #menuKeys{position:absolute;inset:0;display:grid;grid-template-rows:1fr 1fr;gap:calc(8*var(--u));padding:calc(8*var(--u))}
+#menuKeys:not(.four) .lr{display:none}#menuKeys.four{grid-template-columns:1fr 1fr}
 #menuKeys button{border-radius:calc(20*var(--u));background:#34466e;font-size:calc(40*var(--u))}
 </style></head><body>
 <div id="connect" class="screen">
@@ -53,7 +54,7 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 <div id="pad" class="screen" hidden>
   <div id="top"><span id="status">Connecting…</span><button id="back">Pause</button></div>
   <div id="steer"><p>Slide to steer</p><span class="arrow" style="left:4%">◀</span><span class="arrow" style="right:4%">▶</span><div id="rail"></div><div id="knob">🚗</div>
-    <div id="menuKeys" hidden><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button></div></div>
+    <div id="menuKeys" hidden><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button><button data-k="ArrowLeft" class="lr">◀</button><button data-k="ArrowRight" class="lr">▶</button></div></div>
   <button id="act" class="idle">Waiting…</button>
 </div>
 <script src="link.js"></script>
@@ -103,7 +104,8 @@ function show(o) {
   const act = $('act'), label = o.label || '';
   act.textContent = label || (mode === 'run' || mode === 'stop' ? 'Steer!' : 'Waiting…');
   act.classList.toggle('idle', !label);
-  $('menuKeys').hidden = !/^(pause|settings|title)$/.test(mode);
+  $('menuKeys').hidden = !/^(pause|settings|title|garage)$/.test(mode);
+  $('menuKeys').classList.toggle('four', mode === 'garage'); // the garage's cards sit side by side: Left and Right too
   $('back').textContent = mode === 'title' ? '—' : mode === 'pause' ? 'Back' : 'Pause';
 }
 
