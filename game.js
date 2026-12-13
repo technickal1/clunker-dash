@@ -12,7 +12,7 @@ const SITE = /^https?:/.test(location.protocol) && !/\.invalid$/.test(location.h
 
 // ---------- Save ----------
 const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
-// Three games (save slots), picked on the title's Games card; rr-slot says which one is being played. Game 1 keeps
+// Three games (save slots), picked on the title's Load Game card; rr-slot says which one is being played. Game 1 keeps
 // the old key, so a save from before the slots is simply Game 1. Switching games reloads the page.
 const SLOT_KEYS = ['rr-save', 'rr-save-2', 'rr-save-3'];
 const SLOT = Math.min(2, Math.max(0, parseInt(ls('rr-slot'), 10) || 0));
@@ -957,19 +957,26 @@ function choose(what, step = 1, btn = null) {
 function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
 function showSettings() { $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
 for (const id of ['pause', 'settings', 'titleMenu', 'slots']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do, 1, b); } });
-// The Games card: pick one of the three games (an empty one starts a new game), or erase one (asks first).
+// The Load Game card: pick one of the three games (an empty one starts a new game), or erase one (asks first).
 let slotsAt = 'pick', eraseI = 0;
+// The Load Game list: each game's row shows a picture of the road it's on, the road's name, its coins and how far
+// through the whole game it is (RREcon.progress: 100% = every road finished and everything bought).
 function slotInfo(i) {
-  let s = null; try { s = JSON.parse(ls(SLOT_KEYS[i])); } catch {}
+  let s = null; try { s = i === SLOT ? save : JSON.parse(ls(SLOT_KEYS[i])); } catch {}
   if (!s || !(s.runs > 0 || s.coins > 0)) return null;
-  const r = Math.min(ROADS.length - 1, Math.max(0, Math.min(s.road | 0, s.open | 0)));
-  return ROADS[r].name + ' · ' + fmt(s.coins | 0) + ' coins · ' + fmt(s.runs | 0) + (s.runs === 1 ? ' run' : ' runs');
+  const r = Math.min(ROADS.length - 1, Math.max(0, s.road | 0));
+  return { r, name: ROADS[r].name, coins: s.coins | 0, pct: Math.floor(100 * (RREcon.progress ? RREcon.progress(s) : 0)) };
 }
 function showSlots() {
-  const info = SLOT_KEYS.map((_, i) => i === SLOT ? slotInfo(i) || 'Just started' : slotInfo(i));
-  const game = (i, act) => `<button data-do="${act}" data-i="${i}">Game ${i + 1}${i === SLOT ? ' <em>playing</em>' : ''}<small>${info[i] || 'New game'}</small></button>`;
-  let head = 'Games', note = '', html = '';
-  if (slotsAt === 'pick') { html = [0, 1, 2].map(i => game(i, 'slot')).join('') + (info.some(Boolean) ? '<button data-do="eraseMode">Erase a game</button>' : '') + '<button data-do="slotsBack">Back</button>'; note = 'Pick an empty one to start a new game.'; }
+  const info = SLOT_KEYS.map((_, i) => slotInfo(i));
+  const game = (i, act) => {
+    const g = info[i], pic = g ? `<img src="thumbs/road-${g.r}.jpg" alt="">` : '<span class="plus"></span>';
+    const body = g ? `<span class="sRoad">${g.name}</span><span class="sLine"><i class="coin"></i>${fmt(g.coins)}<span class="sPct"><span class="sBar"><i style="transform:scaleX(${g.pct / 100})"></i></span>${g.pct}%</span></span>`
+      : `<span class="sRoad">New game</span><span class="sLine">Start from the first road</span>`;
+    return `<button data-do="${act}" data-i="${i}" class="slot${g ? '' : ' empty'}">${pic}<span class="sText"><span class="sHead">Game ${i + 1}${i === SLOT ? ' <em>playing</em>' : ''}</span>${body}</span></button>`;
+  };
+  let head = 'Load Game', note = '', html = '';
+  if (slotsAt === 'pick') { html = [0, 1, 2].map(i => game(i, 'slot')).join('') + (info.some(Boolean) ? '<button data-do="eraseMode">Erase a game</button>' : '') + '<button data-do="slotsBack">Back</button>'; }
   else if (slotsAt === 'erase') { head = 'Erase which game?'; html = [0, 1, 2].filter(i => info[i]).map(i => game(i, 'erase')).join('') + '<button data-do="slotsBack">Back</button>'; }
   else { head = 'Erase Game ' + (eraseI + 1) + '?'; note = 'Its roads, cars and coins are gone for good.'; html = '<button data-do="eraseNo">No, keep it</button><button data-do="eraseYes" class="warn">Yes, erase it</button>'; }
   $('slotsHead').textContent = head; $('slotNote').textContent = note; $('slotList').innerHTML = html;
@@ -1012,8 +1019,8 @@ function press(key, down) {
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
-  // The title's menu is a grid: Play across the top, Settings and Games side by side under it. On Play, Left and Right pick
-  // the road; on the bottom row they move between Settings and Games, and Up goes back to Play.
+  // The title's menu is a grid: Play across the top, Settings and Load Game side by side under it. On Play, Left and Right pick
+  // the road; on the bottom row they move between Settings and Load Game, and Up goes back to Play.
   if (S.mode === 'title' && /^Arrow/.test(key)) {
     input.keys.delete(key); if (!down) return;
     const items = menuItems(), i = items[menuAt] ? menuAt : 0;

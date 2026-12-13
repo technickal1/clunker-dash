@@ -11,7 +11,7 @@ page=${1:-}
 assets=app/src/main/assets
 rm -rf "$assets"; mkdir -p "$assets"
 for f in ../*.html ../*.js ../*.webmanifest ../*.mp3 ../*.txt; do [ -e "$f" ] && cp "$f" "$assets/"; done
-cp -r ../fonts ../icons "$assets/"
+cp -r ../fonts ../icons ../thumbs "$assets/"
 rm -f "$assets/sw.js"
 cp update-notes.txt "$assets/update.txt" 2>/dev/null || true   # the update screen's list (top three changes)
 

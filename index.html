@@ -96,8 +96,24 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 .row{display:flex;gap:calc(28*var(--u));font-size:calc(36*var(--u))}
 .hint{margin-top:calc(8*var(--u));padding:calc(8*var(--u)) calc(30*var(--u));border-radius:calc(22*var(--u));background:#e8683a;font-size:calc(36*var(--u));font-weight:800}
 #pause button,#settings button{width:calc(520*var(--u));min-height:calc(76*var(--u));border-radius:calc(22*var(--u));border:calc(5*var(--u)) solid transparent;background:#34466e;color:#fff;font:800 calc(38*var(--u)) B,system-ui,sans-serif;cursor:pointer}
-#slotList{display:grid;gap:calc(10*var(--u))}#slotList button{width:calc(600*var(--u));min-height:calc(64*var(--u));border-radius:calc(22*var(--u));border:calc(5*var(--u)) solid transparent;background:#34466e;color:#fff;font:800 calc(34*var(--u)) B,system-ui,sans-serif;cursor:pointer;line-height:1.1;padding:calc(8*var(--u))}
+#slotNote:empty{display:none}#slots{top:50%;padding:calc(22*var(--u)) calc(34*var(--u));gap:calc(8*var(--u))}#slots h2{font-size:calc(46*var(--u))}#slotList{display:grid;gap:calc(10*var(--u))}#slotList button{width:calc(600*var(--u));min-height:calc(64*var(--u));border-radius:calc(22*var(--u));border:calc(5*var(--u)) solid transparent;background:#34466e;color:#fff;font:800 calc(34*var(--u)) B,system-ui,sans-serif;cursor:pointer;line-height:1.1;padding:calc(8*var(--u))}
 #slotList button small{display:block;font-size:calc(24*var(--u));font-weight:600;color:#cfe0ff}#slotList button em{font-style:normal;font-size:calc(22*var(--u));color:#7ae86a;margin-left:calc(8*var(--u))}#slotList button.on{background:#e8683a;border-color:#fff;transform:scale(1.03)}#slotList button.on small{color:#fff}#slotList button.warn.on{background:#d63c3c}
+/* a saved game's row: the road's picture filling the row's height on the left, then Game N, the road, coins and % done */
+#slotList button{width:calc(760*var(--u))}#slotList button.slot{display:flex;align-items:stretch;gap:calc(18*var(--u));padding:calc(8*var(--u));text-align:left}
+#slotList .slot img,#slotList .slot .plus{flex:none;width:calc(160*var(--u));height:calc(90*var(--u));border-radius:calc(14*var(--u));object-fit:cover;background:#1d2b4a}
+#slotList .slot .plus{position:relative;border:calc(4*var(--u)) dashed #cfe0ff66;box-sizing:border-box;background:none}
+#slotList .slot .plus::before,#slotList .slot .plus::after{content:'';position:absolute;left:50%;top:50%;width:calc(44*var(--u));height:calc(10*var(--u));border-radius:calc(5*var(--u));background:#cfe0ff99;transform:translate(-50%,-50%)}
+#slotList .slot .plus::after{transform:translate(-50%,-50%) rotate(90deg)}
+#slotList .sText{flex:1;display:flex;flex-direction:column;justify-content:center;gap:calc(4*var(--u));min-width:0}
+#slotList .sHead{font-size:calc(26*var(--u));color:#cfe0ff;font-weight:700}
+#slotList .sRoad{font-size:calc(36*var(--u))}
+#slotList .sLine{display:flex;align-items:center;gap:calc(8*var(--u));font-size:calc(28*var(--u));color:#ffd75e}
+#slotList .slot.empty .sLine{color:#cfe0ff;font-weight:600;font-size:calc(24*var(--u))}
+#slotList .sLine .coin{width:calc(28*var(--u));height:calc(28*var(--u))}
+#slotList .sPct{margin-left:auto;display:flex;align-items:center;gap:calc(10*var(--u));color:#fff}
+#slotList .sBar{position:relative;width:calc(150*var(--u));height:calc(16*var(--u));border-radius:calc(8*var(--u));background:#ffffff33;overflow:hidden}
+#slotList .sBar i{position:absolute;inset:0;transform-origin:left;background:#7ae86a}
+#slotList button.slot.on .sHead{color:#fff}#slotList button.slot.on .sBar{background:#0003}#slotList button.slot.on .sBar i{background:#fff}
 /* the TV's update screen: shown just before a new version installs, and "Updated!" when it opens again */
 #update{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,#34466e,#111a30 70%);color:#fff}
 #update .upd{display:grid;justify-items:center;gap:calc(14*var(--u));max-width:calc(1400*var(--u));text-align:center}
@@ -214,7 +230,7 @@ body:not(.tv) #joinQr{grid-row:1/6;grid-column:1;width:calc(160*var(--u));height
 /* the cards in the middle, narrower */
 body:not(.tv) .card{top:50%;min-width:calc(540*var(--u));max-width:calc(680*var(--u));padding:calc(28*var(--u)) calc(34*var(--u))}
 body:not(.tv) #endDist{font-size:calc(104*var(--u))}
-body:not(.tv) #slotList button{width:calc(580*var(--u))}
+body:not(.tv) #slotList button{width:calc(580*var(--u))}body:not(.tv) #slotList button{width:min(calc(760*var(--u)),76vw)}
 body:not(.tv) #pause button,body:not(.tv) #settings button{width:calc(560*var(--u))}
 body:not(.tv) #settings button{min-height:calc(64*var(--u));font-size:calc(32*var(--u))}
 /* the garage: the four cards two by two, the car above them */
@@ -236,7 +252,7 @@ body:not(.tv) #garageGo{bottom:var(--bot);min-width:calc(560*var(--u))}
 <div id="pop" class="out" hidden></div>
 <button id="touchMenu" aria-label="Pause">II</button>
 <div id="title">
-  <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel half">Settings</button><button data-do="slots" class="panel half">Games</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div><a id="padLink" href="controller.html">Playing on a TV? Steer it from here</a></div>
+  <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel half">Settings</button><button data-do="slots" class="panel half">Load Game</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div><a id="padLink" href="controller.html">Playing on a TV? Steer it from here</a></div>
   <div id="titleNote" class="panel" hidden></div><div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><span>or open <span id="joinUrl"></span> and type</span><div id="joinCode"></div><span id="phoneCount"></span></div>
 </div>
 <div id="end" class="card panel" hidden>
@@ -254,7 +270,7 @@ body:not(.tv) #garageGo{bottom:var(--bot);min-width:calc(560*var(--u))}
   <button data-do="resume">Keep going</button><button data-do="restart">Start the run again</button><button data-do="settings">Settings</button><button data-do="title">Title screen</button><button data-do="quit" id="quitBtn">Leave the game</button>
 </div>
 <div id="update" hidden><div class="upd"><svg id="updIcon" viewBox="-110 -90 220 180" aria-hidden="true"><g class="gear" fill="#ffc83d"><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(0)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(45)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(90)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(135)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(180)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(225)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(270)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(315)"/><circle r="46"/><circle r="18" fill="#1d2b4a"/></g><g class="gear2" fill="#5fd3e8" transform="translate(70 38)"><g><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(0)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(45)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(90)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(135)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(180)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(225)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(270)"/><rect x="-9" y="-62" width="18" height="20" rx="3" transform="rotate(315)"/><circle r="46"/><circle r="18" fill="#1d2b4a"/></g></g><g transform="translate(-58 52)"><g class="car"><rect x="-38" y="-22" width="76" height="22" rx="7" fill="#e8683a"/><rect x="-20" y="-38" width="40" height="18" rx="6" fill="#e8683a"/><rect x="-14" y="-34" width="28" height="11" rx="3" fill="#cfe0ff"/><circle cx="-22" cy="2" r="11" fill="#22283a"/><circle cx="22" cy="2" r="11" fill="#22283a"/><circle cx="-22" cy="2" r="4" fill="#cfd3dc"/><circle cx="22" cy="2" r="4" fill="#cfd3dc"/></g></g></svg><h2 id="updHead">Updating…</h2><p id="updSub">Back in a moment!</p><ul id="updList"></ul></div></div>
-<div id="slots" class="card panel" hidden><h2 id="slotsHead">Games</h2><div id="slotList"></div><p id="slotNote"></p></div>
+<div id="slots" class="card panel" hidden><h2 id="slotsHead">Load Game</h2><div id="slotList"></div><p id="slotNote"></p></div>
 <div id="settings" class="card panel" hidden>
   <h2>Settings</h2>
   <button data-do="units">Units: <span id="setUnits">Miles and feet</span></button>

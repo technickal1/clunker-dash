@@ -171,10 +171,23 @@ const RREcon = (() => {
     for (let l = PER_ROAD; l < Math.min(oldCar | 0, 25); l++) sum += friendly(100 * Math.pow(1.25, 10) * Math.pow(1.12, l - 10));
     return sum;
   }
+  // How far through the whole game a save is, 0 to 1: every bar block bought on every road (Launcher, Car, Coins and the
+  // road's extra) counts one, and finishing a road counts five, so the number climbs a little with each buy and 1 means
+  // everything is done (all seven roads, Sky Hop too). Shown on the Load Game list.
+  const FINISH = 5;
+  function progress(save) {
+    let got = 0, all = 0;
+    for (let r = 0; r < ROADS; r++) {
+      const lv = lvOf(save, r), extra = Object.keys(EXTRAS).find(k => EXTRAS[k].road === r);
+      for (const k of extra ? [...KINDS, extra] : KINDS) { all += MAX[k]; got += Math.min(MAX[k], (k === extra ? save[k] : lv[k]) | 0); }
+      all += FINISH; if (save.roads?.[r]?.done) got += FINISH;
+    }
+    return got / all;
+  }
   const shop = extra => extra in EXTRAS ? [...KINDS, extra] : extra === undefined ? [...KINDS, 'glider'] : [...KINDS]; // what a road's garage sells (Sky Hop: no extra)
   return {
     KINDS, EXTRAS, UPGRADES, ROADS, BONUS, PER_ROAD, PER, CAR_EVERY, TIERS, LENGTH, MAX, BASE, GROW, SCALE, CAR_STEP, PAY, ROLL, DRAG, SPEED, K,
-    perRoad, lvOf, shop, price, cap, spring, tier, carOf, carCap, unlocked, toUnlock, pay, timeBonus, stats, canBuy, buy, next, found, hasPart, findPart, refund,
+    perRoad, lvOf, shop, progress, price, cap, spring, tier, carOf, carCap, unlocked, toUnlock, pay, timeBonus, stats, canBuy, buy, next, found, hasPart, findPart, refund,
   };
 })();
 if (typeof module !== 'undefined') module.exports = RREcon;
