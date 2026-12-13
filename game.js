@@ -422,7 +422,7 @@ function step() {
   const grass = !S.air && Math.abs(S.u) > RW - .3; // a wheel or more off the road: the grass drags
   let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - (st.drag ?? .0002) * S.v * S.v - (grass ? 2.4 * RRPlay.drag(st) : 0); // better cars lose less going up; the snowplow shrugs off grass
   if (S.air) a = -(st.drag ?? .0002) * S.v * S.v - (S.gliding ? st.glide.drag : 0); // in the air only the wind slows it: no road, no hills
-  S.nose = S.gliding && settings.pitch ? pitchInput() : 0;
+  S.nose = S.gliding && pitchOn() ? pitchInput() : 0;
   if (S.air) a += S.nose > 0 ? -3.5 * S.nose : -4 * S.nose; // nose up trades speed for height, nose down the other way
   else if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
   else a += RRPlay.push(S, st, slope, DT, pop); // the turbo, when a climb has slowed the car
@@ -596,14 +596,15 @@ function swapLevels(from, to) {
 // was is kept in rr-save-before-perRoad, and the title says what changed until the next Play.
 const START_COINS = 3000;
 if (PER_ROAD_LV && !save.perRoad) {
-  const open = save.open | 0, here = save.road | 0, oldCar = save.car | 0;
+  const oldCar = save.car | 0, L = save.launcher | 0, I = save.income | 0;
+  let open = save.open | 0; // (a finished road with its car built opens the next, as before)
+  while (open < ROADS.length - 1 && roadSave(open).done && oldCar >= 10 * (open + 1)) open++;
+  save.open = open; const here = Math.min(save.road | 0, open);
   if (RAW && !ls(SAVE_KEY + '-before-perRoad')) ls(SAVE_KEY + '-before-perRoad', RAW);
-  for (let r = 0; r <= open; r++) {
-    const rs = roadSave(r), carDone = oldCar >= 10 * (r + 1);
-    const cap = k => RREcon.perRoad(k);
-    rs.lv = r === 0 ? { launcher: Math.min(save.launcher | 0, cap('launcher')), income: Math.min(save.income | 0, cap('income')), car: Math.min(10, oldCar) }
-      : { launcher: 0, income: 0, car: carDone ? 10 : Math.max(0, oldCar - 10 * r) };
-  }
+  // The old levels were bought road by road (a road's share of each, at that road's prices), so each open road keeps
+  // its share: Launcher 8 a road, Coins 5, Car 10. Anything past the newest open road's share is dropped.
+  const share = (n, per, r) => clamp(n - per * r, 0, per);
+  for (let r = 0; r <= open; r++) roadSave(r).lv = { launcher: share(L, RREcon.perRoad('launcher'), r), income: share(I, RREcon.perRoad('income'), r), car: share(oldCar, 10, r) };
   for (const k of LV) save[k] = (roadSave(here).lv || {})[k] | 0;
   if (RAW) { save.perRoadFrom = save.coins | 0; if (save.coins > START_COINS) save.coins = START_COINS; save.perRoadSeen = false; }
   save.perRoad = Date.now();
@@ -634,7 +635,7 @@ function roadMeshes(fresh) {
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 function reset() {
-  touches.clear(); input.touch = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
+  touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
   Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null }); runId++; smoke.length = 0;
 }
 
@@ -663,11 +664,16 @@ function setMode(m) {
 }
 // Down on a remote, the phone's action button, or a tap on the prompt: fold the glider's wings (to drop onto
 // something), or, with boosters on the button, fire the turbo or open the parachute.
-function useButton() { if (S.gliding) { if (!settings.pitch) glide(); return; } RRPlay.fire(S, stats(), pop); }
+function useButton() { if (S.gliding) { if (!pitchOn()) glide(); return; } RRPlay.fire(S, stats(), pop); }
+// The glider's nose is steerable with that setting, when something can steer it: a remote, a keyboard or a phone
+// (on a touch screen alone there is no way to, so the glider stays as it was, with Drop).
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const pitchOn = () => settings.pitch && (TV || !COARSE || phones.size > 0);
+const flyNow = () => (S.mode === 'run' || S.mode === 'stop') && S.gliding && pitchOn();
 // What that button does right now, for the prompt and the phones ('' for nothing).
 function buttonNow() {
   if (S.mode !== 'run' && S.mode !== 'stop') return '';
-  if (S.gliding) return settings.pitch ? '' : 'Drop';
+  if (S.gliding) return pitchOn() ? '' : 'Drop';
   return RRPlay.ready(S, stats());
 }
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
@@ -731,10 +737,10 @@ function press(key, down) {
   if (down) startMusic(); // the first press anywhere lets the browser play sound
   if (key === 'Enter' || key === ' ') { if (down) action(); else if (S.mode === 'pull') letGo(); return; }
   if (key === 'Back') { if (down) back(); return; }
-  if (S.mode === 'title' && (key === 'ArrowLeft' || key === 'ArrowRight')) { if (down) pickRoad(key === 'ArrowRight' ? 1 : -1); return; }
+  if (S.mode === 'title' && (key === 'ArrowLeft' || key === 'ArrowRight')) { input.keys.delete(key); if (down) pickRoad(key === 'ArrowRight' ? 1 : -1); return; }
   if ((key === 'ArrowDown' || key === 'ArrowUp') && (S.mode === 'run' || S.mode === 'stop')) {
     if (down) input.keys.add(key); else input.keys.delete(key); // held: the glider's nose, with that setting
-    if (down && key === 'ArrowDown' && !(S.gliding && settings.pitch)) useButton();
+    if (down && key === 'ArrowDown' && !(S.gliding && pitchOn())) useButton();
     return;
   }
   if (down) input.keys.add(key); else input.keys.delete(key);
@@ -803,19 +809,20 @@ function tellPhones() {
   if (!host || !phones.size) return;
   const label = { title: 'OK', ready: 'Hold to pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
   const g = !!stats().glide, run = S.mode === 'run' || S.mode === 'stop';
-  sentButton = buttonNow(); sentFly = run && S.gliding && settings.pitch;
+  sentButton = buttonNow(); sentFly = flyNow();
   // pad: which controls the phone shows. act: what its action button does now. fly: the glider's nose is steerable.
-  const t = JSON.stringify({ mode: S.mode, label, glide: g && !settings.pitch, down: g && run && !settings.pitch ? 'Swipe down to drop' : '', pad: settings.pad, act: sentButton, fly: sentFly, auto: autoExtra() });
+  const t = JSON.stringify({ mode: S.mode, label, glide: g && !pitchOn(), down: g && run && !pitchOn() ? 'Swipe down to drop' : '', pad: settings.pad, act: sentButton, fly: sentFly, auto: autoExtra(), manual: manualExtra() });
   for (const n of phones.keys()) host.send(n, t);
 }
 // The road's extra when it's built and works by itself (the phone says so on its idle button), else ''.
 function autoExtra() {
-  const x = ROAD.extra; if (!hasExtra() || !(save[x] | 0)) return '';
-  return (x === 'turbo' || x === 'chute') && settings.boosters === 'button' ? '' : RREcon.EXTRAS[x].name;
+  const x = ROAD.extra; return hasExtra() && (save[x] | 0) > 0 ? RREcon.EXTRAS[x].name : '';
 }
+// Whether it waits for the button (the boosters setting), so the phone can say it isn't ready yet.
+const manualExtra = () => (ROAD.extra === 'turbo' || ROAD.extra === 'chute') && settings.boosters === 'button';
 // During a run the action button's job changes (a turbo charge ready, a glide starting): tell the phones when it does.
 let sentButton = '', sentFly = false;
-function tellButton() { if (host && phones.size && (buttonNow() !== sentButton || (S.gliding && settings.pitch) !== sentFly)) tellPhones(); }
+function tellButton() { if (host && phones.size && (buttonNow() !== sentButton || flyNow() !== sentFly)) tellPhones(); }
 function showJoin() {
   const url = SITE + 'controller.html#' + roomCode;
   $('joinCode').innerHTML = [...roomCode].map(c => `<b>${c}</b>`).join('');
@@ -836,7 +843,7 @@ if (window.hhHost && window.RTCPeerConnection && crypto.subtle) {
       const m = /^K (ArrowLeft|ArrowRight|ArrowUp|ArrowDown|Enter|Back) ([01])$/.exec(t);
       if (m) press(m[1], m[2] === '1');
     },
-    gone: n => { phones.delete(n); input.phone = 0; showJoin(); },
+    gone: n => { phones.delete(n); input.phone = 0; input.lift = 0; input.keys.clear(); showJoin(); }, // nothing it held stays held
   }).then(h => { host = h; }).catch(e => console.log('phones off: ' + e.message));
 } else $('join').hidden = true;
 showJoin();
@@ -945,7 +952,7 @@ function frame(now) {
   if (dist !== shown.dist) { hud.dist.textContent = fmt(dist); shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { hud.speed.textContent = kmh; shown.speed = kmh; }
   const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * payOf(roadNow) * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
-  if (S.mode === 'run' || S.mode === 'stop') { const b = buttonNow(); prompt(!b ? (S.gliding && settings.pitch ? PITCH_PROMPT : '') : b === 'Drop' ? DROP_PROMPT : PRESS + ' for ' + b); }
+  if (S.mode === 'run' || S.mode === 'stop') { const b = buttonNow(); prompt(!b ? (flyNow() ? PITCH_PROMPT : '') : b === 'Drop' ? DROP_PROMPT : PRESS + ' for ' + b); }
   tellButton();
   // the parts of this road's extra, while it is still to be built: one icon per part in the extra's shape, filled when found, and "1/3"
   { const n = !hasExtra() || save[ROAD.extra] ? -2 : RREcon.found(save, ROAD.extra), k = ROAD.extra + n; if (k !== shown.parts) { shown.parts = k; const el = $('parts'); el.hidden = n < 0; el.dataset.x = ROAD.extra || ''; if (n >= 0) { const of = RREcon.EXTRAS[ROAD.extra].parts; el.innerHTML = Array.from({ length: of }, (_, i) => `<i class="part${i < n ? ' got' : ''}"></i>`).join('') + `<span>${n}/${of}</span>`; } } }

@@ -14,8 +14,10 @@ const RRPlay = (() => {
   // remote, the phone's action button) instead of firing by themselves. The rest work by themselves either way.
   let manual = false;
   const setManual = on => { manual = !!on; };
-  const canTurbo = (S, st) => !!st.turbo && !S.air && S.mode === 'run' && S.turboT <= 0 && S.turbos < st.turbo.charges && S.v > 1;
-  const canChute = (S, st) => !!st.chute && S.air && !S.gliding && !S.chute && S.vy < 0;
+  // the turbo once the launch has worn off a bit, so the only charge isn't spent while the car is still flying along
+  const canTurbo = (S, st) => !!st.turbo && !S.air && S.mode === 'run' && S.turboT <= 0 && S.turbos < st.turbo.charges && S.runT > 1.5 && S.v > 1 && S.v < st.top * .75;
+  // the parachute only on the way down and fairly near the ground, so it softens a landing rather than floating on
+  const canChute = (S, st) => !!st.chute && S.air && !S.gliding && !S.chute && !S.net && S.vy < -2 && (S.high ?? 0) < 6;
   // What the button would do right now ('' when nothing): the phone shows it on its action button.
   function ready(S, st) {
     if (!manual) return '';
@@ -56,6 +58,7 @@ const RRPlay = (() => {
   // holds it up), so it softens the landing rather than floating on. It catches the wind: drag (m/s²) while open.
   // Returns the drag, to take off the car's speed.
   function air(S, st, DT, pop, high) {
+    S.high = high;
     if (!st.chute || S.gliding) return 0;
     if (!manual && !S.chute && S.vy < -4.5 && high < 3.5) { S.chute = true; pop('Parachute!', 'gold'); }
     if (!S.chute) return 0;
