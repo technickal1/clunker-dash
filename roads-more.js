@@ -470,7 +470,7 @@
         m.quad([-9, .02, -1.5], [9, .02, -1.5], [9, .02, 1.5], [-9, .02, 1.5], LAVA, 'flat');
         for (let i = 0; i < 7; i++) splat(m, -8 + i * 2.6, .04, (hash(i, 3) - .5) * 1.4, .8, .35, HOT, i, 5);
         return m;
-      }, hit(S, t, st, api) { if (st.shield) { api.pop('Shield!', 'gold'); return; } S.v *= .85; S.shake = .2; api.pop('Hot hot hot!', ''); } },
+      }, hit(S, t, st, api) { if (st.shield) { api.pop('Shield!', 'gold'); return; } S.v *= .92; S.shake = .2; api.pop('Hot hot hot!', ''); /* 8%: young players who miss the kickers still get through */ } },
       // fallen rocks
       rocks: { size: { hw: 1.3, hl: 1.1 }, mesh() { const m = newMesh(); for (let i = 0; i < 3; i++) m.blob(-.8 + i * .8, .25, (hash(i, 1) - .5) * .8, .45, .35, [62, 54, 58], i, 6); return m; },
         hit(S, t, st, api) { S.v *= .75; api.pop('Bonk!', ''); } },
