@@ -263,7 +263,7 @@ function piece(k) {
   for (const o of sceneryOf(k)) { // trees, cacti, rocks...
     const x = curveX(o.d) + o.u, y = groundAt(o.u, o.d), from = m.f.length;
     R.kinds[o.kind]?.draw(m, o, x, y, CTX);
-    if (Math.abs(o.u) < 40) castShade(shade, m.f, from, y);
+    if (Math.abs(o.u) < 26) castShade(shade, m.f, from, y);
   }
   m.shade = shade;
   R.decor?.(m, k, CTX); // grass, flowers, pebbles
@@ -272,18 +272,19 @@ function piece(k) {
   return m;
 }
 // A thing's shadow on the ground: the outline of its points (f, from index a on, world places) pushed along the sun
-// onto the ground at its foot y, cut to at most 10 corners and laid on the ground as drawn. Only for things standing on
-// the ground (not flat ones, not floating ones), near enough the road to be seen.
+// onto the ground at its foot y, cut to at most 6 corners and laid on the ground as drawn. Only for things standing on
+// the ground at least .6 m tall (not flat ones, not floating ones) within 26 m of the road's middle, where they show:
+// kept that tight so the TV holds 60 fps on the busiest roads (Desert Canyon dipped to 57.5 with 40 m and 10 corners).
 const SHADE = { X: new Float32Array(4096), Z: new Float32Array(4096), idx: new Int32Array(4096), hull: new Int32Array(4097) };
 function castShade(sh, f, a, y) {
   const n = Math.min((f.length - a) / 3, 4096), L = gfx.LIGHT; if (n < 3) return;
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < n; i++) { const py = f[a + i * 3 + 1] - y; if (py < lo) lo = py; if (py > hi) hi = py; }
-  if (hi < .3 || lo > .5) return;
+  if (hi < .6 || lo > .5) return;
   for (let i = 0; i < n; i++) { const p = a + i * 3, h = Math.max(0, f[p + 1] - y); SHADE.X[i] = f[p] - L[0] * h / L[1]; SHADE.Z[i] = f[p + 2] - L[2] * h / L[1]; }
   let c = hull2(SHADE.X, SHADE.Z, n, SHADE.idx, SHADE.hull); if (c < 3) return;
   const H = Array.from(SHADE.hull.subarray(0, c));
-  while (H.length > 10) { // drop the corner that cuts least off
+  while (H.length > 6) { // drop the corner that cuts least off
     let best = 0, bestA = Infinity;
     for (let i = 0; i < H.length; i++) { const p = H[(i + H.length - 1) % H.length], q = H[i], r = H[(i + 1) % H.length]; const ar = Math.abs((SHADE.X[q] - SHADE.X[p]) * (SHADE.Z[r] - SHADE.Z[p]) - (SHADE.Z[q] - SHADE.Z[p]) * (SHADE.X[r] - SHADE.X[p])); if (ar < bestA) { bestA = ar; best = i; } }
     H.splice(best, 1);
