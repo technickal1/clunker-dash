@@ -654,7 +654,7 @@ function tellPower() { // the phone's meter follows the pull, about 15 times a s
 function tellPhones() {
   if (!host || !phones.size) return;
   const label = { title: 'OK', ready: 'Hold to pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
-  const t = JSON.stringify({ mode: S.mode, label });
+  const t = JSON.stringify({ mode: S.mode, label, glide: !!stats().glide });
   for (const n of phones.keys()) host.send(n, t);
 }
 function showJoin() {

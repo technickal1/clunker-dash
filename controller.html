@@ -25,28 +25,26 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 #note{min-height:1.2em;color:#ffd75e}
 #codeSide{display:grid;gap:calc(10*var(--u));justify-items:center}
 @media (orientation:landscape){#connect{flex-direction:row;gap:calc(30*var(--u))}}
-/* Pad */
-#pad{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,.7fr) minmax(0,1.3fr);width:100%;min-width:0;gap:calc(10*var(--u))}
-#actRow{grid-row:2;display:flex;gap:calc(10*var(--u));min-height:0}#act{flex:1;min-width:0}#steer{grid-row:3}
-#meter{position:relative;width:calc(46*var(--u));border-radius:calc(23*var(--u));overflow:hidden;background:#0e1830;border:calc(4*var(--u)) solid #fff} /* the launch power, as tall as the button */
-#meter i{position:absolute;inset:0;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(0deg,#4ec3ff,#7ae86a 55%,#ffe066)}
-#meterGold{position:absolute;left:0;right:0;top:0;height:14%;background:repeating-linear-gradient(135deg,#ffc83d 0 6px,#ff9d2e 6px 12px);opacity:.6}
-#meter.gold{border-color:#ffc83d;box-shadow:0 0 12px #ffc83d} /* the thumb's half of the screen steers; the launch button, used least, sits on top */
-@media (orientation:landscape){#pad{grid-template-columns:minmax(0,3fr) minmax(0,2fr);grid-template-rows:auto minmax(0,1fr)}#top{grid-column:1/3}#actRow{grid-row:2;grid-column:2}#steer{grid-row:2;grid-column:1}}
+/* Pad: one touch surface, like a TV remote's touchpad. Driving: drag left or right to steer, flick down to glide.
+   Launch: hold to pull back, let go to launch (the meter beside it shows the power). Menus: swipe to move, tap for OK. */
+#pad{display:grid;grid-template-rows:auto minmax(0,1fr);width:100%;min-width:0;gap:calc(10*var(--u))}
 #top{display:flex;align-items:center;gap:calc(10*var(--u))}
 #status{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(20*var(--u));color:#cfe0ff}
 #back{padding:calc(8*var(--u)) calc(18*var(--u));border-radius:calc(14*var(--u));background:#34466e;font-size:calc(22*var(--u));font-weight:800}
-#act{border-radius:calc(28*var(--u));background:#e8683a;border:calc(5*var(--u)) solid #fff;font-size:calc(44*var(--u));font-weight:800;touch-action:none}
-#act.idle{background:#34466e;border-color:#34466e;color:#cfe0ff;font-size:calc(26*var(--u))}
-#act:active,#act.down{filter:brightness(1.25);transform:scale(.98)}
-#steer{position:relative;border-radius:calc(28*var(--u));background:#2a3a5e;overflow:hidden;touch-action:none}
-#steer p{position:absolute;left:0;right:0;top:12%;margin:0;text-align:center;color:#cfe0ff;font-size:calc(22*var(--u));pointer-events:none}
-#rail{position:absolute;left:10%;right:10%;top:60%;height:calc(10*var(--u));border-radius:9px;background:#ffffff2a}
-#knob{position:absolute;top:60%;left:50%;width:calc(84*var(--u));height:calc(84*var(--u));margin:calc(-37*var(--u)) 0 0 calc(-42*var(--u));border-radius:50%;background:#e8683a;border:calc(5*var(--u)) solid #fff;display:grid;place-items:center;font-size:calc(40*var(--u));pointer-events:none;will-change:transform}
-#steer .arrow{position:absolute;top:44%;font-size:calc(40*var(--u));color:#ffffff55;pointer-events:none}
-#menuKeys{position:absolute;inset:0;z-index:2;display:grid;grid-template:'u u' 1fr 'l r' 1fr 'd d' 1fr / 1fr 1fr;gap:calc(8*var(--u));padding:calc(8*var(--u));background:#2a3a5e} /* covers the steering slider completely */
-#menuKeys [data-k=ArrowUp]{grid-area:u}#menuKeys [data-k=ArrowDown]{grid-area:d}#menuKeys [data-k=ArrowLeft]{grid-area:l}#menuKeys [data-k=ArrowRight]{grid-area:r}
-#menuKeys button{border-radius:calc(20*var(--u));background:#34466e;font-size:calc(40*var(--u))}
+#area{display:flex;gap:calc(10*var(--u));min-height:0}
+#touch{position:relative;flex:1;min-width:0;border-radius:calc(28*var(--u));background:#2a3a5e;border:calc(4*var(--u)) solid #ffffff22;overflow:hidden;touch-action:none;display:grid;place-content:center;text-align:center;gap:calc(8*var(--u))}
+#touch.hot{background:#e8683a;border-color:#fff}#touch.hot.down{filter:brightness(1.2)}
+#big{font-size:calc(40*var(--u));font-weight:800;line-height:1.05;pointer-events:none}
+#small{font-size:calc(20*var(--u));color:#cfe0ff;pointer-events:none}#touch.hot #small{color:#fff}
+#touch .side{position:absolute;top:22%;font-size:calc(44*var(--u));color:#ffffff40;pointer-events:none;display:none}#touch.drive .side{display:block}
+#dot{position:absolute;left:0;top:0;width:calc(70*var(--u));height:calc(70*var(--u));margin:calc(-35*var(--u)) 0 0 calc(-35*var(--u));border-radius:50%;background:#ffffff40;border:calc(3*var(--u)) solid #fff;pointer-events:none;opacity:0;transition:opacity .15s}
+#dot.on{opacity:1}
+#flash{position:absolute;inset:0;display:grid;place-items:center;font-size:calc(90*var(--u));color:#fff;opacity:0;pointer-events:none}
+#flash.go{animation:flash .35s ease-out}@keyframes flash{30%{opacity:.8}}
+#meter{position:relative;width:calc(46*var(--u));border-radius:calc(23*var(--u));overflow:hidden;background:#0e1830;border:calc(4*var(--u)) solid #fff} /* the launch power, as tall as the touchpad */
+#meter i{position:absolute;inset:0;transform-origin:bottom;transform:scaleY(0);background:linear-gradient(0deg,#4ec3ff,#7ae86a 55%,#ffe066)}
+#meterGold{position:absolute;left:0;right:0;top:0;height:14%;background:repeating-linear-gradient(135deg,#ffc83d 0 6px,#ff9d2e 6px 12px);opacity:.6}
+#meter.gold{border-color:#ffc83d;box-shadow:0 0 12px #ffc83d}
 </style></head><body>
 <div id="connect" class="screen">
   <div id="codeSide"><h1>Clunker <b>Dash</b></h1>
@@ -58,9 +56,8 @@ h1{margin:0;font-size:calc(30*var(--u));line-height:1;text-align:center}h1 b{col
 </div>
 <div id="pad" class="screen" hidden>
   <div id="top"><span id="status">Connecting…</span><button id="back">Pause</button></div>
-  <div id="steer"><p>Slide to steer</p><span class="arrow" style="left:4%">◀</span><span class="arrow" style="right:4%">▶</span><div id="rail"></div><div id="knob">🚗</div>
-    <div id="menuKeys" hidden><button data-k="ArrowUp">▲</button><button data-k="ArrowDown">▼</button><button data-k="ArrowLeft" class="lr">◀</button><button data-k="ArrowRight" class="lr">▶</button></div></div>
-  <div id="actRow"><button id="act" class="idle">Waiting…</button><div id="meter" hidden><i></i><div id="meterGold"></div></div></div>
+  <div id="area"><div id="touch"><div id="big">Waiting…</div><div id="small"></div><span class="side" style="left:6%">◀</span><span class="side" style="right:6%">▶</span><div id="dot"></div><div id="flash"></div></div>
+    <div id="meter" hidden><i></i><div id="meterGold"></div></div></div>
 </div>
 <script src="link.js"></script>
 <script>
@@ -104,42 +101,68 @@ function dial(words, isCode) {
 const send = t => ws && ws.readyState === 1 && ws.send(t);
 
 // ---- what the TV says is on screen ----
+let glide = false;
+const LAUNCH = /^(ready|pull)$/, DRIVE = /^(run|stop)$/;
 function show(o) {
   if ('p' in o) { const m = $('meter'); m.hidden = false; m.querySelector('i').style.transform = `scaleY(${o.p})`; m.classList.toggle('gold', o.p >= .86); return; } // the pull's power, live
-  mode = o.mode || '';
-  $('meter').hidden = !(mode === 'ready' || mode === 'pull'); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
-  const act = $('act'), label = o.label || '';
-  act.textContent = label || (mode === 'run' || mode === 'stop' ? 'Steer!' : 'Waiting…');
-  act.classList.toggle('idle', !label);
-  $('menuKeys').hidden = !/^(pause|settings|title|garage)$/.test(mode);
+  mode = o.mode || ''; glide = !!o.glide;
+  $('meter').hidden = !LAUNCH.test(mode); if (mode === 'ready') { $('meter').querySelector('i').style.transform = 'scaleY(0)'; $('meter').classList.remove('gold'); }
+  const [big, small] = !mode ? ['Waiting…', ''] : LAUNCH.test(mode) ? [o.label || 'Hold to pull back', 'Hold anywhere here, let go to launch']
+    : DRIVE.test(mode) ? ['Drag to steer', glide ? 'Flick down to glide' : 'Keep your finger down and slide']
+    : [o.label === 'OK' ? 'Tap for OK' : 'Tap: ' + (o.label || 'OK'), 'Swipe to move around'];
+  $('big').textContent = big; $('small').textContent = small;
+  $('touch').classList.toggle('hot', LAUNCH.test(mode)); $('touch').classList.toggle('drive', DRIVE.test(mode));
   $('back').textContent = mode === 'title' ? '—' : mode === 'pause' ? 'Back' : 'Pause';
 }
 
-// ---- buttons ----
-const act = $('act');
-act.addEventListener('pointerdown', e => { e.preventDefault(); act.classList.add('down'); buzz(15); send('K Enter 1'); });
-const up = () => { if (!act.classList.contains('down')) return; act.classList.remove('down'); send('K Enter 0'); };
-act.addEventListener('pointerup', up); act.addEventListener('pointercancel', up); act.addEventListener('pointerleave', up);
-$('back').addEventListener('click', () => { buzz(10); send('K Back 1'); send('K Back 0'); });
-$('menuKeys').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); buzz(10); send('K ' + b.dataset.k + ' 1'); setTimeout(() => send('K ' + b.dataset.k + ' 0'), 80); });
-
-// ---- steering: where the finger is across the pad is how hard it steers; letting go goes straight ----
-const steer = $('steer'), knob = $('knob');
-let finger = null, aim = 0, sentAim = 9;
+// ---- the touchpad ----
+const pad = $('touch'), dot = $('dot');
+const tapKey = k => { send('K ' + k + ' 1'); setTimeout(() => send('K ' + k + ' 0'), 80); };
+const flash = t => { const f = $('flash'); f.textContent = t; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); };
+let finger = null, x0 = 0, y0 = 0, sx = 0, sy = 0, t0 = 0, moved = false, flicked = false, holding = false, aim = 0, sentAim = 9;
+const unit = () => pad.getBoundingClientRect().width;
 function setAim(x) {
-  aim = Math.max(-1, Math.min(1, x));
-  if (Math.abs(aim) < .08) aim = 0;
-  const r = steer.getBoundingClientRect();
-  knob.style.transform = `translateX(${aim * r.width * .4}px) rotate(${aim * 20}deg)`;
+  aim = Math.max(-1, Math.min(1, x)); if (Math.abs(aim) < .06) aim = 0;
   if (Math.abs(aim - sentAim) > .02 || (aim === 0 && sentAim !== 0)) { sentAim = aim; send('A ' + aim.toFixed(2)); }
 }
-const fromX = e => { const r = steer.getBoundingClientRect(); return ((e.clientX - r.left) / r.width - .5) * 2.4; };
-steer.addEventListener('pointerdown', e => { if (e.target.closest('#menuKeys')) return; finger = e.pointerId; steer.setPointerCapture(e.pointerId); setAim(fromX(e)); });
-steer.addEventListener('pointermove', e => { if (e.pointerId === finger) setAim(fromX(e)); });
-const release = e => { if (e.pointerId !== finger) return; finger = null; setAim(0); };
-steer.addEventListener('pointerup', release); steer.addEventListener('pointercancel', release);
+function moveDot(e) { const r = pad.getBoundingClientRect(); dot.style.transform = `translate(${e.clientX - r.left}px,${e.clientY - r.top}px)`; }
+pad.addEventListener('pointerdown', e => {
+  if (finger !== null) return;
+  e.preventDefault(); finger = e.pointerId; pad.setPointerCapture(e.pointerId);
+  x0 = sx = e.clientX; y0 = sy = e.clientY; t0 = performance.now(); moved = false; flicked = false;
+  moveDot(e); dot.classList.add('on');
+  if (LAUNCH.test(mode)) { holding = true; pad.classList.add('down'); buzz(15); send('K Enter 1'); }
+});
+pad.addEventListener('pointermove', e => {
+  if (e.pointerId !== finger) return;
+  moveDot(e);
+  const w = unit(), dx = e.clientX - x0, dy = e.clientY - y0;
+  if (Math.hypot(e.clientX - sx, e.clientY - sy) > w * .04) moved = true;
+  if (DRIVE.test(mode)) {
+    // a quick, mostly downward flick opens the glider (once a touch) instead of steering
+    if (glide && !flicked && dy > w * .18 && dy > Math.abs(dx) * 1.6 && performance.now() - t0 < 350) { setAim(0); buzz(25); tapKey('ArrowDown'); flash('▼'); flicked = true; x0 = e.clientX; return; } // steering carries on from here
+    setAim(dx / (w * .3)); // how far the finger is from where it went down is how hard it steers
+  } else if (!LAUNCH.test(mode)) {
+    // menus: every swipe of about a quarter of the pad is one arrow, so a long swipe moves several times
+    const step = w * .28;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > step) {
+      const k = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp');
+      buzz(8); tapKey(k); flash({ ArrowRight: '▶', ArrowLeft: '◀', ArrowUp: '▲', ArrowDown: '▼' }[k]);
+      x0 = e.clientX; y0 = e.clientY;
+    }
+  }
+});
+function lift(e) {
+  if (e.pointerId !== finger) return;
+  finger = null; dot.classList.remove('on'); pad.classList.remove('down');
+  if (holding) { holding = false; send('K Enter 0'); return; }
+  if (DRIVE.test(mode)) { setAim(0); return; }
+  if (!LAUNCH.test(mode) && !moved && performance.now() - t0 < 500) { buzz(12); tapKey('Enter'); }
+}
+pad.addEventListener('pointerup', lift); pad.addEventListener('pointercancel', lift);
+$('back').addEventListener('click', () => { buzz(10); send('K Back 1'); send('K Back 0'); });
 // steering is repeated while held, so a lost message never leaves the car turning
-setInterval(() => { if (finger !== null) send('A ' + aim.toFixed(2)); }, 150);
+setInterval(() => { if (finger !== null && DRIVE.test(mode)) send('A ' + aim.toFixed(2)); }, 150);
 // a ping every 2 s keeps the TV from dropping an idle phone; no answer for 6 s means the link is gone, so dial again
 setInterval(() => { if (!ws || ws.readyState !== 1) return; send('P ' + Date.now()); if (Date.now() - echoAt > 6000) ws.close(); }, 2000);
 
@@ -148,6 +171,6 @@ const fromHash = (location.hash.match(/^#(\d{4})$/) || [])[1];
 if (fromHash) { typed = fromHash; showTyped(); showConnect(); dial(fromHash, true); }
 else if (tv) { showConnect(); dial(tv.secret, false); }
 else showConnect();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !ws && tv) { tries = 0; dial(tv.secret, false); } else if (document.hidden && finger !== null) { finger = null; setAim(0); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !ws && tv) { tries = 0; dial(tv.secret, false); } else if (document.hidden && finger !== null) { finger = null; dot.classList.remove('on'); if (holding) { holding = false; send('K Enter 0'); } setAim(0); } });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script></body></html>
