@@ -101,6 +101,8 @@ function buildThings() {
 }
 buildThings();
 // A part already found is gone from the road for good; hit marks it (and anything driven over this run).
+// The road's extra (its 3 parts lie on this road) and the garage's cards for it: the three upgrades, then the extra.
+const extraOf = () => hasExtra() ? ROAD.extra : 'glider', shopOf = () => RREcon.shop(extraOf());
 const markThings = () => { for (const t of things) t.hit = t.kind === 'part' && RREcon.hasPart(save, ROAD.extra, t.i) ? -1 : 0; };
 markThings();
 let thingAt = 0; // the first thing not yet behind the car
@@ -319,8 +321,8 @@ function setCar(t = carTier(), stage = carOf().stage) {
   shownTier = t; shownStage = stage;
 }
 function buildModels() {
-  carModel = null; setCar();
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.glider = gfx.upload(gliderMesh()); meshes.part = gfx.upload(partMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); } meshes.mountains = gfx.upload(backdropMesh());
+  carModel = null; setCar(); RRPlay.meshes(gfx);
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.glider = gfx.upload(gliderMesh()); meshes.part = gfx.upload(partMesh()); springAt = -1; meshes.spring = null; meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); } meshes.mountains = gfx.upload(mountainsMesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 buildModels();
@@ -389,9 +391,10 @@ function step() {
   // of the launch speed and a run lasts about launch speed / roll seconds. Hills can't push the car past its top speed,
   // but a launch or boost over it is kept: that is what Launcher levels buy.
   const grass = !S.air && Math.abs(S.u) > RW - .3; // a wheel or more off the road: the grass drags
-  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - (st.drag ?? .0002) * S.v * S.v - (grass ? 2.4 : 0); // better cars lose less going up
+  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - (st.drag ?? .0002) * S.v * S.v - (grass ? 2.4 * RRPlay.drag(st) : 0); // better cars lose less going up; the snowplow shrugs off grass
   if (S.air) a = -(st.drag ?? .0002) * S.v * S.v - (S.gliding ? st.glide.drag : 0); // in the air only the wind slows it: no road, no hills
   else if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
+  else a += RRPlay.push(S, st, slope, DT, pop); // the turbo, when a climb has slowed the car
   const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
   S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
@@ -422,9 +425,11 @@ function step() {
     if (S.gliding && S.vy < -st.glide.sink) S.vy += (-st.glide.sink - S.vy) * Math.min(1, DT * 5);
     S.y += S.vy * DT;
     const g = baseY(S.u, S.d);
-    if (S.y <= g) { // touch down
-      if (S.vy < -6) { S.v *= .9; S.shake = .2; }
-      S.air = false; S.gliding = false; S.glided = false; S.y = g; S.vy = 0;
+    if (S.gliding) S.chute = false; else S.v = Math.max(0, S.v - RRPlay.air(S, st, DT, pop, S.y - baseY(S.u, S.d)) * DT); // the parachute opens by itself near the ground
+    if (S.y <= g) { // touch down: the bounce springs may send it straight back up
+      const how = RRPlay.land(S, st, pop);
+      if (how === 'bounce') { S.y = g; S.gliding = false; }
+      else { if (how === 'hard') { S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.y = g; S.vy = 0; }
     }
   }
   if (S.springD < S.d - 1.95 && S.springD < -1.95) S.springD = Math.min(-1.95, S.d - 1.95);
@@ -437,18 +442,22 @@ function step() {
     if (t.kind === 'part') { // the car's middle is about .8 m up: it has to be near the part's height
       if (Math.abs(high + .8 - t.h) > 1.7) continue;
       t.hit = S.runT; S.gotPart = true;
-      const r = RREcon.findPart(save, ROAD.extra, t.i), nm = RREcon.EXTRAS[ROAD.extra].name; store();
-      if (r?.earned) { S.earned = true; pop('You built the ' + nm.toLowerCase() + '!', 'gold'); }
-      else if (r) pop(nm + ' part ' + r.found + ' of ' + r.of + '!', 'gold');
+      const r = RREcon.findPart(save, ROAD.extra, t.i), X = RREcon.EXTRAS[ROAD.extra]; store();
+      if (r?.earned) { S.earned = true; pop('You built the ' + X.full + '!', 'gold'); }
+      else if (r) pop(X.name + ' part ' + r.found + ' of ' + r.of + '!', 'gold');
       continue;
     }
     if (high > .5) continue; // flying over it
     if (t.kind === 'ramp') { if (!S.air && !S.ramp && S.d < t.d + t.hl - .3 && Math.abs(t.u - S.u) < t.hw + .4) { S.ramp = t; t.hit = S.runT; } continue; }
     t.hit = S.runT;
     if (t.kind === 'boost') { S.v += 3; pop('Boost!', 'gold'); }
-    else if (t.kind === 'cone') { t.hitV = S.v; if (!(Math.abs(t.d - S.bonkD) < 2)) { S.v *= ROAD.penalty?.cone ?? .75; pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
+    else if (t.kind === 'cone') { t.hitV = S.v; if (!(Math.abs(t.d - S.bonkD) < 2) && !RRPlay.plowed('cone', st, pop)) { S.v *= ROAD.penalty?.cone ?? .75; pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
     else if (t.kind === 'puddle') { S.v *= ROAD.penalty?.puddle ?? .8; pop('Splash!', ''); }
-    else ROAD.hazards?.[t.kind]?.hit?.(S, t, st, API);
+    else { // the road's own hazards; the snowplow shoves the soft ones aside and the heat shield shrugs off the hard ones
+      const hz = ROAD.hazards?.[t.kind]; if (!hz || RRPlay.plowed(t.kind, st, pop, hz.plow)) continue;
+      const keep = RRPlay.shield(t.kind, st, pop, hz.crash); if (keep != null) { S.v *= keep; continue; }
+      hz.hit?.(S, t, st, API);
+    }
   }
   const R = ROAD;
   while (S.flag < R.flags.length && S.d >= R.flags[S.flag]) {
@@ -468,9 +477,11 @@ function crashCheck() {
   for (let k = k0 - 1; k <= k0 + 1; k++) for (const o of hittable(k)) {
     if (o.hitRun === runId || Math.abs(o.d - S.d) > 1.9 + o.r || Math.abs(-o.u - S.u) > .9 + o.r) continue;
     o.hitRun = runId;
-    const kd = ROAD.kinds[o.kind] || {};
+    const kd = ROAD.kinds[o.kind] || {}, st = stats();
     if (kd.hit === 'none') continue;
-    if (kd.hit === 'slow') { S.v *= kd.slow ?? .8; if (kd.say) pop(kd.say, ''); continue; }
+    if (kd.hit === 'slow') { if (!RRPlay.plowed(o.kind, st, pop, true)) { S.v *= kd.slow ?? .8; if (kd.say) pop(kd.say, ''); } continue; } // the snowplow shoves it aside
+    const keep = RRPlay.shield(o.kind, st, pop, true); // the heat shield: no dent, and most of the speed kept
+    if (keep != null) { S.v *= keep; S.vu = Math.sign(S.u + o.u || 1) * 3; continue; }
     S.v *= kd.slow ?? .5; S.damage++; S.shake = .45;
     S.vu = Math.sign(S.u + o.u || 1) * 4; // bounce off, away from it
     pop(S.damage >= 3 ? 'Ouch, the car is wrecked!' : kd.say || 'Crash!', '');
@@ -513,10 +524,10 @@ function finish() {
   // the hunt for this road's extra, when there is news: a part found this run, or parts still to find
   const ex = $('endExtra'), id = ROAD.extra, E = RREcon.EXTRAS[id];
   if (opened) ex.textContent = 'A new road, and a new car to build!';
-  else if (E) { const found = RREcon.found(save, id), of = E.parts; ex.textContent = S.earned ? 'You built the ' + E.name.toLowerCase() + '!' : S.gotPart ? E.name + ' part ' + found + ' of ' + of + ' found!' : found && found < of ? E.name + ' parts: ' + found + ' of ' + of + '. Keep looking!' : ''; }
+  else if (E) { const found = RREcon.found(save, id), of = E.parts; ex.textContent = S.earned ? 'You built the ' + E.full + '! ' + E.hint : S.gotPart ? E.name + ' part ' + found + ' of ' + of + ' found!' : found && found < of ? E.name + ' parts: ' + found + ' of ' + of + '. Keep looking!' : ''; }
   else ex.textContent = '';
   ex.hidden = !ex.textContent; ex.classList.toggle('gold', S.gotPart || !!opened);
-  const nx = RREcon.next(save);
+  const nx = RREcon.next(save, shopOf());
   $('again').textContent = OK + (nx && !nx.short ? ' to upgrade' : ' to try again');
   setMode('end');
   if (opened) pendingRoad = opened;
@@ -546,7 +557,7 @@ function loadRoad(i) {
   keepPieces(0, true);
 }
 function reset() {
-  touches.clear(); input.touch = 0; snap = true; thingAt = 0; markThings();
+  touches.clear(); input.touch = 0; snap = true; thingAt = 0; markThings(); RRPlay.reset(S);
   Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0 }); runId++; smoke.length = 0;
 }
 
@@ -583,7 +594,7 @@ function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i 
 let settingsFrom = 'title';
 function choose(what, step = 1) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
-  else if (what === 'play') setMode(RREcon.next(save)?.short === 0 ? 'garage' : 'ready');
+  else if (what === 'play') setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready');
   else if (what === 'restart') { reset(); setMode('ready'); }
   else if (what === 'title') { reset(); setMode('title'); }
   else if (what === 'quit') window.rrApp?.quit?.();
@@ -611,7 +622,7 @@ function action() {
     case 'settings': menuItems()[menuAt]?.click(); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
     case 'pull': break; // letting go launches, in press()
-    case 'end': reset(); goNewRoad(); setMode(RREcon.next(save)?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
+    case 'end': reset(); goNewRoad(); setMode(RREcon.next(save, shopOf())?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
     case 'garage': garage.key('Enter'); break;
     case 'pause': menuItems()[menuAt]?.click(); break;
   }
@@ -725,6 +736,7 @@ showJoin();
 const cam = { x: 0, y: 4, z: -12, ax: 0, ay: 1, az: 0, fov: 1 };
 const mCar = M4.make(), mTmp = M4.make(), mWheel = M4.make(), mI = M4.place(M4.make(), 0, 0, 0);
 let wing = 0; // how open the glider's wings are, 0 to 1
+const inCar = (x, y, z, yaw, pitch, roll, sx, sy, sz) => M4.mul(mWheel, mCar, M4.place(mTmp, x, y, z, yaw, pitch, roll, sx, sy, sz)); // a place on the car
 let last = 0, acc = 0, slowFrames = 0, frameCount = 0, titleT = 0, fpsN = 0, fpsT = 0;
 const hud = { track: $('track'), dist: $('dist'), speed: $('speed'), marker: $('marker'), coins: $('coinCount'), fill: $('powerFill') };
 let shown = { dist: -1, speed: -1, coins: -1, flagW: -1, power: -1, parts: -1 };
@@ -813,6 +825,7 @@ function frame(now) {
   // the glider: its wings open while gliding; it grows a little with each level
   wing += (S.gliding - wing) * Math.min(1, dt * 7);
   if (wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * wing, .8 + .2 * wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
+  RRPlay.draw(gfx, S, null, save, inCar, dt); // the road extras: snowplow blade, turbo flame, parachute
   if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
   gfx.end();
@@ -860,13 +873,14 @@ const garage = RRGarage({
   },
   onGo: () => { goNewRoad(); setMode('ready'); },
   onBack: () => { reset(); setMode('title'); },
+  extra: extraOf,
 });
 loadRoad(Math.min(save.road | 0, save.open | 0));
 setMode('title');
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { S, save, stats, canGlide, setMode, action, press, visTris, hasPart: i => RREcon.hasPart(save, ROAD.extra, i),
+window.rrDebug = { S, save, stats, canGlide, setMode, action, press, visTris, hasPart: i => RREcon.hasPart(save, ROAD.extra, i), get extra() { return extraOf(); }, econ: RREcon,
   get things() { return things; }, get road() { return roadNow; }, roads: ROADS,
   setRoad: i => { reset(); loadRoad(i); setCar(); }, // the bots pick a road between runs, like the title's picker
   price: (kind, level) => RREcon.price(kind, level), // coins from level to level + 1; Infinity when maxed
