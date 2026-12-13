@@ -13,8 +13,8 @@
 //   index.html?split=lanes&n=4&reach=.6&shade=0&ghosts=3&road=2    one setting, shown until closed
 // Saves are never written during the test, so the family's games are left as they were.
 (() => {
+  if (typeof location === 'undefined' || !/[?&]split\b/.test(location.search || '') || !window.Gfx) return; // (the bots' sim loads the page without an address)
   const Q = new URLSearchParams(location.search);
-  if (!Q.has('split') || !window.Gfx) return;
   try { Storage.prototype.setItem = function () {}; } catch {}
   window.rrFixedScale = +Q.get('scale') || 1; // game.js draws at this resolution and doesn't step it down
 
