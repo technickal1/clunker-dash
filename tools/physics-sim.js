@@ -8,7 +8,7 @@ const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 function hash(a, b) { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
 // The real roads from roads.js where they exist; the rest are stand-ins of the plan's lengths (Desert Canyon's
 // washes, stretched and a bit bigger each road) until the roads thread adds them.
-const REAL = require('../roads.js');
+const REAL = require('../roads.js'); require('../roads-more.js'); // roads 3 to 6 join the same list
 // cones and puddles each road should have: a few more each road, but not one per 100 m, which would make a long road
 // a lottery (every hit costs a share of speed, so hits multiply)
 const HAZARDS = [8, 10, 12, 14, 16, 18];

@@ -10,5 +10,8 @@ Nothing here ships with the game (the Pages publish skips `tools/`).
 - `node tools/smoke.mjs` opens the game in headless Chromium, plays a run with keys (desktop) and with the TV remote
   bridge at 1080p (`rrTV`), pauses and resumes, checks the end card, and fails on any page or console error. It times
   every frame the game draws; `--slow 4` adds a pass with the CPU slowed 4x. Screenshots land in `tools/out/`.
+- `node tools/roads.mjs [shots]` drives roads 3 to 6 (Snowy Pass, Beach Boardwalk, City Rooftops, Volcano) in Chromium:
+  things on each road, the most triangles in view (keep it near 22k for the Chromecast), and checks that ice slides,
+  a rooftop gap's net ends the run and a kicker clears a gap. `shots` saves screenshots along each road to `tools/out/`.
 - First time on a new machine: `cd tools && npm install && npx playwright install chromium`.
 - `.github/workflows/test.yml` runs both on every push and pull request.
