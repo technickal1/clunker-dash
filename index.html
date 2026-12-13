@@ -74,6 +74,41 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 #pause button.on,#settings button.on{background:#e8683a;border-color:#fff;transform:scale(1.04)}
 #touchMenu{position:fixed;right:var(--pad);top:calc(var(--top) + 150*var(--u));width:calc(84*var(--u));height:calc(84*var(--u));border-radius:50%;border:calc(4*var(--u)) solid #fff;background:#1d2b4acc;color:#fff;font:800 calc(36*var(--u)) B,sans-serif;display:none}
 @media (pointer:coarse){body:not(.tv)[data-mode=run] #touchMenu,body:not(.tv)[data-mode=pull] #touchMenu,body:not(.tv)[data-mode=ready] #touchMenu{display:block}}
+/* Garage: three big upgrade cards between runs, the car turning above them. Each card has its own word and icon, and
+   what can be bought says "Buy", so nothing depends on color. */
+#garage{position:fixed;inset:0}
+#garageTop{position:absolute;left:var(--pad);right:var(--pad);top:var(--top);display:flex;justify-content:space-between;align-items:center}
+#garageTop h2{margin:0;font-size:calc(56*var(--u));line-height:1}
+#garageCoins{font-size:calc(52*var(--u));font-weight:800;color:#ffd75e;line-height:1}
+#garageCoins{display:flex;align-items:center;gap:calc(12*var(--u))}
+#cards{position:absolute;left:50%;bottom:calc(150*var(--u));transform:translateX(-50%);display:flex;gap:calc(28*var(--u))}
+.up{width:calc(360*var(--u));padding:calc(18*var(--u)) calc(22*var(--u));display:grid;gap:calc(8*var(--u));border-color:#ffffff66;cursor:pointer;transition:transform .12s}
+/* a band across the top of each card in its own pattern: hazard stripes, checks, dots */
+.upBand{height:calc(14*var(--u));margin:calc(-6*var(--u)) 0 calc(2*var(--u));border-radius:calc(7*var(--u))}
+[data-kind=launcher] .upBand{background:repeating-linear-gradient(135deg,#ffc83d 0 calc(12*var(--u)),#2a2a30 calc(12*var(--u)) calc(24*var(--u)))}
+[data-kind=car] .upBand{background:repeating-conic-gradient(#fff 0 25%,#e8683a 0 50%) 0 0/calc(14*var(--u)) calc(14*var(--u))}
+[data-kind=income] .upBand{background:radial-gradient(circle,#ffc83d 40%,transparent 45%) 0 0/calc(14*var(--u)) calc(14*var(--u)),#34466e}
+.upHead{display:flex;align-items:baseline;gap:calc(10*var(--u));font-size:calc(46*var(--u));line-height:1}
+.upHead b{flex:1}.upLv{font-size:calc(32*var(--u));color:#cfe0ff;white-space:nowrap}
+.upBar{position:relative;height:calc(18*var(--u));border-radius:calc(9*var(--u));background:#ffffff33;overflow:hidden}
+.upBar i{position:absolute;inset:0;transform-origin:left;background:#7ae86a}
+/* the Car's bar is five pips: one a level, full means the car rebuilds */
+.upBar.pips::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 4*var(--u)),#1d2b4a calc(20% - 4*var(--u)) 20%)}
+.upNow{font-size:calc(34*var(--u))}
+.upNext{font-size:calc(28*var(--u));color:#cfe0ff;min-height:calc(66*var(--u))}
+.upNext.gold{color:#ffd75e}
+.upBuy{margin-top:calc(4*var(--u));padding:calc(8*var(--u)) 0;display:flex;justify-content:center;align-items:center;gap:calc(6*var(--u));border-radius:calc(18*var(--u));background:#34466e;color:#cfe0ff;font-size:calc(34*var(--u));font-weight:800;white-space:pre}
+.up.can .upBuy{background:#e8683a;color:#fff}
+.up.max .upBuy{background:none;color:#ffd75e}
+.up.on{border-color:#fff;transform:scale(1.06)}
+.up.bought{animation:bought .45s ease-out}
+@keyframes bought{30%{transform:scale(1.14)}}
+.up.nope{animation:nope .3s}
+@keyframes nope{25%{transform:translateX(calc(-10*var(--u))) scale(1.06)}75%{transform:translateX(calc(10*var(--u))) scale(1.06)}}
+#garageGo{position:absolute;left:50%;bottom:calc(40*var(--u));transform:translateX(-50%);min-width:calc(420*var(--u));min-height:calc(84*var(--u));border-color:#ffffff66;background:#34466e;color:#fff;font:800 calc(44*var(--u)) B,system-ui,sans-serif;cursor:pointer}
+#garageGo.on{background:#e8683a;border-color:#fff;transform:translateX(-50%) scale(1.06)}
+body[data-mode=garage] #pop{top:14%}
+#endNext,#endMath{font-size:calc(30*var(--u));color:#cfe0ff}
 #turn{position:fixed;inset:0;z-index:20;background:#1d2b4a;display:none;place-content:center;text-align:center;gap:16px;font-size:24px;padding:24px}#turn b{font-size:64px}
 @media (orientation:portrait) and (pointer:coarse){#turn{display:grid}}
 #nogl{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:calc(40*var(--u));padding:var(--pad)}
@@ -95,7 +130,12 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 <div id="end" class="card panel" hidden>
   <h2 id="endTitle">Nice run!</h2><div id="endDist">0 m</div>
   <div class="row"><span><i class="coin"></i> <b id="endCoins">+0</b></span><span id="endTop"></span></div>
-  <div id="endBest"></div><div class="hint" id="again">Press OK to go again</div>
+  <div id="endMath"></div><div id="endBest"></div><div id="endNext"></div><div class="hint" id="again">Press OK to go again</div>
+</div>
+<div id="garage" hidden>
+  <div id="garageTop" class="out"><h2>Garage</h2><div id="garageCoins">0</div></div>
+  <div id="cards"></div>
+  <button id="garageGo" class="panel">Go! ▶</button>
 </div>
 <div id="pause" class="card panel" hidden>
   <h2>Paused</h2>
@@ -110,5 +150,5 @@ body[data-mode=ready] #prompt{animation:breathe 1.4s ease-in-out infinite}
 </div>
 <div id="nogl" hidden>This device can't draw the game (WebGL is off).</div>
 <script>if(window.rrTV)document.body.classList.add('tv')</script>
-<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="game.js"></script>
+<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="economy.js"></script><script src="cars.js"></script><script src="garage.js"></script><script src="game.js"></script>
 </body></html>

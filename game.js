@@ -38,7 +38,7 @@ const ROAD = {
 const curveX = d => { const r = smooth((d - 40) / 160); return r * (20 * Math.sin(d * .0043 - .3) + 8 * Math.sin(d * .0121 + 1)); };
 const curveDX = d => (curveX(d + .5) - curveX(d - .5));
 const curveDDX = d => (curveX(d + 2) - 2 * curveX(d) + curveX(d - 2)) / 4;
-const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (5.5 * Math.sin(d * .0105 - 1.3) + 2.2 * Math.sin(d * .027 + .5)); };
+const roadY = d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (5.5 * (.45 + .55 * smooth((d - 200) / 400)) * Math.sin(d * .0105 - 1.3) + 2.2 * Math.sin(d * .027 + .5)); };
 const slopeAt = d => roadY(d + .5) - roadY(d - .5);
 // The road is drawn straight between rows 5 m apart; things on it follow those straight pieces, not the smooth curve.
 const surf = (f, d) => { const a = Math.floor(d / 5) * 5, t = (d - a) / 5; return f(a) * (1 - t) + f(a + 5) * t; };
@@ -125,7 +125,11 @@ function rustBucket() {
   m.box(-.03, 1.1, 1.5, .03, 1.2, 1.7, chrome); // bonnet badge
   return { body: m, wheel: { r: .42, w: .32, at: [[-.95, .42, 1.25], [.95, .42, 1.25], [-.95, .42, -1.3], [.95, .42, -1.3]] } };
 }
-const CARS = [{ name: 'Rust Bucket', make: rustBucket }];
+// cars.js adds the rest as window.RR_CARS, in rebuild order; the built-in Rust Bucket stands in for anything missing.
+const CARS = window.RR_CARS && RR_CARS.length ? RR_CARS : [{ name: 'Rust Bucket', make: rustBucket }];
+const carTier = () => Math.min(RREcon.tier(save.car), CARS.length - 1);
+const CAR_NAMES = ['Rust Bucket', 'Family Wagon', 'Trail Truck', 'Hot Hatch', 'Thunder GT', 'Rocket'];
+const carName = t => CARS[t]?.name || CAR_NAMES[t] || 'Rocket';
 
 // ---------- Scenery, built in 60 m pieces as the car goes ----------
 const CH = 60;
@@ -183,30 +187,25 @@ function arch(m, d, finish) {
   if (finish) for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { const x0 = c - RW - .6 + i * (2 * RW + 1.2) / 12; m.box(x0, y + H - 1.6 + j * .8, d - .15, x0 + (2 * RW + 1.2) / 12, y + H - .8 + j * .8, d + .15, (i + j) & 1 ? [30, 30, 36] : [250, 250, 250]); }
   else { m.box(c - RW - .6, y + H - 1.4, d - .15, c + RW + .6, y + H, d + .15, [255, 196, 50]); for (let i = 0; i < 6; i++) m.box(c - RW + i * 2.1, y + H - 1.15, d - .2, c - RW + i * 2.1 + .9, y + H - .25, d + .2, [240, 110, 40]); }
 }
-// The launcher's base and frame: a hazard-striped slab and two posts with a bar. The spring and plate move, so they are drawn apart.
+// The launcher is just a spring and a small peg it pushes from, so the car stays in view.
 function launchPad(m, k) {
   if (k !== 0) return;
   const y = roadY(0);
-  m.box(-2.7, y, -9, 2.7, y + .12, 1.2, [92, 96, 108], 0, 0, [92, 96, 108]);
-  for (let i = 0; i < 8; i++) { const z = -9 + i * 1.25; m.box(-2.75, y + .02, z, -2.35, y + .14, z + .62, [255, 200, 40]); m.box(2.35, y + .02, z, 2.75, y + .14, z + .62, [255, 200, 40]); }
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 6; i++) m.box(s * 2.45 - .28, y + i * .6, -1.28, s * 2.45 + .28, y + (i + 1) * .6, -.72, i & 1 ? [36, 36, 42] : [255, 200, 40]);
-  }
-  m.box(-2.75, y + 3.6, -1.32, 2.75, y + 4.2, -.68, [210, 70, 50]);
-  m.box(-1.1, y + .12, -9, 1.1, y + 1.8, -8.4, [80, 84, 96]); // the back stop the spring pushes from
+  m.box(-.45, y, -9, .45, y + .7, -8.4, [80, 84, 96], .06, .06); // the peg
+  m.box(-.6, y, -9.2, .6, y + .06, -8.2, [255, 200, 40]);       // its footing
 }
-// The spring: a coil one unit long along +z, stretched to fit.
-function springMesh() {
-  const m = new Mesh(true), N = 7 * 12, R = .62, t = .11;
+// The spring: a coil one unit long along +z, stretched to fit. It grows bigger, thicker and warmer with Launcher levels.
+const springLook = L => { const k = Math.sqrt(clamp(L / 30, 0, 1)); return { r: .3 + .3 * k, t: .05 + .07 * k, col: [200 + 55 * k, 205 - 25 * k, 220 - 170 * k] }; };
+function springMesh(L) {
+  const m = new Mesh(true), { r: R, t, col } = springLook(L), coils = 6 + Math.round(L / 6), N = coils * 12, h = R + .08;
   for (let i = 0; i < N; i++) {
     const a0 = i / 12 * 6.2832, a1 = (i + 1) / 12 * 6.2832, z0 = i / N, z1 = (i + 1) / N;
-    const p = (a, z, r) => [Math.cos(a) * r, .95 + Math.sin(a) * r, z];
-    m.quad(p(a0, z0, R - t), p(a1, z1, R - t), p(a1, z1, R + t), p(a0, z0, R + t), [200, 205, 220], [0, .95, (z0 + z1) / 2]);
-    m.quad(p(a0, z0 - .012, R), p(a1, z1 - .012, R), p(a1, z1 + .012, R), p(a0, z0 + .012, R), [170, 176, 196], [0, .95, (z0 + z1) / 2]);
+    const p = (a, z, r) => [Math.cos(a) * r, h + Math.sin(a) * r, z];
+    m.quad(p(a0, z0, R - t), p(a1, z1, R - t), p(a1, z1, R + t), p(a0, z0, R + t), col, [0, h, (z0 + z1) / 2]);
+    m.quad(p(a0, z0 - t * .12, R), p(a1, z1 - t * .12, R), p(a1, z1 + t * .12, R), p(a0, z0 + t * .12, R), col.map(v => v * .85), [0, h, (z0 + z1) / 2]);
   }
   return m;
 }
-function plateMesh() { const m = new Mesh(); m.box(-1.1, .12, -.35, 1.1, 1.8, 0, [228, 70, 52]); m.box(-.9, .3, -.36, .9, .5, -.33, [255, 200, 40]); return m; }
 function shadowMesh() { const m = new Mesh(), c = [58, 60, 68]; m.quad([-1.3, 0, -2.3], [1.3, 0, -2.3], [1.3, 0, 2.4], [-1.3, 0, 2.4], c, 'flat'); m.quad([-1.1, 0, 2.4], [1.1, 0, 2.4], [.9, 0, 2.7], [-.9, 0, 2.7], c, 'flat'); m.quad([-.9, 0, -2.6], [.9, 0, -2.6], [1.1, 0, -2.3], [-1.1, 0, -2.3], c, 'flat'); return m; }
 function mountainsMesh() {
   const m = new Mesh(), R = ROAD.mountain;
@@ -224,12 +223,21 @@ let gfx = null;
 try { gfx = Gfx(canvas); } catch (e) { console.log('WebGL failed: ' + e.message); }
 if (!gfx) { $('nogl').hidden = false; $('title').hidden = true; return; }
 const pieces = new Map(), meshes = {};
-let carModel, wheelMesh;
+let springAt = -1; // the Launcher level the spring mesh was built for
+let carModel, wheelMesh, flameMesh = null, shownTier = -1;
+// The car for the Car level: rebuilt every RREcon.CAR_EVERY levels (garage.js), so this runs again then.
+function setCar(t = carTier()) {
+  let car; try { car = CARS[t].make(); } catch (e) { console.log('car ' + t + ': ' + e.message); car = rustBucket(); }
+  if (carModel) { carModel.body.free(); wheelMesh.free(); flameMesh?.free(); }
+  carModel = { body: gfx.upload(car.body), wheel: car.wheel, flameAt: car.flame?.at };
+  let w = car.tire; if (!w) { w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 24, [38, 38, 46], [200, 202, 212]); }
+  wheelMesh = gfx.upload(w);
+  flameMesh = car.flame ? gfx.upload(car.flame.mesh) : null;
+  shownTier = t;
+}
 function buildModels() {
-  const car = CARS[0].make();
-  carModel = { body: gfx.upload(car.body), wheel: car.wheel };
-  const w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 24, [38, 38, 46], [200, 202, 212]); wheelMesh = gfx.upload(w);
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.spring = gfx.upload(springMesh()); meshes.plate = gfx.upload(plateMesh()); meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
+  carModel = null; setCar();
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); springAt = -1; meshes.spring = null; meshes.shadow = gfx.upload(shadowMesh()); meshes.mountains = gfx.upload(mountainsMesh());
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 buildModels();
@@ -265,12 +273,7 @@ const S = {
   flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false,
   springD: -1.9, // where the plate is
 };
-const stats = () => ({
-  launch: 13 + 2.6 * save.launcher,         // m/s at full power
-  top: 24 + 5 * save.car,                    // m/s
-  roll: Math.max(.2, .45 - .025 * save.car), // m/s² lost to the road
-  income: 1 + .25 * save.income,
-});
+const stats = () => RREcon.stats(save); // launch, top, roll, climb, income: see economy.js
 const input = { keys: new Set(), phone: 0, phoneAt: 0, touch: 0 };
 const steerInput = () => {
   let s = (input.keys.has('ArrowRight') ? 1 : 0) - (input.keys.has('ArrowLeft') ? 1 : 0);
@@ -293,7 +296,7 @@ function step() {
   if (S.mode !== 'run' && S.mode !== 'stop') { if (S.springD < -1.95) S.springD = Math.min(-1.95, S.springD + DT * 30); return; }
   S.runT += DT;
   const slope = slopeAt(S.d);
-  let a = -9.8 * slope * .92 - st.roll - .0021 * S.v * S.v;
+  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - .0021 * S.v * S.v; // better cars lose less going up
   if (S.mode === 'stop') a -= 3.5;
   S.v = clamp(S.v + a * DT, 0, Math.max(st.top, S.v));
   if (S.v > st.top) S.v -= (S.v - st.top) * DT * .7; // a boost fades back to top speed
@@ -339,7 +342,7 @@ function letGo() {
 }
 function finish() {
   const st = stats(), dist = Math.max(0, Math.round(S.d));
-  const earned = Math.round(dist * PAY_PER_M * st.income) + S.coins;
+  const drive = Math.round(dist * PAY_PER_M * st.income), earned = drive + S.coins;
   const best = dist > save.best;
   save.coins += earned; save.best = Math.max(save.best, dist); save.runs++; store(); showBest();
   $('endDist').textContent = fmt(distOf(S.d)) + ' ' + distUnit();
@@ -347,6 +350,11 @@ function finish() {
   $('endBest').innerHTML = PIN + ' ' + (best && save.runs > 1 ? 'New best!' : 'Best ' + fmt(distOf(save.best)) + ' ' + distUnit());
   $('endTop').textContent = 'Top ' + speedOf(S.topSpeed) + ' ' + settings.units;
   $('endTitle').textContent = S.finished ? 'Road complete!' : S.perfect ? 'Great launch!' : 'Nice run!';
+  // the coin math in words, so a run in feet doesn't look like it paid the wrong number
+  $('endMath').textContent = fmt(drive) + ' for the drive' + (S.coins ? ' + ' + fmt(S.coins) + ' for flags' : '') + (st.income > 1 ? ' (coins ×' + (Math.round(st.income * 100) / 100) + ')' : '');
+  const nx = RREcon.next(save);
+  $('endNext').textContent = !nx ? '' : nx.short ? fmt(nx.short) + ' more coins for an upgrade' : 'You can buy an upgrade!';
+  $('again').textContent = OK + (nx && !nx.short ? ' for the garage' : ' to go again');
   setMode('end');
 }
 function reset() {
@@ -367,8 +375,10 @@ function setMode(m) {
   $('end').hidden = m !== 'end';
   $('pause').hidden = m !== 'pause';
   $('settings').hidden = m !== 'settings';
+  $('garage').hidden = m !== 'garage';
+  if (m === 'garage') garage.open();
   $('power').hidden = m !== 'pull';
-  $('hud').hidden = m === 'title';
+  $('hud').hidden = m === 'title' || m === 'garage';
   if (m === 'pause' || m === 'settings' || m === 'title') { menuAt = 0; focusMenu(); }
   if (m === 'settings') showSettings();
   prompt(m === 'ready' ? OK + ' to pull back' : m === 'pull' ? OK + ' to let go!' : '');
@@ -385,7 +395,7 @@ function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i 
 let settingsFrom = 'title';
 function choose(what, step = 1) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
-  else if (what === 'play') setMode('ready');
+  else if (what === 'play') setMode(RREcon.next(save)?.short === 0 ? 'garage' : 'ready');
   else if (what === 'restart') { reset(); setMode('ready'); }
   else if (what === 'title') { reset(); setMode('title'); }
   else if (what === 'quit') window.rrApp?.quit?.();
@@ -408,7 +418,8 @@ function action() {
     case 'settings': menuItems()[menuAt]?.click(); break;
     case 'ready': S.pullT = 0; setMode('pull'); break;
     case 'pull': letGo(); break;
-    case 'end': reset(); setMode('ready'); break;
+    case 'end': reset(); setMode(RREcon.next(save)?.short === 0 ? 'garage' : 'ready'); break; // the garage only when something can be bought
+    case 'garage': garage.key('Enter'); break;
     case 'pause': menuItems()[menuAt]?.click(); break;
   }
 }
@@ -416,6 +427,7 @@ function back() {
   if (S.mode === 'pause') choose('resume');
   else if (S.mode === 'settings') choose('done');
   else if (S.mode === 'title') {}
+  else if (S.mode === 'garage') garage.key('Back');
   else if (S.mode === 'ready' || S.mode === 'end') { reset(); setMode('title'); }
   else setMode('pause');
 }
@@ -424,6 +436,7 @@ function press(key, down) {
   if (key === 'Enter' || key === ' ') { if (down) action(); return; }
   if (key === 'Back') { if (down) back(); return; }
   if (down) input.keys.add(key); else input.keys.delete(key);
+  if (S.mode === 'garage') { if (down) garage.key(key); return; }
   const items = down && MENUS[S.mode] ? menuItems() : [];
   if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
   if (items.length && S.mode === 'settings' && (key === 'ArrowLeft' || key === 'ArrowRight')) { const b = items[menuAt]; if (b && b.dataset.do !== 'done') choose(b.dataset.do); }
@@ -478,7 +491,7 @@ const roomCode = String(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 
 const secret = (() => { let s = ls('rr-secret'); if (!s) { s = [...crypto.getRandomValues(new Uint8Array(20))].map(b => b.toString(16).padStart(2, '0')).join(''); ls('rr-secret', s); } return s; })();
 function tellPhones() {
   if (!host || !phones.size) return;
-  const label = { title: 'OK', ready: 'Pull back', pull: 'Let go!', run: '', stop: '', end: 'Go again', pause: 'OK', settings: 'OK' }[S.mode];
+  const label = { title: 'OK', ready: 'Pull back', pull: 'Let go!', run: '', stop: '', end: 'Next', pause: 'OK', settings: 'OK', garage: 'OK' }[S.mode];
   const t = JSON.stringify({ mode: S.mode, label });
   for (const n of phones.keys()) host.send(n, t);
 }
@@ -528,7 +541,11 @@ function frame(now) {
   const carX = cx - S.u, carY = cy;
   // where the camera wants to be
   let ex, ey, ez, lx, ly, lz, fov = 1;
-  if (S.mode === 'title') {
+  if (S.mode === 'garage') {
+    titleT += dt;
+    const a = Math.sin(titleT * .3) * .55; // swinging slowly across its front, so the launcher's frame stays behind it
+    ex = carX + Math.sin(a) * 8.5; ey = carY + 1.4; ez = d + Math.cos(a) * 8.5; lx = carX; ly = carY - 1.7; lz = d;
+  } else if (S.mode === 'title') {
     titleT += dt;
     const a = .6 + Math.sin(titleT * .25) * .5;
     ex = carX + Math.sin(a) * 7.5; ey = carY + 2.6; ez = d + Math.cos(a) * 7.5; lx = carX; ly = carY + 1; lz = d + .5;
@@ -543,7 +560,7 @@ function frame(now) {
     const ah = d + 14; lx = curveX(ah) - S.u * .5; ly = roadY(ah) + 1.1; lz = ah;
     fov = 1 + clamp(S.v / 60, 0, .2);
   }
-  const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' ? 2 : 5)); snap = false;
+  const k = snap ? 1 : 1 - Math.exp(-dt * (S.mode === 'title' || S.mode === 'garage' ? 2 : 5)); snap = false;
   cam.x += (ex - cam.x) * k; cam.y += (ey - cam.y) * k; cam.z += (ez - cam.z) * k; cam.ax += (lx - cam.ax) * k; cam.ay += (ly - cam.ay) * k; cam.az += (lz - cam.az) * k; cam.fov += (fov - cam.fov) * k;
   { const g = groundY(curveX(cam.z) - cam.x, cam.z) + 1.2; if (cam.y < g) cam.y = g; }
 
@@ -553,8 +570,8 @@ function frame(now) {
   // the launcher's moving parts
   if (cam.z < 60) {
     const y0 = roadY(0), len = Math.max(.6, S.springD - -8.4);
+    if (springAt !== (save.launcher | 0)) { if (meshes.spring) meshes.spring.free(); springAt = save.launcher | 0; meshes.spring = gfx.upload(springMesh(springAt)); }
     gfx.draw(meshes.spring, M4.place(mTmp, 0, y0, -8.4, 0, 0, 0, 1, 1, len));
-    gfx.draw(meshes.plate, M4.place(mTmp, 0, y0, S.springD + .05));
   }
   // boost strips, cones and puddles ahead
   for (let i = thingAt; i < things.length; i++) {
@@ -571,6 +588,7 @@ function frame(now) {
   M4.place(mCar, carX, carY + bounce, d, yaw, pitch, roll);
   gfx.draw(carModel.body, mCar);
   for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1], w[2], 0, -S.spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mCar, mTmp)); }
+  if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);
   gfx.end();
 
@@ -585,20 +603,30 @@ function frame(now) {
 // ---------- Start ----------
 $('roadName').textContent = ROAD.name;
 const flagMarks = $('flags');
-ROAD.flags.forEach((f, i) => { const e = document.createElement('i'); e.style.left = (f / ROAD.flags[ROAD.flags.length - 1] * 100) + '%'; e.textContent = i === ROAD.flags.length - 1 ? '🏁' : '⚑'; flagMarks.append(e); });
+{ const e = document.createElement('i'); e.style.left = '100%'; e.textContent = '🏁'; flagMarks.append(e); } // only the finish on the bar; the best pin is the other mark
 function showBest() {
   $('titleBest').innerHTML = save.best ? PIN + ' Best ' + fmt(distOf(save.best)) + ' ' + distUnit() + ' &nbsp; ' + COIN + ' ' + fmt(save.coins) : '';
   const pin = $('bestPin'), total = ROAD.flags[ROAD.flags.length - 1], at = clamp(save.best / total, 0, 1);
   pin.hidden = !save.best; pin.style.left = at * 100 + '%';
-  // a flag under the pin hides, so the two don't overlap; the pin marks the spot
-  [...$('flags').children].forEach((e, i) => { e.style.visibility = save.best && Math.abs(ROAD.flags[i] / total - at) < .045 ? 'hidden' : ''; });
+  // near the finish, the pin stands in for the checkered flag
+  for (const e of $('flags').children) e.style.visibility = save.best && at > .955 ? 'hidden' : '';
   $('coinCount').textContent = fmt(save.coins); shown.coins = -1;
 }
 showBest();
+const garage = RRGarage({
+  save, store, pop, carName,
+  speed: v => speedOf(v) + ' ' + settings.units,
+  onBuy: r => { showBest(); shown.coins = -1; if (r.rebuilt >= 0) setCar(); },
+  onGo: () => setMode('ready'),
+  onBack: () => { reset(); setMode('title'); },
+});
 setMode('title');
 keepPieces(0, true);
 if (TV) startMusic();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !TV && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.rrDebug = { S, save, stats, setMode, action, press, things, visTris };
+window.rrDebug = { S, save, stats, setMode, action, press, things, visTris,
+  price: (kind, level) => RREcon.price(kind, level), // coins from level to level + 1; Infinity when maxed
+  buy: kind => { const r = RREcon.buy(save, kind); if (!r) return false; store(); showBest(); if (r.rebuilt >= 0) setCar(); return r; },
+};
 })();
