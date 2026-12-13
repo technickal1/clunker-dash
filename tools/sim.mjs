@@ -39,9 +39,12 @@ const BOTS = {
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
 const g = loadGame();
-const { dbg } = g, S = dbg.S, save = dbg.save, things = dbg.things;
+const { dbg } = g, S = dbg.S, save = dbg.save;
+let things = dbg.things; // the loaded road's; onRoad() switches
+const ROADS = dbg.roads || [{ name: 'Meadow Hills' }];
+function onRoad(i) { if (!dbg.setRoad || !ROADS[i]) return false; dbg.setRoad(i); things = dbg.things; return true; }
 if (NO_GLIDER) for (const th of things) if (th.kind === 'part') th.h = 99; // out of reach: the game as it was before extras
-const ECON = g.win.RREcon || null;
+const ECON = g.win.RREcon || dbg.econ || null;
 const priceOf = (kind, lvl) => dbg.price ? dbg.price(kind, lvl) : ECON?.price ? ECON.price(kind, lvl) : placeholderPrice(kind, lvl);
 // Until the game has real prices: the plan's "about x1.2 a level", from a guessed first price.
 const PLACEHOLDER = { launcher: 60, car: 80, income: 70 };
@@ -155,7 +158,8 @@ function shop() {
   }
   return bought;
 }
-function resetSave() { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, glider: 0, parts: {} }); }
+const EXTRAS = Object.keys(ECON?.EXTRAS || { glider: 1 });
+function resetSave() { Object.assign(save, { coins: 0, best: 0, runs: 0, launcher: 0, car: 0, income: 0, parts: {} }); for (const k of EXTRAS) save[k] = 0; }
 
 // ---------- 1. Careers: start from nothing, play and shop ----------
 function career(profile, seed) {
@@ -258,6 +262,23 @@ try {
     for (const k of KINDS.filter(k => k !== 'income')) P(`| ${k} only | ${rows[k].map(x => `${x.dist} (${x.secs})`).join(' | ')} |`);
     P(`| all three | ${all.map(x => `${x.dist} (${x.secs})`).join(' | ')} |`);
     P(`| coins a run, all three | ${all.map(x => x.coins).join(' | ')} |`);
+    P();
+  }
+  // The extras on their own: each one at levels 0, 1, 3 and 5 on an early save (Launcher 4, Car 4, Coins 3), on its own
+  // road once that road exists (else on Meadow Hills, so what it adds still shows)
+  {
+    const base = { launcher: 4, car: 4, income: 3 }, xl = [0, 1, 3, 5];
+    P(`## What each extra adds (Launcher 4, Car 4, Coins 3; meters, seconds)`);
+    P(`| Extra | ${xl.map(l => 'Lv ' + l).join(' | ')} |`);
+    P(`| --- | ${xl.map(() => '---').join(' | ')} |`);
+    report.extras = {};
+    for (const profile of ['pro', 'kid']) for (const k of EXTRAS) {
+      const r = ECON?.EXTRAS?.[k]?.road | 0, own = r > 0 && onRoad(r);
+      const row = sweep(profile, xl.map(l => ({ ...base, [k]: l })), QUICK ? 2 : 6);
+      if (own) onRoad(0);
+      report.extras[profile + ' ' + k] = row;
+      P(`| ${profile}: ${k} (${own ? ROADS[r].name : 'Meadow Hills'}) | ${row.map(x => `${x.dist} (${x.secs})`).join(' | ')} |`);
+    }
     P();
   }
   // Steering: does it pay?

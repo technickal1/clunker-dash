@@ -126,7 +126,7 @@ const RR_ROADS = (() => {
         m.tri([x - .25, y, d - .2], [x + .25, y, d - .15], [x, y + .12, d + .25], [c, c * .8, c * .6], 'flat');
       }
     },
-    things: { boost: .3, cone: .4, puddle: .3 },
+    things: { boost: .3, cone: .4, puddle: .3 }, spacing: 1.1,
     ramps: [{ d: 100, u: -1.5 }, { d: 330, u: 1.6 }, { d: 610, u: -1.2 }, { d: 870, u: 1.4 }, { d: 1180, u: -1.6 }],
     extra: 'turbo',
     parts: [{ d: 210, u: 2.6, h: 1.4 }, { d: 700, u: -2.8, h: 1.4 }, { d: 1190, u: -1.6, h: 2.8 }],

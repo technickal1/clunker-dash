@@ -166,10 +166,10 @@
         return m;
       }, hit(S, t, st, api) { S.slide = 1.3; api.pop('Slippery!', ''); } },
       // a snow drift across part of the road
-      drift: { size: { hw: 1.8, hl: 1.2 }, mesh() { const m = newMesh(); m.blob(0, .1, 0, 1.8, .45, WHITE, 5, 8); return m; },
-        hit(S, t, st, api) { if (st.plow) { api.pop('Plowed!', 'gold'); return; } S.v *= .82; api.pop('Snow!', ''); } },
+      drift: { size: { hw: 1.8, hl: 1.2 }, plow: true, mesh() { const m = newMesh(); m.blob(0, .1, 0, 1.8, .45, WHITE, 5, 8); return m; },
+        hit(S, t, st, api) { S.v *= .82; api.pop('Snow!', ''); } }, // the snowplow shoves it aside (extras.js)
     },
-    extra: 'snowplow',
+    extra: 'plow',
     backdrop: ctx => ring(new ctx.Mesh(), 44, 650, i => ({ h: 70 + 120 * hash(i, 3), top: 30 + 60 * hash(i, 9), col: [118, 134, 160], cap: WHITE }), -40),
   };
   snow.ramps = dropRamps(snow.height, 2000, 260);
@@ -271,13 +271,13 @@
     things: { boost: .3, cone: .25, sand: .45 },
     spacing: 1.4,
     hazards: {
-      sand: { size: { hw: 2, hl: 2.6 }, mesh() { // sand blown over the planks, in ripples
+      sand: { size: { hw: 2, hl: 2.6 }, plow: true, mesh() { // sand blown over the planks, in ripples
         const m = newMesh(); splat(m, 0, 0, 0, 2, 2.6, [236, 210, 150], 7, 8);
         for (let i = -1; i <= 1; i++) m.quad([-1.2, .01, i * .8 - .08], [1.2, .01, i * .8 - .08], [1.2, .01, i * .8 + .08], [-1.2, .01, i * .8 + .08], [214, 186, 124], 'flat');
         return m;
       }, hit(S, t, st, api) { S.v *= .85; api.pop('Sand!', ''); } },
     },
-    extra: 'springs',
+    extra: 'bounce',
     // the sea to the horizon with low green islands and a lighthouse; sandy hills inland. Drawn 25 m under the road,
     // so the sea at 20.5 sits just under the near sea. +x (cos > 0) is the dune side.
     backdrop(ctx) {
@@ -382,7 +382,7 @@
     ramps: GAPS.map(g => ({ d: g - 3, u: 0, hw: RW - .4 })),
     // game.js counts a hit within hl + 1.8 m of d: so from the roof's edge to 1.5 m short of the far roof
     fixed: GAPS.map(g => ({ kind: 'gap', g, d: g + 4.2, u: 0, hw: 30, hl: 2.5 })),
-    extra: 'parachute',
+    extra: 'chute',
     parts: [{ d: 640, u: -2.7, h: 1.4 }, { d: 1600, u: 2.8, h: 1.4 }, { d: GAPS[5] + GAP / 2, u: 0, h: 2.6 }], // the last floats over a gap
     backdrop(ctx) { // a skyline of towers all round
       const m = new ctx.Mesh(), N = 60, D = 620;
@@ -466,9 +466,9 @@
         m.quad([-9, .02, -1.5], [9, .02, -1.5], [9, .02, 1.5], [-9, .02, 1.5], LAVA, 'flat');
         for (let i = 0; i < 7; i++) splat(m, -8 + i * 2.6, .04, (hash(i, 3) - .5) * 1.4, .8, .35, HOT, i, 5);
         return m;
-      }, hit(S, t, st, api) { if (st.shield) { api.pop('Heat shield!', 'gold'); return; } S.v *= .6; api.crash('Too hot!'); } },
+      }, crash: true, hit(S, t, st, api) { S.v *= .6; api.crash('Too hot!'); } }, // the heat shield shrugs it off (extras.js)
       // fallen rocks
-      rocks: { size: { hw: 1.3, hl: 1.1 }, mesh() { const m = newMesh(); for (let i = 0; i < 3; i++) m.blob(-.8 + i * .8, .25, (hash(i, 1) - .5) * .8, .45, .35, [62, 54, 58], i, 6); return m; },
+      rocks: { size: { hw: 1.3, hl: 1.1 }, crash: true, mesh() { const m = newMesh(); for (let i = 0; i < 3; i++) m.blob(-.8 + i * .8, .25, (hash(i, 1) - .5) * .8, .45, .35, [62, 54, 58], i, 6); return m; },
         hit(S, t, st, api) { S.v *= .75; api.pop('Bonk!', ''); } },
     },
     extra: 'shield',
