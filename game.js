@@ -1067,7 +1067,7 @@ function buttonNow() {
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
 // (with others playing, a driving player's words go in their own lane, not over everyone's)
-function pop(text, kind) { hapt(haptOf(text)); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
+function pop(text, kind) { hapt(haptOf(text)); if (seat === seats[0] && /^(Boost|Turbo|Ring boost)/.test(text)) playSfx('boost', .8); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
 const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList', pick: 'pickList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
@@ -1271,11 +1271,11 @@ document.addEventListener('visibilitychange', () => { if (music.el) { if (docume
 
 // ---------- Sound effects (Nick's picks, 2026-12-13): a boing as the spring lets go, a whoosh as the car flies off, the
 // inside of a car driving while it is on the road (louder and higher the faster it goes, kept under the music), wind
-// while the glider is up, and a splash through a puddle.
+// while the glider is up, a splash through a puddle, and a whoosh for boosts (strips, the turbo, Sky Hop's rings).
 // sfx/ holds them trimmed and small (credits in sfx/CREDITS.txt). As with the music, the TV plays them through <audio>
 // elements (Android's media player); elsewhere through Web Audio, where the loops are gapless and their volume works
 // on iPads too.
-const SHOTS = { boing: .8, whoosh: .55, splash: .7 }, LOOPS = ['drive', 'wind'];
+const SHOTS = { boing: .8, whoosh: .55, splash: .7, boost: .6 }, LOOPS = ['drive', 'wind'];
 const sfx = { ctx: null, gain: null, bufs: {}, els: {}, loops: {}, at: 0 };
 function sfxWake() {
   if (TV) { for (const k in SHOTS) if (!sfx.els[k]) { const e = new Audio('sfx/' + k + '.mp3'); e.preload = 'auto'; e.volume = SHOTS[k]; sfx.els[k] = e; }
