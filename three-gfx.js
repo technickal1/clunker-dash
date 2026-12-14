@@ -21,10 +21,11 @@
     toon: { lit: 2, ink: 1, shadow: 0, sky: 1, show: 0 },
     // the TV's: the scenery's cartoon bands are worked out once when it's built (band), not for every pixel every frame,
     // and no real sun shadows (they cost the Chromecast 40 of its 60 fps); the car is still lit live
-    showcase: { lit: 3, ink: 1, shadow: 0, sky: 1, show: 1 },
-    'showcase-live': { lit: 2, ink: 1, shadow: 0, sky: 1, show: 1 }, // the same with the scenery lit per pixel
-    'showcase-hd': { lit: 2, ink: 1, shadow: 2048, sky: 1, show: 1 }, // phones, tablets and computers: real sun shadows too
+    showcase: { lit: 3, ink: 0, shadow: 0, sky: 1, show: 1 },
+    'showcase-live': { lit: 2, ink: 0, shadow: 0, sky: 1, show: 1 }, // the same with the scenery lit per pixel
+    'showcase-hd': { lit: 2, ink: 0, shadow: 2048, sky: 1, show: 1 }, // phones, tablets and computers: real sun shadows too
   };
+  // (Nick, 2026-12-14: no ink outline on the car and glider in Showcase. ?ink=1 or g.setInk(true) brings it back.)
   window.rrLooks = Object.keys(LOOKS);
 
   window.Gfx = function (canvas, opts = {}) {
@@ -95,6 +96,7 @@
       return g;
     }
     const handles = new Set();
+    let ink = Q.get('ink') === '1' ? true : Q.get('ink') === '0' ? false : null; // null: the look decides
     let frameNo = 0, mul = false, ghost = null, lastW = 0, lastH = 0;
     const vp = M4.make(), proj = M4.make(), view = M4.make();
     let shadowGeo = null, shadowMesh = null;
@@ -266,7 +268,7 @@
         }
         if (mesh.ink) mesh.ink.material = MAT.ink;
         mesh.matrixWorld.fromArray(m); mesh.visible = true; mesh.frame = frameNo;
-        if (mesh.ink) { mesh.ink.visible = !!L.ink; if (L.ink) mesh.ink.matrixWorld.fromArray(m); }
+        if (mesh.ink) { const on = ink ?? !!L.ink; mesh.ink.visible = on; if (on) mesh.ink.matrixWorld.fromArray(m); }
       },
       ghost(pass) { ghost = pass; },
       project(x, y, z, out = [0, 0]) {
@@ -291,6 +293,7 @@
         if (shadowMesh && shadowMesh.frame !== frameNo) shadowMesh.visible = false;
         R.render(scene, cam);
       },
+      setInk(on) { ink = on; },
       setLook(name) { if (!LOOKS[name]) return; L = LOOKS[name]; lookName = name; materials(); },
       get look() { return lookName; },
       get objects() { return scene.children.length; },
