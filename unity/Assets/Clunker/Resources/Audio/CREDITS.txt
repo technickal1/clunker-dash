@@ -1,0 +1,12 @@
+Sound effects, trimmed and converted for Clunker Dash (2026-12-13). All from Pixabay, under the Pixabay Content License:
+free to use, commercial use included, no attribution required; the sounds may not be sold or redistributed on their
+own (as sound files) or in a way that competes with Pixabay. https://pixabay.com/service/license-summary/
+
+boing.mp3   from "Boing bounce sound effect" by soumages (Pixabay 427577): the 4.0-4.75 s section, mono, 64 kb/s
+whoosh.mp3  from "Whoosh cinematic" by Dragon Studio (Pixabay 376875): whole clip, leading silence trimmed, mono
+drive.wav   from "Inside car noise while driving" by freesound_community (Pixabay 29978): a steady 6 s section from
+            20.2 s, made into a seamless loop (0.8 s crossfade), mono 22 kHz
+wind.wav    from "Wind blowing" by soundreality (Pixabay 457954): a steady 8 s section from 29.5 s, made into a
+            seamless loop (0.8 s crossfade), mono 22 kHz
+splash.mp3  from "Water splash" by freesound_community (Pixabay 102492): whole clip, leading silence trimmed, mono 64 kb/s
+boost.mp3   from "Whoosh motion" by Dragon Studio (Pixabay 405445): whole clip, leading silence trimmed, mono 64 kb/s
