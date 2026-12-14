@@ -97,7 +97,7 @@ namespace Clunker
             cd.renderPostProcessing = true; cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; cd.antialiasingQuality = AntialiasingQuality.High;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             { // shadows hug what casts them (the default biases lifted the car's off its wheels), and stay sharp near the car
-                urp.shadowDistance = 140; urp.shadowCascadeCount = 2; urp.shadowDepthBias = .25f; urp.shadowNormalBias = .12f;
+                urp.shadowDistance = 140; urp.shadowCascadeCount = 2; urp.shadowDepthBias = .6f; urp.shadowNormalBias = .3f;
             }
 
             // post-processing: filmic tone, a little glow on the brightest things, colors a touch richer
