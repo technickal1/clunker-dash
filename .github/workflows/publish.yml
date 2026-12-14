@@ -29,9 +29,11 @@ jobs:
         run: |
           mkdir _site
           for f in *; do
-            case "$f" in README.md|tv|art|tools|_site) continue ;; esac
+            case "$f" in README.md|tv|art|tools|unity|_site) continue ;; esac
             cp -R "$f" _site/
           done
+          # the Unity test of Meadow Hills: only its finished web build, at /unity/ (the project's source stays out)
+          if [ -d unity/web ]; then mkdir -p _site/unity && cp -R unity/web/. _site/unity/; fi
           touch _site/.nojekyll
           v="rr-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
           sed -i -E "s/const VERSION='[^']*'/const VERSION='$v'/" _site/sw.js
