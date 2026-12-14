@@ -116,7 +116,7 @@ export function loadGame(opts = {}) {
   // The scripts index.html loads, in its order (so new files such as economy.js come along by themselves). The phone
   // link and QR code need a network, so they are left out. After gfx.js, the stubs replace the parts that need a GPU.
   for (const file of gameScripts()) {
-    if (file === 'link.js' || file === 'qr.js') continue;
+    if (file === 'link.js' || file === 'qr.js' || file.startsWith('three')) continue; // (three*.js: Showcase graphics, only loaded when picked; the bots need no GPU)
     if (!fs.existsSync(path.join(ROOT, file))) { errors.push('index.html loads ' + file + ' but the file is missing'); continue; }
     try { run(file); } catch (e) { errors.push(file + ' threw on load: ' + (e.stack || e)); throw e; }
     if (file === 'gfx.js') { run('stub-gfx', STUB_GFX); if (!opts.realMeshes) run('stub-mesh', STUB_MESH); }
