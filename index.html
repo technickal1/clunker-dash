@@ -6,7 +6,7 @@ var app = matchMedia('(display-mode: standalone)').matches || matchMedia('(displ
 // (phones and tablets in a browser too: the start page also spots a TV that is already playing, so a second game
 // with its own music doesn't start by mistake; computers go straight to the game)
 if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) app = true;
-if (app && !q && !window.rrTV && !window.rrApp && !/[?&]split\b/.test(location.search) && !sessionStorage.getItem(k)) { location.replace('start.html'); return; } sessionStorage.setItem(k, '1'); } catch (e) {} })();</script>
+if (app && !q && !window.rrTV && !window.rrApp && !/[?&](split|three)\b/.test(location.search) && !sessionStorage.getItem(k)) { location.replace('start.html'); return; } sessionStorage.setItem(k, '1'); } catch (e) {} })();</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#1d2b4a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Clunker Dash">
@@ -367,5 +367,5 @@ body.split .lane .fin{bottom:calc(84*var(--u))}
 </div>
 <div id="nogl" hidden>This device can't draw the game (WebGL is off).</div>
 <script>if(window.rrTV)document.body.classList.add('tv')</script>
-<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="split-bench.js"></script><script src="economy.js"></script><script src="roads.js"></script><script src="roads-more.js"></script><script src="roads-sky.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="extras.js"></script><script src="game.js"></script>
+<script src="qr.js"></script><script src="link.js"></script><script src="gfx.js"></script><script src="split-bench.js"></script><script>if(/[?&]three\b/.test(location.search))document.write('<script src="three.min.js"><\/script><script src="three-bench.js"><\/script>')</script><script src="economy.js"></script><script src="roads.js"></script><script src="roads-more.js"></script><script src="roads-sky.js"></script><script src="cars.js"></script><script src="garage-art.js"></script><script src="garage.js"></script><script src="extras.js"></script><script src="game.js"></script>
 </body></html>
