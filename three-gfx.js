@@ -199,6 +199,7 @@
       get LIGHT() { return LIGHT; },
       begin(w, h, ex, ey, ez, ax, ay, az, fov = 1.0, shift = 0, x = 0, y = 0) {
         frameNo++; mul = false; ghost = null;
+        for (const o of handles) { o.used = 0; o.mused = 0; } // each view reuses last view's objects (each view is rendered in its end(), before the next begins)
         const now = performance.now(), dt = Math.min(.1, (now - clock.last) / 1000); clock.last = now; clock.t += dt;
         if (lastW !== canvas.width || lastH !== canvas.height) { lastW = canvas.width; lastH = canvas.height; R.setSize(lastW, lastH, false); }
         R.setViewport(x, y, w, h); const part = x || y || w !== lastW || h !== lastH; R.setScissorTest(part); if (part) R.setScissor(x, y, w, h); // a split screen's view clears only its own part
@@ -256,6 +257,7 @@
       },
       setLook(name) { if (!LOOKS[name]) return; L = LOOKS[name]; lookName = name; materials(); },
       get look() { return lookName; },
+      get objects() { return scene.children.length; },
       get calls() { return R.info.render.calls; }, get tris() { return R.info.render.triangles; },
     };
     materials();
