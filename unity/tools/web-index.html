@@ -39,7 +39,7 @@
   s.src = 'Build/Web.loader.js';
   s.onload = () => createUnityInstance(canvas, config, p => { document.getElementById('fill').style.width = 100 * p + '%'; })
     .then(() => { document.getElementById('load').remove(); canvas.focus(); })
-    .catch(e => { document.getElementById('msg').textContent = 'It could not start: ' + e; });
+    .catch(e => { document.getElementById('msg').textContent = 'It could not start: ' + e + (/WebGL/.test(e) ? ' Try restarting the browser (in Chrome: chrome://restart), or another browser.' : ''); });
   document.body.appendChild(s);
   addEventListener('pointerdown', () => canvas.focus());
 </script>
