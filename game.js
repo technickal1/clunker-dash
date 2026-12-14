@@ -157,25 +157,6 @@ function rampMesh() {
   }
   return m;
 }
-// The hang glider: a striped delta wing on a mast above the roof. Two-sided so it shows from below too.
-// Its origin is the top of the car's roof; +z is forward.
-function gliderMesh() {
-  // nose up, so from behind the camera sees the top of the sail rather than its edge
-  const m = new Mesh(true), N = [0, 2.3, 1.7], C = [0, 1.45, -1.2], bands = [[255, 200, 60], [240, 96, 70], [70, 180, 200]];
-  for (const s of [-1, 1]) {
-    const T = [s * 3.8, 1.25, -1.6];
-    for (let i = 0; i < 3; i++) { // three color bands from the nose out to the tip
-      const a = i / 3, b = (i + 1) / 3, L = t => [N[0] + (T[0] - N[0]) * t, N[1] + (T[1] - N[1]) * t, N[2] + (T[2] - N[2]) * t];
-      m.tri(C, L(a), L(b), bands[i]); // (no 'from': lit on both sides, each by its own side's normal)
-    }
-  }
-  const bar = [60, 62, 72];
-  m.tri([0, 2.35, 1.75], [0, 1.4, -1.3], [0, 1.55, -1.3], bar); // keel
-  m.box(-.06, 0, -.06, .06, 1.6, .06, bar);                           // mast
-  m.box(-.9, .45, .55, .9, .52, .62, bar);                            // the bar you hold
-  for (const s of [-1, 1]) m.tri([s * .9, .45, .58], [s * .82, .52, .6], [0, 2.0, 1.0], bar); // its struts
-  return m;
-}
 // A glider part floating over the road: a small gold wing in a white frame, turning, with sparkles round it.
 function partMesh() {
   const m = new Mesh(true), gold = [255, 214, 60], deep = [235, 160, 30], white = [255, 255, 255];
@@ -470,16 +451,16 @@ function setCar(t = carTier(), stage = carOf().stage) {
 }
 function makeCar(t, stage) {
   let car; try { car = CARS[t].make(stage); } catch (e) { console.log('car ' + t + ': ' + e.message); car = rustBucket(); }
-  let top = 1.6; { const f = car.body.f; if (f && f.length) { top = -9; for (let i = 1; i < f.length; i += 3) top = Math.max(top, f[i]); } } // the roof, for the glider's mast
+  let top = 1.6; { const f = car.body.f; if (f && f.length) { top = -9; for (let i = 1; i < f.length; i += 3) top = Math.max(top, f[i]); } } // the car's highest point, for name tags
   car.body.shine = shiny;
-  const model = { body: gfx.upload(car.body, true), wheel: car.wheel, flameAt: car.flame?.at, top, shadow: shadowPoints(car.body, car.wheel) };
+  const model = { body: gfx.upload(car.body, true), wheel: car.wheel, flameAt: car.flame?.at, top, mast: car.mast || [0, top, -.1], shadow: shadowPoints(car.body, car.wheel) };
   let w = car.tire; if (!w) { w = new Mesh(); w.wheel(car.wheel.r, car.wheel.w, 24, [38, 38, 46], [200, 202, 212]); }
   w.shine = shiny;
   return { model, wheel: gfx.upload(w, true), flame: car.flame ? gfx.upload(car.flame.mesh, true) : null };
 }
 function buildModels() {
   carModel = null; carCache.clear(); for (const s of seats) s.car = null; gfx.light(rigOf()); for (const s of seats) asSeat(s, () => setCar()); RRPlay.meshes(gfx); // (a new context: the old buffers are gone)
-  meshes.glider = gfx.upload(gliderMesh(), true);
+  meshes.glider = gfx.upload(RR_GLIDER(), true); // (cars.js)
   roadMeshes(false);
 }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; });
@@ -1738,7 +1719,7 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
     for (const w of carModel.wheel.at) { M4.place(mTmp, w[0], w[1] - hang, w[2], w[2] > 0 ? -ws : 0, -spin); /* rolling forward: the top of the wheel goes forward */ gfx.draw(wheelMesh, M4.mul(mWheel, mBase, mTmp)); } }
   // the glider: its wings open while gliding; it grows a little with each level
   seat.wing += (S.gliding - seat.wing) * Math.min(1, dt * 7);
-  if (seat.wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * seat.wing; M4.place(mTmp, 0, carModel.top - .05, -.1, 0, 0, 0, span, .3 + .7 * seat.wing, .8 + .2 * seat.wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
+  if (seat.wing > .03) { const g = Math.min(save.glider | 0, 5), span = (.9 + .05 * g) * seat.wing; M4.place(mTmp, carModel.mast[0], carModel.mast[1] - .02, carModel.mast[2], 0, 0, 0, span, .3 + .7 * seat.wing, .8 + .2 * seat.wing); gfx.draw(meshes.glider, M4.mul(mWheel, mCar, mTmp)); }
   RRPlay.draw(gfx, S, stats(), save, inCar, dt); // the road extras: snowplow blade, turbo flame, parachute
   if (flameMesh) { const f = carModel.flameAt; M4.place(mTmp, f[0], f[1], f[2], 0, 0, 0, 1, 1, .8 + .3 * Math.random()); gfx.draw(flameMesh, M4.mul(mWheel, mCar, mTmp)); }
   gfx.fog(380, 900); gfx.draw(meshes.mountains, M4.place(mTmp, cam.x, cy - 25, cam.z)); gfx.fog(70, 340);

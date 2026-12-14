@@ -222,11 +222,11 @@ function rustBucket(st = 10) {
     }
     h.side([[.78, .44], [.78, 1.0], [.76, 1.0], [.76, .44]], BLACK, 1);                   // door seams
     h.side([[-.25, .44], [-.25, 1.0], [-.27, 1.0], [-.27, .44]], BLACK, 0, .016);
-    if (st >= 3) for (const s of [-1, 1]) m.box(s * .9 - .12, 1.14, .5, s * .9 + .12, 1.32, .64, body); // mirrors
+    if (st >= 3) for (const s of [-1, 1]) m.box(s * .9 - .12, 1.02, .5, s * .9 + .12, 1.2, .64, body); // mirrors, sitting on the body
     if (st >= 6) { h.on(2, -.86, -.5, .35, .8, LAMP); h.on(2, .5, .86, .35, .8, [170, 160, 120]); h.on(2, -.38, .38, .25, .75, BLACK); for (let i = 0; i < 3; i++) h.on(2, -.3 + i * .25, -.2 + i * .25, .3, .7, CHROME, .02); }
     if (st >= 7) { h.on(6, -.9, -.62, .15, .5, RED); h.on(6, .62, .9, .15, .5, AMBER); h.on(6, .72, .8, .1, .55, [235, 225, 200], .02); h.on(6, -.25, .25, .4, .75, PLATE); exhaust(m, .55, .3, -2.06, .07, .3); }
   }
-  if (st >= 4) { m.box(-1.02, .3, 1.98, 1.02, .5, 2.14, grey); m.box(-1.0, .3, -2.14, .7, .48, -2.0, grey); }
+  if (st >= 4) { m.box(-1.02, .3, 1.98, 1.02, .5, 2.14, grey); m.box(-1.02, .3, -2.14, 1.02, .5, -2.0, grey); } // bumpers, both centered
   if (st >= 5) {
     const cab = hull(m, [[-1.36, 1.0], [.85, 1.0], [.45, 1.68], [-1.05, 1.72]], { w: .86, wt: .7, y0: 1.0, y1: 1.72, col: coat(st, cream) });
     cab.on(1, -.82, .82, .1, .92, GLASS); cab.on(3, -.8, .8, .1, .88, GLASS);
@@ -260,7 +260,7 @@ function familyWagon(st = 10) {
       h.side([[.25, .44], [.25, .95], [.23, .95], [.23, .44]], BLACK, 0, .016); h.side([[-.95, .44], [-.95, .96], [-.97, .96], [-.97, .44]], BLACK, 0, .016);
     }
     arches(h, wheel, .34, [44, 44, 52]);
-    if (st >= 3) for (const s of [-1, 1]) m.box(s * .92 - .1, 1.1, .7, s * .92 + .1, 1.26, .82, coat(st, white));
+    if (st >= 3) for (const s of [-1, 1]) m.box(s * .92 - .1, .98, .7, s * .92 + .1, 1.14, .82, coat(st, white)); // mirrors, on the body
     if (st >= 6) { h.on(2, -.88, -.55, .35, .8, LAMP); h.on(2, .55, .88, .35, .8, LAMP); h.on(2, -.48, .48, .3, .75, CHROME); for (let i = 0; i < 4; i++) h.on(2, -.44, .44, .38 + i * .1, .42 + i * .1, BLACK, .02); }
     if (st >= 7) { h.on(5, -.94, -.72, .2, .95, RED); h.on(5, .72, .94, .2, .95, RED); h.on(5, -.3, .3, .2, .6, PLATE); h.on(5, -.6, .6, .7, .78, CHROME, .016); exhaust(m, -.55, .3, -2.2, .07, .2); }
   }
@@ -341,7 +341,7 @@ function hotHatch(st = 10) {
     arches(h, wheel, .3, [40, 40, 46]);
     junk(st, h, [[.85, .38], [.85, .9], [-.4, .93], [-.4, .38]], 3);
     h.side([[.85, .38], [.85, .9], [.83, .9], [.83, .38]], BLACK, 0, .016); h.side([[-.4, .38], [-.4, .93], [-.42, .93], [-.42, .38]], BLACK, 0, .016);
-    if (st >= 3) for (const s of [-1, 1]) m.box(s * .9 - .1, 1.0, .62, s * .9 + .1, 1.14, .74, st >= 9 ? stripe : body);
+    if (st >= 3) for (const s of [-1, 1]) m.box(s * .9 - .1, .89, .62, s * .9 + .1, 1.03, .74, st >= 9 ? stripe : body); // mirrors, on the body
     if (st >= 6) { h.on(2, -.92, -.6, .45, .82, LAMP); h.on(2, .6, .92, .45, .82, LAMP); h.on(2, -.46, .46, .4, .7, BLACK); }
     if (st >= 7) { h.on(6, -.92, -.62, .05, .45, RED); h.on(6, .62, .92, .05, .45, RED); h.on(6, -.3, .3, .5, .85, PLATE, .02); for (const x of [-.22, .22]) exhaust(m, x, .32, -1.86, .085, .25, CHROME); }
     if (st >= 9) h.side([[1.85, .68], [.1, .7], [-.2, .86], [-.3, .86], [0, .66], [1.85, .62]], stripe); // a swoosh along the side
@@ -373,7 +373,7 @@ function thunderGT(st = 10) {
     arches(h, wheel, .28, [30, 30, 36]);
     junk(st, h, [[.7, .36], [.7, .8], [-.6, .86], [-.6, .36]], 3);
     h.side([[.7, .36], [.7, .8], [.68, .8], [.68, .36]], BLACK, 0, .016);
-    if (st >= 3) for (const s of [-1, 1]) m.box(s * .88 - .1, .92, .5, s * .88 + .1, 1.04, .62, body);
+    if (st >= 3) for (const s of [-1, 1]) m.box(s * .88 - .1, .82, .5, s * .88 + .1, .94, .62, body); // mirrors, on the body
     if (st >= 6) { h.on(2, -.9, -.45, .25, .6, LAMP); h.on(2, .45, .9, .25, .6, LAMP); h.on(2, -.35, .35, .5, .9, BLACK); }
     if (st >= 7) { for (const x of [-.85, -.55, .35, .65]) h.on(6, x, x + .2, .08, .4, RED); h.on(6, -.22, .22, .45, .8, PLATE); for (const x of [-.36, .36]) exhaust(m, x, .34, -2.38, .09, .25, CHROME); }
     if (st >= 4) { h.side([[-.95, .45], [-1.45, .48], [-1.45, .78], [-1.15, .78]], BLACK); h.on(7, -.9, .9, .05, .95, carbon); for (let i = 0; i < 5; i++) h.on(7, -.6 + i * .3, -.56 + i * .3, .1, .9, [80, 80, 90], .02); }
@@ -428,8 +428,46 @@ function rocket(st = 10) {
   return out;
 }
 
+// ---------- The hang glider (the Meadow Hills extra), carried on the roof ----------
+// A striped delta wing on a mast. Its origin is the foot of the mast; +z is forward. Every piece is a solid with a
+// little thickness (no paper-thin two-sided sails), so it is lit the same way as the car in both graphics settings and
+// Showcase can draw its ink outline round it. The mast and the struts reach right up to the keel under the sail.
+function glider() {
+  const m = new Mesh(), N = [0, 2.3, 1.7], C = [0, 1.45, -1.2], bands = [[255, 200, 60], [240, 96, 70], [70, 180, 200]], bar = [60, 62, 72];
+  // nose up, so from behind the camera sees the top of the sail rather than its edge
+  for (const s of [-1, 1]) {
+    const T = [s * 3.8, 1.25, -1.6];
+    for (let i = 0; i < 3; i++) slab(m, [C, lerp3(N, T, i / 3), lerp3(N, T, (i + 1) / 3)], .05, bands[i]); // three color bands, nose to tip
+  }
+  const keel = z => [0, 1.4 + (z + 1.3) / 3.05 * .95 - .02, z]; // the keel's underside at z
+  slab(m, [[0, 2.35, 1.75], [0, 1.4, -1.3], [0, 1.55, -1.3]], .06, bar); // keel
+  m.box(-.06, 0, -.06, .06, keel(0)[1], .06, bar);                        // mast, up to the keel
+  m.box(-.9, .45, .55, .9, .52, .62, bar);                                // the bar you hold
+  for (const s of [-1, 1]) slab(m, [[s * .9, .45, .58], [s * .8, .52, .6], keel(1.0)], .04, bar); // its struts, up to the keel
+  return m;
+}
+/** How high the body reaches straight above (x, z): the highest triangle a ray down through there meets, else -Infinity. */
+function heightAt(mesh, x, z) {
+  const f = mesh.f; let top = -Infinity;
+  for (let i = 0; i < f.length; i += 9) {
+    const ax = f[i], az = f[i + 2], bx = f[i + 3], bz = f[i + 5], cx = f[i + 6], cz = f[i + 8];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue; // (seen edge-on from above)
+    const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, w = 1 - u - v;
+    if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
+    top = Math.max(top, u * f[i + 1] + v * f[i + 4] + w * f[i + 7]);
+  }
+  return top;
+}
+/** Where the glider's mast stands on this body: its foot at (0, y, z), on whatever is highest under the mast. */
+function mastOn(body, z = -.1) {
+  let y = -Infinity; for (const [dx, dz] of [[0, 0], [-.06, -.06], [.06, -.06], [-.06, .06], [.06, .06]]) y = Math.max(y, heightAt(body, dx, z + dz));
+  return [0, y > -Infinity ? y : 1.6, z];
+}
+
 // make(stage) builds the car at a stage from 0 to 10; make() is the finished car. parts[i] names the part stage i adds.
-const car = (name, look, finish, make) => ({ name, look, finish, parts: [...STAGES, finish], make: (st = 10) => make(Math.max(0, Math.min(10, st | 0))) });
+// Each made car also gets mast: where the glider's mast stands on it.
+const car = (name, look, finish, make) => ({ name, look, finish, parts: [...STAGES, finish], make: (st = 10) => { const o = make(Math.max(0, Math.min(10, st | 0))); o.mast = mastOn(o.body); return o; } });
+window.RR_GLIDER = glider;
 window.RR_PARTS = [...STAGES, 'Finishing touch'];
 window.RR_CARS = [
   car('Clunker', 'Boxy, patched, one door from another car', 'Roof rack and crate', rustBucket),

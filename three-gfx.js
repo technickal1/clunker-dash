@@ -52,16 +52,51 @@
       const lit = L.lit === 1 ? p => new T.MeshLambertMaterial(p) : L.lit >= 2 ? p => new T.MeshToonMaterial({ ...p, gradientMap: grad }) : p => new T.MeshBasicMaterial(p);
       MAT.scenery = L.lit === 3 ? new T.MeshBasicMaterial({ vertexColors: true }) : lit({ vertexColors: true }); MAT.live = L.lit ? lit({ vertexColors: true }) : MAT.scenery;
       MAT.mul = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.ZeroFactor, fog: false, side: T.DoubleSide });
-      MAT.ink = new T.MeshBasicMaterial({ color: 0x140c1a, side: T.BackSide });
+      MAT.ink = inkMaterial();
       R.shadowMap.enabled = !!L.shadow; sun.castShadow = !!L.shadow;
       if (L.shadow && sun.shadow.mapSize.x !== L.shadow) { sun.shadow.mapSize.set(L.shadow, L.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
       for (const h of handles) h.refit();
       sky.visible = !!L.sky; cloudMesh.visible = !!L.sky;
       show.group.visible = false; show.cheap(L.lit === 3);
     }
+    // The ink outline: each live mesh's solid parts drawn again in ink, pushed out along their corners' smoothed
+    // normals by a fixed width and showing only their far side (the "inverted hull"). The outline is the same width all
+    // round and hugs every part. (It used to be a copy scaled up 6% from the model's origin, which slid off thin or
+    // far-out parts: the glider's sail turned black and the car's back end got a doubled, offset edge.)
+    const INK_W = .045; // meters
+    function inkMaterial() {
+      const m = new T.MeshBasicMaterial({ color: 0x140c1a, side: T.BackSide });
+      m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * ' + INK_W.toFixed(4) + ';'); };
+      m.customProgramCacheKey = () => 'ink';
+      return m;
+    }
+    /** The ink's geometry for a mesh: its solid faces only (not glowing flat ones, nor paper-thin two-sided ones, which
+     * have no inside to outline), each corner moved along the average of the normals of the faces that meet there. */
+    function inkGeometry(f, t, n) {
+      const faces = n / 3, keep = [], key = (i) => Math.round(f[i] * 1e4) + ',' + Math.round(f[i + 1] * 1e4) + ',' + Math.round(f[i + 2] * 1e4);
+      const same = (a, b) => { for (let k = 0; k < 3; k++) if (Math.abs(f[a + k] - f[b + k]) > 1e-6) return false; return true; };
+      for (let q = 0; q < faces; q++) {
+        if (t[q * 7 + 6]) continue; // flat: glows, no outline
+        const a = q * 9, nx = q + 1 < faces ? a + 9 : -1, pv = q > 0 ? a - 9 : -1;
+        // a two-sided face is stored as the face then its twin, wound the other way (a, c, b)
+        const twin = o => o >= 0 && same(a, o) && same(a + 3, o + 6) && same(a + 6, o + 3);
+        if (twin(nx) || twin(pv)) continue;
+        keep.push(q);
+      }
+      const sum = new Map(); // corner -> its faces' different normals
+      for (const q of keep) for (let c = 0; c < 3; c++) {
+        const k = key(q * 9 + c * 3), N = [t[q * 7], t[q * 7 + 1], t[q * 7 + 2]]; let l = sum.get(k); if (!l) sum.set(k, l = []);
+        if (!l.some(o => o[0] * N[0] + o[1] * N[1] + o[2] * N[2] > .999)) l.push(N);
+      }
+      const avg = new Map(); for (const [k, l] of sum) { let x = 0, y = 0, z = 0; for (const N of l) { x += N[0]; y += N[1]; z += N[2]; } const d = Math.hypot(x, y, z); avg.set(k, d < 1e-4 ? l[0] : [x / d, y / d, z / d]); }
+      const pos = new Float32Array(keep.length * 9), nor = new Float32Array(keep.length * 9);
+      keep.forEach((q, i) => { for (let c = 0; c < 9; c++) pos[i * 9 + c] = f[q * 9 + c]; for (let c = 0; c < 3; c++) nor.set(avg.get(key(q * 9 + c * 3)), i * 9 + c * 3); });
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.computeBoundingSphere();
+      return g;
+    }
     const handles = new Set();
     let frameNo = 0, mul = false, ghost = null, lastW = 0, lastH = 0;
-    const vp = M4.make(), proj = M4.make(), view = M4.make(), tmp = new T.Matrix4();
+    const vp = M4.make(), proj = M4.make(), view = M4.make();
     let shadowGeo = null, shadowMesh = null;
 
     // ---- the sky: a dome from the fog's color at the horizon to the sky's at the top, glowing toward the sun ----
@@ -185,13 +220,14 @@
         }
         const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3)); geo.setAttribute('color', new T.BufferAttribute(col.slice(), 3));
         geo.computeBoundingSphere();
-        const h = { n, live, geo, pool: [], mpool: [], used: 0, mused: 0,
+        const ink = live ? inkGeometry(f, t, n) : null;
+        const h = { n, live, geo, ink, pool: [], mpool: [], used: 0, mused: 0,
           refit() { // baked colors for Classic's look; the plain colors, lit by Three.js, otherwise
             geo.attributes.color.array.set(L.lit === 3 && !live ? band : L.lit ? base : col); geo.attributes.color.needsUpdate = true;
             for (const o of this.pool) { o.material = live ? MAT.live : MAT.scenery; o.castShadow = realShadows(); o.receiveShadow = realShadows(); if (o.ink) o.ink.visible = false; }
             for (const o of this.mpool) o.material = MAT.mul;
           },
-          free() { for (const o of [...this.pool, ...this.mpool]) { scene.remove(o); if (o.ink) scene.remove(o.ink); } geo.dispose(); handles.delete(this); this.n = 0; } };
+          free() { for (const o of [...this.pool, ...this.mpool]) { scene.remove(o); if (o.ink) scene.remove(o.ink); } geo.dispose(); ink?.dispose(); handles.delete(this); this.n = 0; } };
         handles.add(h); h.refit(); return h;
       },
       sky(top, fc, near, far) { scene.background = new T.Color(fc[0], fc[1], fc[2]); fog.color.setRGB(fc[0], fc[1], fc[2]); fog.near = near; fog.far = far; skyU.top.value.setRGB(top[0], top[1], top[2]); skyU.bot.value.setRGB(fc[0], fc[1], fc[2]); },
@@ -225,12 +261,12 @@
         if (!mesh) {
           mesh = new T.Mesh(o.geo, mul ? MAT.mul : o.live ? MAT.live : MAT.scenery); mesh.matrixAutoUpdate = false; mesh.matrixWorldAutoUpdate = false;
           if (mul) mesh.renderOrder = 5; else mesh.castShadow = mesh.receiveShadow = realShadows();
-          if (o.live && !mul) { mesh.ink = new T.Mesh(o.geo, MAT.ink); mesh.ink.matrixAutoUpdate = false; mesh.ink.visible = false; scene.add(mesh.ink); }
+          if (o.ink && !mul) { mesh.ink = new T.Mesh(o.ink, MAT.ink); mesh.ink.matrixAutoUpdate = false; mesh.ink.visible = false; scene.add(mesh.ink); }
           list.push(mesh); scene.add(mesh);
         }
         if (mesh.ink) mesh.ink.material = MAT.ink;
         mesh.matrixWorld.fromArray(m); mesh.visible = true; mesh.frame = frameNo;
-        if (mesh.ink) { mesh.ink.visible = !!L.ink; if (L.ink) mesh.ink.matrixWorld.fromArray(m).multiply(tmp.makeScale(1.06, 1.06, 1.06)); }
+        if (mesh.ink) { mesh.ink.visible = !!L.ink; if (L.ink) mesh.ink.matrixWorld.fromArray(m); }
       },
       ghost(pass) { ghost = pass; },
       project(x, y, z, out = [0, 0]) {
