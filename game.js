@@ -44,7 +44,7 @@ const roadSave = (i, sv = seat.bank) => (sv.roads || (sv.roads = []))[i] || (sv.
 // pad: the phone's controls ('swipe' touchpad, or 'button': a steering strip and an action button). boosters: 'auto', or
 // 'button' (the turbo and parachute wait for Down / the phone's button). pitch: the glider steers up and down too (a trial).
 // cam: how close the camera rides behind the car while driving (CAMS).
-const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close', split: 'lanes', play: 'team' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
+const settings = Object.assign({ units: 'mph', music: true, pad: 'swipe', boosters: 'auto', pitch: false, cam: 'close', split: 'lanes', play: 'team', gfx: 'classic' }, (() => { try { return JSON.parse(localStorage.getItem('rr-settings')) || {}; } catch { return {}; } })());
 const keepSettings = () => ls('rr-settings', JSON.stringify(settings));
 const speedOf = v => Math.round(v * (settings.units === 'mph' ? 2.23694 : 3.6));
 const distOf = m => Math.round(Math.max(0, m) * (settings.units === 'mph' ? 3.28084 : 1)); // feet with mph, meters with km/h
@@ -85,6 +85,8 @@ function groundAt(u, d) {
 }
 // What a road's own code (roads.js) gets to draw with.
 const CTX = { Mesh, hash, pick, clamp, smooth, RW, CH: 60, OFF, curveX, roadY, groundY, groundAt, surf, tree: (...a) => tree(...a) };
+// The road for Showcase graphics (three-gfx.js), which adds grass and flowers beside it.
+window.rrWorld = { get road() { return ROAD; }, RW, curveX, groundAt, surf };
 // ---------- Things on the road: boost strips to aim for, cones and puddles to dodge ----------
 // Steering well means going farther, and going farther is what pays.
 const BOOST = { hw: 1.6, hl: 2.5 }, // wider than the widest car (the Trail Truck's wheels reach 1.22 m out)
@@ -1099,9 +1101,13 @@ function choose(what, step = 1, btn = null) {
   else if (what === 'split') { settings.split = settings.split === 'quads' ? 'lanes' : 'quads'; keepSettings(); showSettings(); }
   else if (what === 'cam') { const k = Object.keys(CAMS), i = k.indexOf(settings.cam); settings.cam = k[((i < 0 ? 0 : i) + (step < 0 ? k.length - 1 : 1)) % k.length]; keepSettings(); showSettings(); }
   else if (what === 'pitch') { settings.pitch = !settings.pitch; keepSettings(); showSettings(); tellPhones(); }
+  else if (what === 'gfx') { // Classic (gfx.js) or Showcase (Three.js, three-gfx.js): a different renderer, so the page starts again
+    settings.gfx = settings.gfx === 'showcase' ? 'classic' : 'showcase'; keepSettings(); try { store(); } catch {}
+    $('setGfx').textContent = 'Switching…'; setTimeout(() => location.reload(), 150);
+  }
 }
 function setPad(style) { settings.pad = style === 'button' ? 'button' : 'swipe'; keepSettings(); showSettings(); tellPhones(); }
-function showSettings() { $('setPlay').textContent = MODES.of(settings.play).name; $('setSplit').textContent = settings.split === 'quads' ? 'Quarters' : 'Lanes'; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; }
+function showSettings() { $('setPlay').textContent = MODES.of(settings.play).name; $('setSplit').textContent = settings.split === 'quads' ? 'Quarters' : 'Lanes'; $('setUnits').textContent = settings.units === 'mph' ? 'Miles and feet' : 'Kilometers and meters'; $('setMusic').textContent = settings.music ? 'On' : 'Off'; $('setPad').textContent = settings.pad === 'button' ? 'Steer + button' : 'Swipe pad'; $('setBoost').textContent = settings.boosters === 'button' ? 'On the button' : 'Automatic'; $('setPitch').textContent = settings.pitch ? 'Up and down (try it)' : 'Automatic'; $('setCam').textContent = camOf().name; $('setGfx').textContent = settings.gfx === 'showcase' ? (window.rrRichFailed ? 'Showcase (not on this device)' : 'Showcase') : 'Classic'; }
 for (const id of ['pause', 'settings', 'titleMenu', 'slots', 'pick']) $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); menuAt = Math.max(0, menuItems().indexOf(b)); focusMenu(); choose(b.dataset.do, 1, b); } });
 // The Load Game card: pick one of the three games (an empty one starts a new game), or erase one (asks first).
 let slotsAt = 'pick', eraseI = 0;
