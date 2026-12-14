@@ -9,4 +9,4 @@ drive.wav   from "Inside car noise while driving" by freesound_community (Pixaba
 wind.wav    from "Wind blowing" by soundreality (Pixabay 457954): a steady 8 s section from 29.5 s, made into a
             seamless loop (0.8 s crossfade), mono 22 kHz
 splash.mp3  from "Water splash" by freesound_community (Pixabay 102492): whole clip, leading silence trimmed, mono 64 kb/s
-boost.mp3   from "Whoosh motion" by Dragon Studio (Pixabay 405445): whole clip, leading silence trimmed, mono 64 kb/s
+boost.wav   from "Whoosh motion" by Dragon Studio (Pixabay 405445): its quiet first 0.155 s cut so it is loud at once, mono 22 kHz

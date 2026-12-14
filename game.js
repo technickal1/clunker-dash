@@ -755,6 +755,7 @@ function step() {
   S.topSpeed = Math.max(S.topSpeed, S.v);
   while (seat.thingAt < things.length && things[seat.thingAt].d < S.d - 4) seat.thingAt++;
   const high = S.air ? S.y - baseY(S.u, S.d) : 0; // how far the wheels are off the ground
+  if (S.mode === 'run' && seat === seats[0]) cueBoost(high);
   if (S.mode === 'run') for (let i = seat.thingAt; i < things.length && things[i].d < S.d + 4; i++) {
     const t = things[i];
     if (seat.hits[t.id] || Math.abs(t.d - S.d) > t.hl + 1.8 || Math.abs(t.u - S.u) > t.hw + .85) continue;
@@ -999,7 +1000,7 @@ function reset() {
   if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
   touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; seat.snap = true; seat.thingAt = 0; markThings([seat]); RRPlay.reset(S);
   Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, fall: null, launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0 }); runId++; smoke.length = 0; dust.length = 0;
-  Object.assign(S, BODY0); keepPrev();
+  S.cuedT = -9; Object.assign(S, BODY0); keepPrev();
 }
 
 // ---------- Screens ----------
@@ -1048,7 +1049,7 @@ function buttonNow() {
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
 // (with others playing, a driving player's words go in their own lane, not over everyone's)
-function pop(text, kind) { hapt(haptOf(text)); if (seat === seats[0] && /^(Boost|Turbo|Ring boost)/.test(text)) playSfx('boost', .8); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
+function pop(text, kind) { hapt(haptOf(text)); if (seat === seats[0] && /^(Boost|Turbo|Ring boost)/.test(text) && (text[0] === 'T' || !(S.runT - S.cuedT < BOOST_LEAD + .1))) playSfx('boost', .8); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
 const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList', pick: 'pickList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
@@ -1257,19 +1258,35 @@ document.addEventListener('visibilitychange', () => { if (music.el) { if (docume
 // elements (Android's media player); elsewhere through Web Audio, where the loops are gapless and their volume works
 // on iPads too.
 const SHOTS = { boing: .8, whoosh: .55, splash: .7, boost: .6 }, LOOPS = ['drive', 'wind'];
+const sfxFile = k => k + (k === 'boost' || LOOPS.includes(k) ? '.wav' : '.mp3'); // (boost: no decoder start-up, so it lands on the strip)
+// How long before the car reaches a boost its sound is started (seconds), so it's heard on the strip: the time the
+// device takes to get a sound out, and a touch more (Nick: a few milliseconds early is better than late).
+const BOOST_LEAD = TV ? .15 : .06;
 const sfx = { ctx: null, gain: null, bufs: {}, els: {}, loops: {}, at: 0 };
 function sfxWake() {
-  if (TV) { for (const k in SHOTS) if (!sfx.els[k]) { const e = new Audio('sfx/' + k + '.mp3'); e.preload = 'auto'; e.volume = SHOTS[k]; sfx.els[k] = e; }
+  if (TV) { for (const k in SHOTS) if (!sfx.els[k]) { const e = new Audio('sfx/' + sfxFile(k)); e.preload = 'auto'; e.volume = SHOTS[k]; sfx.els[k] = e; }
     for (const k of LOOPS) if (!sfx.loops[k]) { const e = new Audio('sfx/' + k + '.wav'); e.loop = true; e.preload = 'auto'; e.volume = 0; e.preservesPitch = false; sfx.loops[k] = { el: e }; }
     return; }
   if (!sfx.ctx) {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     try { sfx.ctx = new AC({ latencyHint: 'playback' }); } catch { sfx.ctx = new AC(); }
     sfx.gain = sfx.ctx.createGain(); sfx.gain.gain.value = .8; sfx.gain.connect(sfx.ctx.destination);
-    for (const f of [...Object.keys(SHOTS).map(k => k + '.mp3'), ...LOOPS.map(k => k + '.wav')])
+    for (const f of [...Object.keys(SHOTS), ...LOOPS].map(sfxFile))
       fetch('sfx/' + f).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => sfx.ctx.decodeAudioData(b, ok, no))).then(b => { sfx.bufs[f.split('.')[0]] = b; }).catch(() => {});
   }
   if (sfx.ctx.state === 'suspended' && !document.hidden) sfx.ctx.resume();
+}
+// Starts the boost sound just before the first player's car reaches a strip (or flies into one of Sky Hop's rings), where
+// it will be BOOST_LEAD from now on its present course. A hit this missed plays its sound on the hit instead (pop()).
+function cueBoost(high) {
+  const u = S.u + (S.vu || 0) * BOOST_LEAD;
+  for (let i = seat.thingAt; i < things.length; i++) {
+    const t = things[i], gap = t.d - t.hl - 1.8 - S.d; // how far until it counts as a hit
+    if (gap > 20) break;
+    if (t.kind !== 'boost' && t.kind !== 'ring' || seat.hits[t.id] || S.cued === i && S.runT - S.cuedT < 1 || gap < 0 || gap > S.v * BOOST_LEAD || Math.abs(t.u - u) > t.hw + .7) continue;
+    if (t.kind === 'ring' ? Math.abs(high + .8 + S.vy * BOOST_LEAD - t.h) > 1.4 : high > .3) continue;
+    S.cued = i; S.cuedT = S.runT; playSfx('boost', .8); return;
+  }
 }
 function playSfx(k, vol = 1) {
   if (document.hidden) return;
