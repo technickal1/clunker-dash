@@ -86,6 +86,8 @@ namespace Clunker
             Setup();
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { SCENE }, locationPathName = output, target = target, options = BuildOptions.None });
             var s = report.summary;
+            // the web page: our own, filling the window, instead of Unity's sample page with its footer
+            if (target == BuildTarget.WebGL && s.result == BuildResult.Succeeded) File.Copy("tools/web-index.html", Path.Combine(output, "index.html"), true);
             Debug.Log($"Clunker: {target} build {s.result}, {s.totalSize / 1e6:0.0} MB, {s.totalErrors} errors, {s.totalTime.TotalSeconds:0} s -> {output}");
             if (Application.isBatchMode && s.result != BuildResult.Succeeded) EditorApplication.Exit(1);
         }

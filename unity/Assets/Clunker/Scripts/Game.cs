@@ -141,7 +141,7 @@ namespace Clunker
             {
                 case Mode.Title: if (input.okDown && SinceMode > .3f) { Reset(); SetMode(Mode.Ready); } break;
                 case Mode.Ready: if (input.okDown && SinceMode > .3f) { S.pullT = 0; SetMode(Mode.Pull); } if (input.back) SetMode(Mode.Garage); break;
-                case Mode.Pull: if (input.okUp) LetGo(); break;
+                case Mode.Pull: if (input.okUp || !input.okHeld && SinceMode > .3f) LetGo(); break; // (a quick tap pulls a little and lets go)
                 case Mode.Run: case Mode.Stop: if (input.down && S.gliding) { S.gliding = false; } break;
                 case Mode.End: if (input.okDown && SinceMode > .9f) SetMode(Mode.Garage); break;
                 case Mode.Garage: GarageInput(); break;

@@ -36,8 +36,8 @@ namespace Clunker
             runHud = Box(root, "Run", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, null);
             var coin = Img(runHud, dot, GOLD, new Vector2(0, 1), new Vector2(84, -78), new Vector2(64, 64));
             Img(coin, dot, new Color(1, .93f, .55f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(38, 38));
-            coins = Label(runHud, "0", 76, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(330, -78), new Vector2(460, 100), Color.white);
-            parts = Label(runHud, "", 38, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(300, -148), new Vector2(520, 60), GOLD);
+            coins = Label(runHud, "0", 76, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(370, -78), new Vector2(460, 100), Color.white);
+            parts = Label(runHud, "", 38, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(312, -148), new Vector2(520, 60), GOLD);
             speed = Label(runHud, "", 40, TextAnchor.MiddleRight, new Vector2(1, 1), new Vector2(-150, -60), new Vector2(260, 60), Color.white);
             bar = Img(runHud, round, new Color(0, 0, 0, .35f), new Vector2(.5f, 1), new Vector2(0, -42), new Vector2(820, 22));
             barFill = Img(bar, round, GOLD, new Vector2(0, .5f), Vector2.zero, new Vector2(0, 22)); barFill.pivot = new Vector2(0, .5f); barFill.anchoredPosition = Vector2.zero;
@@ -72,17 +72,19 @@ namespace Clunker
             garageCoins = Label(garage, "", 80, TextAnchor.MiddleLeft, new Vector2(.5f, 1), new Vector2(100, -80), new Vector2(460, 110), Color.white);
             garageHint = Label(garage, "", 40, TextAnchor.MiddleCenter, new Vector2(.5f, 0), new Vector2(0, 520), new Vector2(1700, 60), Color.white);
             string[] names = { "Launcher", "Car", "Coins", "Glider", "Drive!" };
+            // four cards 300 wide and the Drive button, centered: 4 x 300 + 3 x 30 + 40 + 240 = 1570
             for (int i = 0; i < 5; i++)
             {
-                bool drive = i == 4; float w = drive ? 260 : 330, x = -760 + i * 370 + (drive ? -35 : 0);
-                cards[i] = Img(garage, round, CARD, new Vector2(.5f, 0), new Vector2(x + w / 2, 260), new Vector2(w, drive ? 200 : 400));
+                bool drive = i == 4; float w = drive ? 240 : 300, left = -785 + i * 330 + (drive ? 10 : 0);
+                cards[i] = Img(garage, round, CARD, new Vector2(.5f, 0), new Vector2(left + w / 2, 260), new Vector2(w, drive ? 200 : 400));
                 cardBg[i] = cards[i].GetComponent<Image>();
                 cardName[i] = Label(cards[i], names[i], drive ? 60 : 52, TextAnchor.MiddleCenter, new Vector2(.5f, drive ? .5f : 1), drive ? Vector2.zero : new Vector2(0, -50), new Vector2(w, 80), INK, false);
                 if (drive) continue;
-                cardLevel[i] = Label(cards[i], "", 34, TextAnchor.MiddleCenter, new Vector2(.5f, 1), new Vector2(0, -110), new Vector2(w, 60), DIM, false);
-                int n = Econ.Max(G.SHOP[i]); blocks[i] = new RectTransform[n]; float bw = (w - 60) / n;
-                for (int b = 0; b < n; b++) blocks[i][b] = Img(cards[i], round, DIM, new Vector2(0, .5f), new Vector2(30 + bw * (b + .5f), 10), new Vector2(bw - 6, 34));
-                cardPrice[i] = Label(cards[i], "", 46, TextAnchor.MiddleCenter, new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(w, 70), INK, false);
+                cardLevel[i] = Label(cards[i], "", 31, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -135), new Vector2(w - 36, 80), DIM, false);
+                cardLevel[i].horizontalOverflow = HorizontalWrapMode.Wrap; cardLevel[i].lineSpacing = .85f;
+                int n = Econ.Max(G.SHOP[i]); blocks[i] = new RectTransform[n]; float bw = (w - 50) / n;
+                for (int b = 0; b < n; b++) blocks[i][b] = Img(cards[i], round, DIM, new Vector2(0, .5f), new Vector2(25 + bw * (b + .5f), -10), new Vector2(bw - 6, 34));
+                cardPrice[i] = Label(cards[i], "", 44, TextAnchor.MiddleCenter, new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(w, 70), INK, false);
             }
             Show(G.mode);
         }
@@ -140,7 +142,7 @@ namespace Clunker
         public void Tick(float d, float u)
         {
             var S = G.S; var m = G.mode;
-            coins.text = (S.coins + (m == Mode.Run || m == Mode.Stop ? Mathf.RoundToInt(Mathf.Max(0, S.d) * G.st.income) : 0)).ToString("N0");
+            coins.text = (m == Mode.End ? (int)G.lastCoins : S.coins + (m == Mode.Run || m == Mode.Stop ? Mathf.RoundToInt(Mathf.Max(0, S.d) * G.st.income) : 0)).ToString("N0");
             int found = G.save.PartsFound;
             parts.text = G.save.glider == 0 ? "Glider parts " + found + "/" + G.D.glider.parts : "";
             speed.text = m == Mode.Run || m == Mode.Stop ? Mathf.RoundToInt(S.v * 2.23694f) + " mph" : "";

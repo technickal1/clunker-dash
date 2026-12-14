@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, user-scalable=no">
+<title>Clunker Dash (Unity test)</title>
+<link rel="icon" href="../icons/icon-192.png">
+<!-- The Unity test of Meadow Hills, filling the window. ClunkerBuild.cs copies this page over Unity's own after each
+     web build. The file names below are the build's (the output folder is called Web). -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #66a8f5; font-family: system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  #load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+    background: linear-gradient(#4f97ef, #9fd0ff 70%, #7cc45a 70%); color: #fff; text-shadow: 0 3px 6px #0005; }
+  #load h1 { margin: 0; font-size: clamp(36px, 7vw, 84px); }
+  #load p { margin: 0; font-size: clamp(16px, 2.4vw, 26px); }
+  #bar { width: min(70vw, 560px); height: 20px; border-radius: 10px; background: #0003; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: #ffcc3d; border-radius: 10px; transition: width .2s; }
+  #web { position: fixed; right: 10px; bottom: 8px; color: #fff; font-size: 13px; opacity: .65; text-decoration: none; text-shadow: 0 1px 3px #000a; }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="-1"></canvas>
+<div id="load"><h1>Clunker Dash</h1><p>Meadow Hills, made in Unity</p><div id="bar"><div id="fill"></div></div><p id="msg">Loading…</p></div>
+<a id="web" href="../">Play the web version</a>
+<script>
+  const canvas = document.getElementById('c');
+  const config = {
+    arguments: [],
+    dataUrl: 'Build/Web.data.unityweb',
+    frameworkUrl: 'Build/Web.framework.js.unityweb',
+    codeUrl: 'Build/Web.wasm.unityweb',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: 'Clunker Dash', productName: 'Clunker Dash (Unity test)', productVersion: '0.1.0',
+    autoSyncPersistentDataPath: true, // the garage's save sticks between visits
+    showBanner: (msg, type) => { if (type === 'error') document.getElementById('msg').textContent = msg; else console.log(msg); },
+  };
+  const s = document.createElement('script');
+  s.src = 'Build/Web.loader.js';
+  s.onload = () => createUnityInstance(canvas, config, p => { document.getElementById('fill').style.width = 100 * p + '%'; })
+    .then(() => { document.getElementById('load').remove(); canvas.focus(); })
+    .catch(e => { document.getElementById('msg').textContent = 'It could not start: ' + e; });
+  document.body.appendChild(s);
+  addEventListener('pointerdown', () => canvas.focus());
+</script>
+</body>
+</html>
