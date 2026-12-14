@@ -31,7 +31,7 @@ body.tv{--pad:calc(64 * var(--u));--top:calc(40 * var(--u))}
 #left{position:absolute;left:var(--pad);top:var(--top)}
 #dist{font-size:calc(64*var(--u));font-weight:800;line-height:1;will-change:contents}
 /* the coins earned so far, big (what a run is after), with a coin that keeps spinning; the parts found under them */
-#coins{display:flex;align-items:center;gap:calc(14*var(--u));font-size:calc(64*var(--u));font-weight:800;line-height:1;color:#ffd75e}
+#coins{display:flex;align-items:center;gap:calc(14*var(--u));font-size:calc(64*var(--u));font-weight:800;line-height:1;color:#ffd75e}#coins.long{font-size:calc(50*var(--u))}#coins.longer{font-size:calc(42*var(--u))}
 .coin.spin{animation:coinSpin 2.4s linear infinite;box-shadow:inset 0 0 0 .09em #c98a22,inset 0 0 0 .2em #ffe28a,0 calc(3*var(--u)) 0 #1d2b4a}
 @keyframes coinSpin{0%{transform:perspective(4em) rotateY(0)}100%{transform:perspective(4em) rotateY(360deg)}}
 .label{font-size:calc(28*var(--u));font-weight:700;color:#d6e4ff;line-height:1;letter-spacing:.03em}

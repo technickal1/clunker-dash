@@ -1774,7 +1774,7 @@ function frame(now) {
   const dist = distOf(tenths(d)), kmh = speedOf(S.v), R = ROAD, total = R.flags[R.flags.length - 1];
   if (dist !== shown.dist) { hud.dist.textContent = fmt(dist); shown.dist = dist; const w = Math.round(clamp(d / total, 0, 1) * 1000) / 10; if (w !== shown.flagW) { hud.marker.style.transform = `translateX(${w / 100 * hud.track.clientWidth}px)`; shown.flagW = w; } }
   if (kmh !== shown.speed) { if (shown.speed < 0) $('speedUnit').textContent = settings.units === 'mph' ? 'mph' : 'km/h'; hud.speed.textContent = kmh; shown.speed = kmh; }
-  const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * payOf(roadNow) * stats().income); if (coins !== shown.coins) { hud.coins.textContent = fmt(coins); shown.coins = coins; }
+  const coins = S.mode === 'end' || S.mode === 'title' ? save.coins : save.coins + S.coins + Math.round(Math.max(0, S.d) * payOf(roadNow) * stats().income); if (coins !== shown.coins) { const t = fmt(coins); hud.coins.textContent = t; hud.coins.parentNode.className = t.length > 9 ? 'longer' : t.length > 7 ? 'long' : ''; shown.coins = coins; } // (a million and up: smaller, clear of the road bar)
   if (S.mode === 'run' || S.mode === 'stop') { const b = buttonNow(); prompt(!b ? (flyNow() ? PITCH_PROMPT : '') : b === 'Drop' ? DROP_PROMPT : PRESS + ' for ' + b); }
   tellButton();
   // the parts of this road's extra, while it is still to be built: its garage picture (parts found drawn in, the rest dashed) and "1/3"
