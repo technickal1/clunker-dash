@@ -19,7 +19,10 @@
     baked: { lit: 0, ink: 0, shadow: 0, sky: 0, show: 0 },
     lambert: { lit: 1, ink: 0, shadow: 0, sky: 0, show: 0 },
     toon: { lit: 2, ink: 1, shadow: 0, sky: 1, show: 0 },
-    showcase: { lit: 2, ink: 1, shadow: 0, sky: 1, show: 1 },        // the TV's: real sun shadows cost it 40 of its 60 fps
+    // the TV's: the scenery's cartoon bands are worked out once when it's built (band), not for every pixel every frame,
+    // and no real sun shadows (they cost the Chromecast 40 of its 60 fps); the car is still lit live
+    showcase: { lit: 3, ink: 1, shadow: 0, sky: 1, show: 1 },
+    'showcase-live': { lit: 2, ink: 1, shadow: 0, sky: 1, show: 1 }, // the same with the scenery lit per pixel
     'showcase-hd': { lit: 2, ink: 1, shadow: 2048, sky: 1, show: 1 }, // phones, tablets and computers: real sun shadows too
   };
   window.rrLooks = Object.keys(LOOKS);
@@ -46,15 +49,15 @@
     const MAT = {};
     function materials() {
       for (const k in MAT) MAT[k].dispose?.();
-      const lit = L.lit === 1 ? p => new T.MeshLambertMaterial(p) : L.lit === 2 ? p => new T.MeshToonMaterial({ ...p, gradientMap: grad }) : p => new T.MeshBasicMaterial(p);
-      MAT.scenery = lit({ vertexColors: true }); MAT.live = L.lit ? lit({ vertexColors: true }) : MAT.scenery;
+      const lit = L.lit === 1 ? p => new T.MeshLambertMaterial(p) : L.lit >= 2 ? p => new T.MeshToonMaterial({ ...p, gradientMap: grad }) : p => new T.MeshBasicMaterial(p);
+      MAT.scenery = L.lit === 3 ? new T.MeshBasicMaterial({ vertexColors: true }) : lit({ vertexColors: true }); MAT.live = L.lit ? lit({ vertexColors: true }) : MAT.scenery;
       MAT.mul = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.DstColorFactor, blendDst: T.ZeroFactor, fog: false, side: T.DoubleSide });
       MAT.ink = new T.MeshBasicMaterial({ color: 0x140c1a, side: T.BackSide });
       R.shadowMap.enabled = !!L.shadow; sun.castShadow = !!L.shadow;
       if (L.shadow && sun.shadow.mapSize.x !== L.shadow) { sun.shadow.mapSize.set(L.shadow, L.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
       for (const h of handles) h.refit();
       sky.visible = !!L.sky; for (const c of clouds) c.visible = !!L.sky;
-      show.group.visible = false;
+      show.group.visible = false; show.cheap(L.lit === 3);
     }
     const handles = new Set();
     let frameNo = 0, mul = false, ghost = null, lastW = 0, lastH = 0;
@@ -72,7 +75,7 @@
     // clouds: soft puffs painted once, far away, drifting slowly across
     const cloudTex = (() => {
       const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d');
-      for (let i = 0; i < 14; i++) { const px = 40 + Math.random() * 176, py = 70 + Math.random() * 25 - (Math.abs(px - 128) < 60 ? 22 : 0), r = 22 + Math.random() * 26;
+      for (let i = 0; i < 14; i++) { const px = 66 + Math.random() * 124, py = 70 + Math.random() * 16 - (Math.abs(px - 128) < 40 ? 18 : 0), r = 20 + Math.random() * 22; // (every puff stays inside the picture, so no straight edges)
         const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.6, 'rgba(255,255,255,.7)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 128); }
       const g = x.createLinearGradient(0, 40, 0, 128); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(120,140,170,.25)'); x.globalCompositeOperation = 'source-atop'; x.fillStyle = g; x.fillRect(0, 0, 256, 128);
       const t = new T.CanvasTexture(c); return t;
@@ -96,6 +99,7 @@
         p.push(-w * s, 0, w * c, w * s, 0, -w * c, c * lean, h, s * lean); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.computeVertexNormals();
         const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, nn.getX(i) * .3, 1, nn.getZ(i) * .3); nn.needsUpdate = true; return g; })();
       const grassM = new T.MeshToonMaterial({ gradientMap: grad, side: T.DoubleSide, vertexColors: false }); sway(grassM, '.9');
+      const grassB = new T.MeshBasicMaterial({ side: T.DoubleSide, color: new T.Color(1.2, 1.2, 1.2) }); sway(grassB, '.9'); // (unlit, for the TV)
       const NG = 2400, grass = new T.InstancedMesh(tuft, grassM, NG); grass.frustumCulled = false; grass.receiveShadow = true;
       // a flower: a stem and five petals round a middle, ~0.4 m tall
       const flower = (() => { const p = [], c = [], col = (r, g, b, k) => { for (let i = 0; i < k; i++) c.push(r, g, b); };
@@ -105,6 +109,7 @@
         const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.computeVertexNormals();
         const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, 0, 1, 0); return g; })();
       const flowerM = new T.MeshToonMaterial({ gradientMap: grad, side: T.DoubleSide, vertexColors: true }); sway(flowerM, '.6');
+      const flowerB = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, color: new T.Color(1.1, 1.1, 1.1) }); sway(flowerB, '.6');
       const NF = 700, flowers = new T.InstancedMesh(flower, flowerM, NF); flowers.frustumCulled = false;
       const PETALS = [[1.3, 1.25, 1.28], [1.35, 1.1, .3], [1.3, .55, .9], [.95, .65, 1.35], [1.35, .6, .4], [.6, .9, 1.35]];
       // the TV draws half as many (it has a sixth of a phone's GPU); ?grass=1 draws them all
@@ -142,6 +147,7 @@
       };
       return {
         group,
+        cheap(on) { grass.material = on ? grassB : grassM; flowers.material = on ? flowerB : flowerM; },
         update(cx, cz, dt, t) {
           wind.value = t;
           const lo = cz - BACK; let gc = false, fc = false;
@@ -165,20 +171,23 @@
     })();
 
     const realShadows = () => !!L.shadow;
+    // the toon material's sum, done once: the sun in three steps (as the gradient map's 105, 185, 255), sky and ground light
+    const toonBake = (nx, ny, nz, i) => { const d = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]), s = d < .2 ? 105 / 255 * d * 2.5 : d < .6 ? 185 / 255 : 1, h = ny * .5 + .5;
+      return RIG.sun[i] * s * 1.0 + RIG.ground[i] + (RIG.sky[i] - RIG.ground[i]) * h; };
     const g = {
       gl: R.getContext(), canvas, three: R, isThree: true,
       upload(mesh, live = false) {
-        const n = mesh.count, f = mesh.f, t = mesh.t, pos = new Float32Array(f), col = new Float32Array(n * 3), base = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+        const n = mesh.count, f = mesh.f, t = mesh.t, pos = new Float32Array(f), col = new Float32Array(n * 3), band = new Float32Array(n * 3), base = new Float32Array(n * 3), nor = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) {
           const j = (i / 3 | 0) * 7, flat = t[j + 6];
-          for (let k = 0; k < 3; k++) { col[i * 3 + k] = Math.min(255, t[j + 3 + k] * (flat ? 1 : bake(t[j], t[j + 1], t[j + 2], k))) / 255; base[i * 3 + k] = t[j + 3 + k] / 255; }
+          for (let k = 0; k < 3; k++) { col[i * 3 + k] = Math.min(255, t[j + 3 + k] * (flat ? 1 : bake(t[j], t[j + 1], t[j + 2], k))) / 255; base[i * 3 + k] = t[j + 3 + k] / 255; band[i * 3 + k] = flat ? base[i * 3 + k] : Math.min(1, base[i * 3 + k] * toonBake(t[j], t[j + 1], t[j + 2], k)); }
           if (flat) nor[i * 3 + 1] = 1; else { nor[i * 3] = t[j]; nor[i * 3 + 1] = t[j + 1]; nor[i * 3 + 2] = t[j + 2]; }
         }
         const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3)); geo.setAttribute('color', new T.BufferAttribute(col.slice(), 3));
         geo.computeBoundingSphere();
         const h = { n, live, geo, pool: [], mpool: [], used: 0, mused: 0,
           refit() { // baked colors for Classic's look; the plain colors, lit by Three.js, otherwise
-            geo.attributes.color.array.set(L.lit ? base : col); geo.attributes.color.needsUpdate = true;
+            geo.attributes.color.array.set(L.lit === 3 && !live ? band : L.lit ? base : col); geo.attributes.color.needsUpdate = true;
             for (const o of this.pool) { o.material = live ? MAT.live : MAT.scenery; o.castShadow = realShadows(); o.receiveShadow = realShadows(); if (o.ink) o.ink.visible = false; }
             for (const o of this.mpool) o.material = MAT.mul;
           },

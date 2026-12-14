@@ -17,7 +17,7 @@
   try { Storage.prototype.setItem = function () {}; } catch {}
   window.rrFixedScale = +Q.get('scale') || 1;
 
-  const LOOKS = Q.get('looks') ? Q.get('looks').split(',') : ['baked', 'toon', 'showcase', 'showcase-hd'];
+  const LOOKS = Q.get('looks') ? Q.get('looks').split(',') : ['baked', 'toon', 'showcase', 'showcase-live', 'showcase-hd'];
   let look = window.rrLooks?.includes(Q.get('three')) ? Q.get('three') : 'showcase';
   window.rrLook = look;
 
