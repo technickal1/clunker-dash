@@ -112,7 +112,7 @@ function show(o) {
   st = o;
   if (o.me < 0) { // pick a family member first
     view('who');
-    const html = o.fam.map((f, i) => `<button class="raise" data-i="${i}" ${f.taken ? 'disabled' : ''}><i>${f.face}</i>${f.name}${f.taken ? ' (playing)' : ''}</button>`).join('');
+    const html = o.fam.map((f, i) => `<button class="raise" data-i="${i}" ${f.taken ? 'disabled' : ''}><i>${esc(f.face)}</i>${esc(f.name)}${f.taken ? ' (playing)' : ''}</button>`).join('');
     if ($('fam').dataset.k !== html) { $('fam').dataset.k = html; $('fam').innerHTML = html; }
     return;
   }
