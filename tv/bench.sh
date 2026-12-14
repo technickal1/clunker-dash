@@ -4,6 +4,8 @@
 #   tv/bench.sh 'r=gl&s=0.75'   one setting, for 20 seconds
 #   tv/bench.sh split            the split-screen test in the real game (split-bench.js): every road, 1, 2 and 4
 #                                players, lanes and quadrants, with and without cuts. About 8 minutes
+#   tv/bench.sh three           Three.js looks in the real game (three-bench.js), Meadow and Desert. About 2 minutes
+#   tv/bench.sh 'three=auto&aa=1'   the same with smooth edges
 #   tv/bench.sh 'split=quads&n=4&reach=.6&shade=0&road=1'   one split-screen setting
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -11,6 +13,8 @@ q=${1:-auto}
 case "$q" in
   split) page="index.html?split=auto"; : "${BENCH_SECONDS:=600}" ;;
   split=*) page="index.html?$q" ;;
+  three) page="index.html?three=auto"; : "${BENCH_SECONDS:=300}" ;;
+  three=*|three\&*) page="index.html?$q" ;;
   *) page="bench.html?$q" ;;
 esac
 ./install.sh "$page"

@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
     /** install.sh can open another page: am start ... --es page 'bench.html?auto' */
     private void open(Intent intent) {
         String page = intent == null ? null : intent.getStringExtra("page");
-        if (page == null || !page.matches("[a-z0-9-]+\\.html(\\?[A-Za-z0-9=&.]*)?")) page = "index.html";
+        if (page == null || !page.matches("[a-z0-9-]+\\.html(\\?[A-Za-z0-9=&.,_-]*)?")) page = "index.html";
         if (web != null) web.loadUrl(ORIGIN + page);
     }
 
