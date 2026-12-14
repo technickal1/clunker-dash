@@ -92,7 +92,10 @@ namespace Clunker
             cg.AddComponent<AudioListener>();
             var cd = cam.GetUniversalAdditionalCameraData();
             cd.renderPostProcessing = true; cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; cd.antialiasingQuality = AntialiasingQuality.High;
-            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp) urp.shadowDistance = 140;
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+            { // shadows hug what casts them (the default biases lifted the car's off its wheels), and stay sharp near the car
+                urp.shadowDistance = 140; urp.shadowCascadeCount = 2; urp.shadowDepthBias = .35f; urp.shadowNormalBias = .2f;
+            }
 
             // post-processing: filmic tone, a little glow on the brightest things, colors a touch richer
             var vg = new GameObject("Post"); var vol = vg.AddComponent<Volume>(); vol.isGlobal = true;
