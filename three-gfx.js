@@ -107,6 +107,8 @@
       const flowerM = new T.MeshToonMaterial({ gradientMap: grad, side: T.DoubleSide, vertexColors: true }); sway(flowerM, '.6');
       const NF = 700, flowers = new T.InstancedMesh(flower, flowerM, NF); flowers.frustumCulled = false;
       const PETALS = [[1.3, 1.25, 1.28], [1.35, 1.1, .3], [1.3, .55, .9], [.95, .65, 1.35], [1.35, .6, .4], [.6, .9, 1.35]];
+      // the TV draws half as many (it has a sixth of a phone's GPU); ?grass=1 draws them all
+      if (window.rrTV && new URLSearchParams(location.search).get('grass') !== '1') { grass.count = NG / 2; flowers.count = NF / 2; }
       group.add(grass, flowers);
       // butterflies: two wings that flap, each fluttering round its own spot by the road
       const wingG = (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, .07, 0, 0, -.06, .17, 0, .1, 0, 0, -.06, .14, 0, -.12, .17, 0, .1], 3)); g.computeVertexNormals(); return g; })();
