@@ -56,7 +56,7 @@
       R.shadowMap.enabled = !!L.shadow; sun.castShadow = !!L.shadow;
       if (L.shadow && sun.shadow.mapSize.x !== L.shadow) { sun.shadow.mapSize.set(L.shadow, L.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
       for (const h of handles) h.refit();
-      sky.visible = !!L.sky; for (const c of clouds) c.visible = !!L.sky;
+      sky.visible = !!L.sky; cloudMesh.visible = !!L.sky;
       show.group.visible = false; show.cheap(L.lit === 3);
     }
     const handles = new Set();
@@ -80,12 +80,10 @@
       const g = x.createLinearGradient(0, 40, 0, 128); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(120,140,170,.25)'); x.globalCompositeOperation = 'source-atop'; x.fillStyle = g; x.fillRect(0, 0, 256, 128);
       const t = new T.CanvasTexture(c); return t;
     })();
-    const clouds = [];
-    for (let i = 0; i < 12; i++) {
-      const s = new T.Sprite(new T.SpriteMaterial({ map: cloudTex, fog: false, depthWrite: false, transparent: true, opacity: .9 }));
-      const a = (i / 12) * Math.PI * 1.2 - .1 + Math.random() * .2, r = 520 + Math.random() * 160, w = 120 + Math.random() * 110;
-      s.userData = { a, r, y: 95 + Math.random() * 90, w }; s.scale.set(w, w * .5, 1); s.renderOrder = 11; s.matrixAutoUpdate = true; scene.add(s); clouds.push(s);
-    }
+    // all clouds in one draw: flat cards turned to face the camera each frame
+    const clouds = [], cloudMesh = new T.InstancedMesh(new T.PlaneGeometry(1, .5), new T.MeshBasicMaterial({ map: cloudTex, fog: false, depthWrite: false, transparent: true, opacity: .9 }), 12), cdum = new T.Object3D();
+    cloudMesh.frustumCulled = false; cloudMesh.renderOrder = 11; cloudMesh.matrixAutoUpdate = false; scene.add(cloudMesh);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 1.2 - .1 + Math.random() * .2; clouds.push({ a, r: 520 + Math.random() * 160, y: 95 + Math.random() * 90, w: 120 + Math.random() * 110 }); }
 
     // ---- Meadow Hills' showcase: swaying grass, wildflowers, butterflies, pollen ----
     const show = (() => {
@@ -118,11 +116,12 @@
       // butterflies: two wings that flap, each fluttering round its own spot by the road
       const wingG = (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, .07, 0, 0, -.06, .17, 0, .1, 0, 0, -.06, .14, 0, -.12, .17, 0, .1], 3)); g.computeVertexNormals(); return g; })();
       const BCOL = [0xffa531, 0x5fb6ff, 0xffe14d, 0xff6fb5, 0xffffff, 0xb47cff];
-      const flies = [];
+      const flies = [], wings = new T.InstancedMesh(wingG, new T.MeshBasicMaterial({ side: T.DoubleSide }), 32), cw = new T.Color(); // all wings in one draw (the TV is short of draw calls)
+      wings.frustumCulled = false; group.add(wings);
       for (let i = 0; i < 16; i++) {
-        const m = new T.MeshToonMaterial({ gradientMap: grad, color: BCOL[i % BCOL.length], side: T.DoubleSide }), b = new T.Group(), l = new T.Mesh(wingG, m), r = new T.Mesh(wingG, m);
+        const b = new T.Group(), l = new T.Object3D(), r = new T.Object3D(); // (not in the scene: they only work out each wing's place)
         r.scale.x = -1; b.add(l, r); b.userData = { l, r, ph: Math.random() * 9, sp: .7 + Math.random() * .6, d0: Math.random() * 160, u0: (Math.random() < .5 ? -1 : 1) * (8 + Math.random() * 10) };
-        b.scale.setScalar(1.3); group.add(b); flies.push(b);
+        b.scale.setScalar(1.3); flies.push(b); cw.setHex(BCOL[i % BCOL.length]); wings.setColorAt(i * 2, cw); wings.setColorAt(i * 2 + 1, cw);
       }
       // pollen and seeds floating in the sunlight, round the camera
       const NP = 260, pp = new Float32Array(NP * 3); for (let i = 0; i < NP; i++) { pp[i * 3] = (Math.random() - .5) * 50; pp[i * 3 + 1] = Math.random() * 7; pp[i * 3 + 2] = Math.random() * 60 - 8; }
@@ -159,8 +158,9 @@
             const uu = u.u0 + Math.sin(k * .9) * 2.5, dd = d + Math.cos(k * .7) * 2.5;
             const W = window.rrWorld; b.position.set(W.surf(W.curveX, dd) + uu, W.groundAt(uu, dd) + 1.1 + Math.sin(k * 2.3) * .45, dd);
             b.rotation.set(0, k * .8, 0); const f = Math.sin(t * 22 * u.sp + u.ph) * 1.1; u.l.rotation.z = f; u.r.rotation.z = -f;
-            b.updateMatrixWorld(true);
+            b.updateMatrixWorld(true); const n = flies.indexOf(b); wings.setMatrixAt(n * 2, u.l.matrixWorld); wings.setMatrixAt(n * 2 + 1, u.r.matrixWorld);
           }
+          wings.instanceMatrix.needsUpdate = true;
           const a = pollenG.attributes.position.array;
           for (let i = 0; i < NP; i++) { a[i * 3] += Math.sin(t * .6 + i) * dt * .25; a[i * 3 + 1] += dt * (.12 + (i % 5) * .03); a[i * 3 + 2] += Math.cos(t * .5 + i * 1.3) * dt * .2; if (a[i * 3 + 1] > 7) a[i * 3 + 1] = 0; }
           pollenG.attributes.position.needsUpdate = true;
@@ -210,7 +210,7 @@
         sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
         if (L.sky) {
           sky.matrixWorld.makeTranslation(ex, ey, ez);
-          for (const c of clouds) { const u = c.userData, a = u.a + clock.t * .004; c.position.set(ex + Math.sin(a) * u.r, ey + u.y, ez + Math.cos(a) * u.r); c.updateMatrixWorld(); }
+          clouds.forEach((u, i) => { const a = u.a + clock.t * .004; cdum.position.set(ex + Math.sin(a) * u.r, ey + u.y, ez + Math.cos(a) * u.r); cdum.lookAt(ex, ey + u.y, ez); cdum.scale.set(u.w, u.w, 1); cdum.updateMatrix(); cloudMesh.setMatrixAt(i, cdum.matrix); }); cloudMesh.instanceMatrix.needsUpdate = true;
         }
         const showing = !!L.show && window.rrWorld?.road.id === 'meadow';
         show.group.visible = showing; if (showing) show.update(ex, ez, dt, clock.t);
