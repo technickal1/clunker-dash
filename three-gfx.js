@@ -6,7 +6,7 @@
 //   - on phones, tablets and computers, real shadows from the sun (the car, trees and rocks cast them, also onto the
 //     car itself). Not on the TV: they cost the Chromecast 40 of its 60 fps (tv/bench.sh three), so it keeps the painted ones
 //   - a sky with a sun glow and drifting clouds
-//   - on Meadow Hills (the showcase road): grass that sways in the wind, wildflowers, butterflies and floating pollen
+//   - on Meadow Hills (the showcase road): grass that sways in the wind, wildflowers, butterflies (the floating pollen went: Nick, 2026-12-15, it read as white blobs)
 // The look can be changed while playing (three-bench.js steps through them): baked = Classic's look through Three.js.
 'use strict';
 (() => {
@@ -100,6 +100,7 @@
     let frameNo = 0, mul = false, ghost = null, lastW = 0, lastH = 0;
     const vp = M4.make(), proj = M4.make(), view = M4.make();
     let shadowGeo = null, shadowMesh = null;
+    let contactGeo = null, contactMesh = null; // the car's contact shadow (under its tires): drawn in every look
 
     // ---- the sky: a dome from the fog's color at the horizon to the sky's at the top, glowing toward the sun ----
     const skyU = { top: { value: new T.Color(.4, .66, .96) }, bot: { value: new T.Color(.8, .9, .97) }, sunDir: { value: new T.Vector3(-.45, .82, -.36) } };
@@ -122,7 +123,7 @@
     cloudMesh.frustumCulled = false; cloudMesh.renderOrder = 11; cloudMesh.matrixAutoUpdate = false; scene.add(cloudMesh);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 1.2 - .1 + Math.random() * .2; clouds.push({ a, r: 520 + Math.random() * 160, y: 95 + Math.random() * 90, w: 120 + Math.random() * 110 }); }
 
-    // ---- Meadow Hills' showcase: swaying grass, wildflowers, butterflies, pollen ----
+    // ---- Meadow Hills' showcase: swaying grass, wildflowers, butterflies ----
     const show = (() => {
       const group = new T.Group(); group.visible = false; scene.add(group);
       const wind = { value: 0 };
@@ -150,22 +151,16 @@
       // the TV draws half as many (it has a sixth of a phone's GPU); ?grass=1 draws them all
       if (window.rrTV && new URLSearchParams(location.search).get('grass') !== '1') { grass.count = NG / 2; flowers.count = NF / 2; }
       group.add(grass, flowers);
-      // butterflies: two wings that flap, each fluttering round its own spot by the road
+      // butterflies: two wings that flap, each fluttering round its own spot by the road. Only a few (Nick, 2026-12-15: fewer, and real-looking)
       const wingG = (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, .07, 0, 0, -.06, .17, 0, .1, 0, 0, -.06, .14, 0, -.12, .17, 0, .1], 3)); g.computeVertexNormals(); return g; })();
-      const BCOL = [0xffa531, 0x5fb6ff, 0xffe14d, 0xff6fb5, 0xffffff, 0xb47cff];
-      const flies = [], wings = new T.InstancedMesh(wingG, new T.MeshBasicMaterial({ side: T.DoubleSide }), 32), cw = new T.Color(); // all wings in one draw (the TV is short of draw calls)
+      const BCOL = [0xffa531, 0x5fb6ff, 0xffe14d, 0xff6fb5, 0x7ad36a, 0xb47cff]; // (no white ones: they read as the old pollen blobs)
+      const NB = 6, flies = [], wings = new T.InstancedMesh(wingG, new T.MeshBasicMaterial({ side: T.DoubleSide }), NB * 2), cw = new T.Color(); // all wings in one draw (the TV is short of draw calls)
       wings.frustumCulled = false; group.add(wings);
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < NB; i++) {
         const b = new T.Group(), l = new T.Object3D(), r = new T.Object3D(); // (not in the scene: they only work out each wing's place)
         r.scale.x = -1; b.add(l, r); b.userData = { l, r, ph: Math.random() * 9, sp: .7 + Math.random() * .6, d0: Math.random() * 160, u0: (Math.random() < .5 ? -1 : 1) * (8 + Math.random() * 10) };
         b.scale.setScalar(1.3); flies.push(b); cw.setHex(BCOL[i % BCOL.length]); wings.setColorAt(i * 2, cw); wings.setColorAt(i * 2 + 1, cw);
       }
-      // pollen and seeds floating in the sunlight, round the camera
-      const NP = 260, pp = new Float32Array(NP * 3); for (let i = 0; i < NP; i++) { pp[i * 3] = (Math.random() - .5) * 50; pp[i * 3 + 1] = Math.random() * 7; pp[i * 3 + 2] = Math.random() * 60 - 8; }
-      const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,250,220,1)'); g.addColorStop(.4, 'rgba(255,240,190,.5)'); g.addColorStop(1, 'rgba(255,240,190,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); })();
-      const pollenG = new T.BufferGeometry(); pollenG.setAttribute('position', new T.BufferAttribute(pp, 3));
-      const pollen = new T.Points(pollenG, new T.PointsMaterial({ size: .16, map: dot, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: true }));
-      pollen.frustumCulled = false; pollen.matrixAutoUpdate = false; group.add(pollen);
       // Each blade, flower and butterfly has a fixed place in a strip of road SPAN m that slides along under the camera:
       // when one falls behind, it moves SPAN ahead (its matrix is only worked out then).
       const SPAN = 150, BACK = 14, gd = new Float32Array(NG).fill(-1e9), fd = new Float32Array(NF).fill(-1e9);
@@ -198,10 +193,6 @@
             b.updateMatrixWorld(true); const n = flies.indexOf(b); wings.setMatrixAt(n * 2, u.l.matrixWorld); wings.setMatrixAt(n * 2 + 1, u.r.matrixWorld);
           }
           wings.instanceMatrix.needsUpdate = true;
-          const a = pollenG.attributes.position.array;
-          for (let i = 0; i < NP; i++) { a[i * 3] += Math.sin(t * .6 + i) * dt * .25; a[i * 3 + 1] += dt * (.12 + (i % 5) * .03); a[i * 3 + 2] += Math.cos(t * .5 + i * 1.3) * dt * .2; if (a[i * 3 + 1] > 7) a[i * 3 + 1] = 0; }
-          pollenG.attributes.position.needsUpdate = true;
-          pollen.matrixWorld.makeTranslation(cx, window.rrWorld.groundAt(0, cz + 15), cz);
           grass.castShadow = false;
         },
       };
@@ -288,9 +279,22 @@
         for (let i = 0; i < n; i++) { const a = k[i]; c.array[i * 3] = a; c.array[i * 3 + 1] = a; c.array[i * 3 + 2] = Math.min(1, a * 1.06 + .02); }
         p.needsUpdate = c.needsUpdate = true; shadowGeo.setDrawRange(0, n); shadowMesh.material = MAT.mul; shadowMesh.matrixWorld.fromArray(m); shadowMesh.visible = true; shadowMesh.frame = frameNo;
       },
+      contact(xyz, k, n, m) { // the car's contact shadow (game.js contactShadow), real sun shadows or not
+        if (!n) { if (contactMesh) contactMesh.visible = false; return; }
+        if (!contactGeo || contactGeo.attributes.position.count < n) {
+          if (contactMesh) scene.remove(contactMesh);
+          contactGeo = new T.BufferGeometry(); contactGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); contactGeo.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 6), 3));
+          contactMesh = new T.Mesh(contactGeo, MAT.mul); contactMesh.matrixAutoUpdate = false; contactMesh.matrixWorldAutoUpdate = false; contactMesh.frustumCulled = false; contactMesh.renderOrder = 6; scene.add(contactMesh);
+        }
+        const p = contactGeo.attributes.position, c = contactGeo.attributes.color;
+        for (let i = 0; i < n * 3; i++) p.array[i] = xyz[i];
+        for (let i = 0; i < n; i++) { const a = k[i]; c.array[i * 3] = a; c.array[i * 3 + 1] = a; c.array[i * 3 + 2] = Math.min(1, a * 1.06 + .02); }
+        p.needsUpdate = c.needsUpdate = true; contactGeo.setDrawRange(0, n); contactMesh.material = MAT.mul; contactMesh.matrixWorld.fromArray(m); contactMesh.visible = true; contactMesh.frame = frameNo;
+      },
       end() {
         for (const o of handles) { for (const x of o.pool) if (x.frame !== frameNo) { x.visible = false; if (x.ink) x.ink.visible = false; } for (const x of o.mpool) if (x.frame !== frameNo) x.visible = false; }
         if (shadowMesh && shadowMesh.frame !== frameNo) shadowMesh.visible = false;
+        if (contactMesh && contactMesh.frame !== frameNo) contactMesh.visible = false;
         R.render(scene, cam);
       },
       setInk(on) { ink = on; },
