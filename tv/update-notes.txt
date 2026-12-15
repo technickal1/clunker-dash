@@ -1,5 +1,6 @@
 # The update screen on the TV shows the first three lines (the biggest changes, short enough to read from the couch:
 # keep each under about 32 characters so it fits on one line).
+Garage: Car and Launcher speeds match
 Glider parts float, now with sparkle
 Big hills: downhill builds speed
 Upgrades get you over the hills
