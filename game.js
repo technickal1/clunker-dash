@@ -429,6 +429,46 @@ function hull2(X, Z, n, idx, hull) {
   for (let i = n - 2, t = k + 1; i >= 0; i--) { const p = sorted[i]; while (k >= t && cross(hull[k - 2], hull[k - 1], p) <= 0) k--; hull[k++] = p; }
   return Math.max(0, k - 1);
 }
+/**
+ * The car's contact shadow (Nick, 2026-12-15: the car looked like it hovered, because the sun's shadow falls off to one
+ * side and nothing darkened the road right under the tires). Ambient occlusion, faked: a soft, faint footprint of the
+ * whole car straight down, and a darker soft patch under each tire where it meets the road. Drawn in every graphics
+ * setting, real sun shadows or not; it fades as the car leaves the ground. mB: the wheels' base matrix (on the ground).
+ */
+const CT = { xyz: new Float32Array(512 * 9 * 3 + 4 * 14 * 9), k: new Float32Array(512 * 9 + 4 * 14 * 3), X: new Float32Array(512), Z: new Float32Array(512) };
+function contactShadow(mB, gx, gy, gz, sz, sx, high) {
+  const show = clamp(1 - high / 1.1, 0, 1), draw = gfx.contact ? (x, k, n) => gfx.contact(x, k, n, mI) : (x, k, n) => gfx.shadow(x, k, n, mI);
+  if (show <= 0) { draw(CT.xyz, CT.k, 0); return; }
+  const P = carModel.shadow, n = Math.min(P.length / 3, 512), m = mB, xyz = CT.xyz, K = CT.k; let v = 0;
+  const yAt = (x, z) => gy + sz * (z - gz) + sx * (x - gx) + .03;
+  const put = (x, z, k) => { xyz[v * 3] = x; xyz[v * 3 + 1] = yAt(x, z); xyz[v * 3 + 2] = z; K[v++] = k; };
+  // the footprint: the car's outline seen from straight above, faint in the middle and fading out well past its edge
+  for (let i = 0; i < n; i++) { const x = P[i * 3], z = P[i * 3 + 2]; CT.X[i] = m[0] * x + m[8] * z + m[12]; CT.Z[i] = m[2] * x + m[10] * z + m[14]; }
+  const h = hull2(CT.X, CT.Z, n, SH.idx, SH.hull);
+  if (h >= 3) {
+    let cx = 0, cz = 0; for (let i = 0; i < h; i++) { cx += CT.X[SH.hull[i]]; cz += CT.Z[SH.hull[i]]; } cx /= h; cz /= h;
+    const D = 1 - .24 * show, grow = .2; // (each corner pushed out from the middle by 20 cm for the soft edge)
+    for (let i = 0; i < h; i++) {
+      const p = SH.hull[i], q = SH.hull[(i + 1) % h], ax = CT.X[p], az = CT.Z[p], bx = CT.X[q], bz = CT.Z[q];
+      const la = Math.hypot(ax - cx, az - cz) || 1, lb = Math.hypot(bx - cx, bz - cz) || 1;
+      const ox = ax + (ax - cx) / la * grow, oz = az + (az - cz) / la * grow, px = bx + (bx - cx) / lb * grow, pz = bz + (bz - cz) / lb * grow;
+      put(cx, cz, D); put(ax, az, D); put(bx, bz, D);
+      put(ax, az, D); put(ox, oz, 1); put(px, pz, 1);
+      put(ax, az, D); put(px, pz, 1); put(bx, bz, D);
+    }
+  }
+  // under each tire: a soft oval, darkest where the tire touches
+  const W = carModel.wheel, rx = W.w * .5 + .12, rz = W.r * .75 + .1, DK = 1 - .5 * show, SEG = 14;
+  for (const w of W.at) {
+    const x0 = m[0] * w[0] + m[8] * w[2] + m[12], z0 = m[2] * w[0] + m[10] * w[2] + m[14];
+    for (let i = 0; i < SEG; i++) {
+      const a = i / SEG * 6.2832, b = (i + 1) / SEG * 6.2832;
+      const ex = (t, r) => x0 + (m[0] * Math.cos(t) * rx * r + m[8] * Math.sin(t) * rz * r), ez = (t, r) => z0 + (m[2] * Math.cos(t) * rx * r + m[10] * Math.sin(t) * rz * r);
+      put(x0, z0, DK); put(ex(a, 1), ez(a, 1), 1); put(ex(b, 1), ez(b, 1), 1);
+    }
+  }
+  draw(xyz, K, v);
+}
 // Scratch space for the shadow, sized for the biggest car's points and reused every frame.
 const SH = { X: new Float32Array(512), Z: new Float32Array(512), nx: new Float32Array(512), nz: new Float32Array(512), idx: new Int32Array(512), hull: new Int32Array(513), xyz: new Float32Array(512 * 9 * 3), k: new Float32Array(512 * 9) };
 /**
@@ -1079,6 +1119,8 @@ function setMode(m) {
   $('garage').hidden = m !== 'garage';
   if (m === 'garage') garage.open();
   $('power').hidden = m !== 'pull';
+  if (m !== 'run' && m !== 'stop' && stick.id !== null) stickEnd();
+  document.body.classList.toggle('stickHint', COARSE && !TV && !stick.used && (m === 'run'));
   $('hud').hidden = m === 'title' || m === 'garage' || m === 'slots' || m === 'pick' || m === 'settings' && settingsFrom === 'title'; // (no run to show from the title)
   if (m === 'pick') menuAt = settings.play === 'rivals' ? 1 : 0;
   if (m === 'pause' || m === 'settings' || m === 'title' || m === 'pick') { if (m !== 'pick') menuAt = 0; focusMenu(); }
@@ -1262,16 +1304,39 @@ window.onRemoteKey = (player, key, down) => press(key, down);
 const KEYS = { ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown', Enter: 'Enter', ' ': 'Enter', Escape: 'Back', Backspace: 'Back', p: 'Back' };
 addEventListener('keydown', e => { const k = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (!k) return; e.preventDefault(); if (!e.repeat) press(k, true); });
 addEventListener('keyup', e => { const k = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key]; if (k) press(k, false); });
-const letGoOfAll = () => { input.keys.clear(); touches.clear(); input.touch = 0; input.phone = 0; };
+const letGoOfAll = () => { input.keys.clear(); touches.clear(); input.touch = 0; input.phone = 0; if (stick.id !== null) stickEnd(); };
 addEventListener('blur', letGoOfAll);
 // the TV's Home button, a call, another tab: pause rather than drive on unseen
 document.addEventListener('visibilitychange', () => { if (document.hidden) { letGoOfAll(); if (S.mode === 'pull' || S.mode === 'run' || S.mode === 'stop') setMode('pause'); } });
-// Touch on this device: during a run, hold left or right of the middle to steer; otherwise a tap is OK.
-const touches = new Map();
-const touchSteer = () => { let s = 0; for (const x of touches.values()) s += clamp((x / innerWidth - .5) * 3.2, -1, 1); input.touch = clamp(s, -1, 1); };
-canvas.addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, e.clientX); touchSteer(); } else if (S.mode === 'pause') choose('resume'); else action(); });
-canvas.addEventListener('pointermove', e => { if (touches.has(e.pointerId)) { touches.set(e.pointerId, e.clientX); touchSteer(); } });
-const lift = e => { touches.delete(e.pointerId); touchSteer(); };
+// Touch on this device: during a run, a floating joystick steers (Nick, 2026-12-15, like car-evolve games): wherever the
+// finger lands, a see-through ring appears under it, the knob follows the finger, and steering is how far the knob is
+// pushed left or right of where the finger landed (not where on the screen it is). Pushed past the rim, the ring slides
+// along behind the finger, so turning back answers at once. Otherwise a tap is OK. One finger steers; others are ignored.
+const touches = new Map(); // (kept: other code clears it when a run starts or the page loses focus)
+const stick = { id: null, inp: null, ox: 0, oy: 0, x: 0, y: 0, r: 1, used: false, el: $('stick'), knob: $('stickKnob'), glow: $('stickGlow') };
+const stickDraw = () => {
+  const dx = stick.x - stick.ox, dy = stick.y - stick.oy, k = clamp(dx / stick.r, -1, 1);
+  stick.el.style.transform = `translate3d(${stick.ox}px,${stick.oy}px,0)`;
+  stick.knob.style.transform = `translate3d(${dx}px,${dy}px,0)`;
+  stick.glow.style.opacity = Math.abs(k).toFixed(2); stick.glow.style.transform = `scaleX(${k < 0 ? -1 : 1})`;
+  // a small dead zone in the middle, so a resting thumb doesn't drift the car
+  const a = Math.abs(k), DEAD = .08; stick.inp.touch = a < DEAD ? 0 : Math.sign(k) * (a - DEAD) / (1 - DEAD);
+};
+const stickMove = (x, y) => {
+  stick.x = x; stick.y = y;
+  const dx = x - stick.ox, dy = y - stick.oy, d = Math.hypot(dx, dy);
+  if (d > stick.r) { const f = (d - stick.r) / d; stick.ox += dx * f; stick.oy += dy * f; } // the ring follows a finger that runs past the rim
+  stickDraw();
+};
+const stickStart = e => {
+  stick.id = e.pointerId; stick.inp = input; stick.r = stick.el.offsetWidth * .36 || 50; stick.ox = e.clientX; stick.oy = e.clientY;
+  stick.used = true; document.body.classList.remove('stickHint');
+  stick.el.classList.remove('off'); stick.el.classList.add('on'); stickMove(e.clientX, e.clientY);
+};
+const stickEnd = () => { stick.id = null; touches.clear(); (stick.inp || input).touch = 0; stick.el.classList.remove('on'); stick.el.classList.add('off'); stick.knob.style.transform = 'translate3d(0,0,0)'; stick.glow.style.opacity = 0; };
+canvas.addEventListener('pointerdown', e => { if (S.mode === 'run' || S.mode === 'stop') { if (stick.id !== null) return; canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, e.clientX); stickStart(e); } else if (S.mode === 'pause') choose('resume'); else action(); });
+canvas.addEventListener('pointermove', e => { if (e.pointerId === stick.id) stickMove(e.clientX, e.clientY); });
+const lift = e => { if (e.pointerId === stick.id) stickEnd(); };
 canvas.addEventListener('pointerup', lift); canvas.addEventListener('pointercancel', lift);
 $('touchMenu').addEventListener('click', () => back());
 $('end').addEventListener('click', () => action());
@@ -1756,7 +1821,7 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
   // its shadow, cast along the sun onto the ground under it (the road, or the bank beside it); none over a hole
   if (!ROAD.hole?.(d)) { const sz = offRoad ? (groundAt(-u, d + 1) - groundAt(-u, d - 1)) / 2 : (surf(roadY, d + 1) - surf(roadY, d - 1)) / 2;
     const sx = offRoad ? (groundAt(-u + .6, d) - groundAt(-u - .6, d)) / 1.2 : 0;
-    carShadow(mCar, carX, S.ramp ? under : carY - air, d, sz, sx, air); }
+    carShadow(mCar, carX, S.ramp ? under : carY - air, d, sz, sx, air); contactShadow(mBase, carX, S.ramp ? under : carY - air, d, sz, sx, air); }
   // smoke from a damaged car, more the worse it is. Puffs ride along with the car and only drift a few meters back
   // before fading, so they never reach the camera 9 m behind and fill the screen.
   if (S.damage && S.mode !== 'title' && S.mode !== 'garage' && smoke.length < 30 && Math.random() < dt * 5 * Math.min(S.damage, 3)) smoke.push({ x: (Math.random() - .5) * .6, y: 1.3, z: 1.1, t: 0 });

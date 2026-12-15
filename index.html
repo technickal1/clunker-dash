@@ -132,8 +132,35 @@ filter:drop-shadow(calc(3*var(--u)) 0 0 #1d2b4a) drop-shadow(calc(-3*var(--u)) 0
 #slotNote{margin:0;font-size:calc(24*var(--u));color:#cfe0ff;min-height:1em}
 #pause button.on,#settings button.on{background:#e8683a;border-color:#fff;transform:scale(1.04)}
 #settings{top:calc(50% + 6*var(--u));padding:calc(16*var(--u)) calc(40*var(--u));gap:calc(7*var(--u))}#settings h2{margin:0}#settings button{min-height:calc(46*var(--u));font-size:calc(29*var(--u))}
-#touchMenu{position:fixed;right:var(--pad);top:calc(var(--top) + 150*var(--u));width:calc(84*var(--u));height:calc(84*var(--u));border-radius:50%;border:calc(4*var(--u)) solid #fff;background:#1d2b4acc;color:#fff;font:800 calc(36*var(--u)) B,sans-serif;display:none}
+#touchMenu{position:fixed;right:var(--pad);top:calc(var(--top) + 150*var(--u));width:calc(84*var(--u));height:calc(84*var(--u));padding:0;border-radius:50%;border:calc(3*var(--u)) solid rgba(255,255,255,.85);background:radial-gradient(circle at 40% 32%,rgba(62,84,130,.82),rgba(29,43,74,.72));box-shadow:0 calc(6*var(--u)) calc(14*var(--u)) rgba(10,20,40,.3);color:#fff;font:800 calc(32*var(--u)) B,sans-serif;display:none}
 @media (pointer:coarse){body:not(.tv)[data-mode=run] #touchMenu,body:not(.tv)[data-mode=pull] #touchMenu,body:not(.tv)[data-mode=ready] #touchMenu{display:block}}
+/* The floating joystick (touch screens, during a run): it appears wherever a finger lands and steers from there. A see-
+   through ring that lets the road show through, a glassy knob that follows the thumb, and a gold glow on the side it is
+   pushed to. game.js moves it with transforms only (cheap on a phone's GPU). */
+#stick{position:fixed;left:0;top:0;width:calc(250*var(--u));height:calc(250*var(--u));margin:calc(-125*var(--u)) 0 0 calc(-125*var(--u));pointer-events:none;z-index:4;opacity:0;will-change:transform,opacity}
+#stick.on{opacity:1;transition:opacity .12s ease-out}#stick.off{opacity:0;transition:opacity .28s ease-in}
+#stickRing{position:absolute;inset:0;border-radius:50%;transform:scale(.72);
+background:radial-gradient(circle closest-side,rgba(20,32,58,.05) 0%,rgba(20,32,58,.13) 55%,rgba(20,32,58,.24) 80%,rgba(255,255,255,.42) 86%,rgba(255,255,255,.82) 89.5%,rgba(255,255,255,.3) 93%,rgba(255,255,255,0) 100%);
+box-shadow:0 0 calc(34*var(--u)) rgba(255,255,255,.14),inset 0 0 calc(44*var(--u)) rgba(255,255,255,.10)}
+#stick.on #stickRing{transform:scale(1);transition:transform .18s cubic-bezier(.2,1.5,.45,1)}#stick.off #stickRing{transform:scale(1.1);transition:transform .28s ease-out}
+/* the left and right arrows inside the rim: the way it steers */
+#stickRing::before,#stickRing::after{content:'';position:absolute;top:50%;width:0;height:0;margin-top:calc(-15*var(--u));border:calc(15*var(--u)) solid transparent;opacity:.6;filter:drop-shadow(0 0 calc(4*var(--u)) rgba(20,32,58,.5))}
+#stickRing::before{left:calc(22*var(--u));border-right:calc(17*var(--u)) solid #fff;border-left-width:0}
+#stickRing::after{right:calc(22*var(--u));border-left:calc(17*var(--u)) solid #fff;border-right-width:0}
+#stickGlow{position:absolute;inset:0;border-radius:50%;opacity:0;background:radial-gradient(circle at 90% 50%,rgba(255,214,94,.85) 0,rgba(255,170,50,.42) 16%,rgba(255,150,40,0) 46%)}
+#stickKnob{position:absolute;left:50%;top:50%;width:calc(108*var(--u));height:calc(108*var(--u));margin:calc(-54*var(--u)) 0 0 calc(-54*var(--u));border-radius:50%;will-change:transform;
+background:radial-gradient(circle at 38% 30%,#fff 0,rgba(255,255,255,.96) 16%,rgba(228,238,255,.9) 42%,rgba(176,196,232,.86) 76%,rgba(128,150,198,.86) 100%);
+box-shadow:0 calc(9*var(--u)) calc(20*var(--u)) rgba(10,20,40,.38),inset 0 calc(-7*var(--u)) calc(12*var(--u)) rgba(29,43,74,.28),0 0 0 calc(3*var(--u)) rgba(255,255,255,.55)}
+#stickKnob::after{content:'';position:absolute;left:24%;top:14%;width:40%;height:22%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.95),rgba(255,255,255,0))}
+#stick.off #stickKnob{transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+body.split #stick{display:none}
+/* the first run on a touch screen: how to steer, along the bottom, until the joystick has been used */
+#steerHint{position:fixed;left:50%;bottom:calc(150*var(--u));transform:translateX(-50%);display:none;align-items:center;gap:calc(16*var(--u));padding:calc(10*var(--u)) calc(26*var(--u)) calc(10*var(--u)) calc(14*var(--u));border-radius:calc(60*var(--u));background:rgba(20,32,58,.42);font-size:calc(32*var(--u));font-weight:800;white-space:nowrap;pointer-events:none;opacity:0}
+#steerHint i{position:relative;flex:none;width:calc(74*var(--u));height:calc(74*var(--u));border-radius:50%;background:radial-gradient(circle closest-side,rgba(255,255,255,.08) 0 78%,rgba(255,255,255,.8) 86%,rgba(255,255,255,0) 100%)}
+#steerHint i::after{content:'';position:absolute;left:50%;top:50%;width:calc(32*var(--u));height:calc(32*var(--u));margin:calc(-16*var(--u));border-radius:50%;background:radial-gradient(circle at 38% 30%,#fff,#b9c9e8);animation:hintKnob 1.6s ease-in-out infinite}
+@keyframes hintKnob{0%,100%{transform:translateX(calc(-18*var(--u)))}50%{transform:translateX(calc(18*var(--u)))}}
+body.stickHint[data-mode=run] #steerHint{display:flex;animation:hintIn 7s ease-out forwards}
+@keyframes hintIn{0%{opacity:0}8%,80%{opacity:1}100%{opacity:0}}
 /* Garage: three big upgrade cards between runs, the car turning above them. Each card has its own word and icon, and
    what can be bought says "Buy", so nothing depends on color. */
 #garage{position:fixed;inset:0}
@@ -247,9 +274,16 @@ body[data-mode=garage] #pop{top:14%}
    and scaled to fit; turning the device sideways goes back to the wide layout above. (game.js's portrait() agrees.) */
 @media (max-aspect-ratio:20/21){
 body:not(.tv){--u:min(calc(100vw / 720),calc(100vh / 1280));--bot:max(calc(36 * var(--u)),env(safe-area-inset-bottom))}
-/* the HUD: distance top left, speed top right, the road's progress bar across under them, pause beside the speed */
-body:not(.tv) #roadbar{left:var(--pad);right:var(--pad);width:auto;margin-left:0;top:calc(var(--top) + 236*var(--u))}
-body:not(.tv) #touchMenu{top:calc(var(--top) + 22*var(--u));right:calc(var(--pad) + 148*var(--u))}
+/* the HUD, all in the top fifth so the road and the joystick have the rest (Nick, 2026-12-15): the road's progress bar
+   across the very top, then coins on the left and the speed and pause on the right, the extra's parts under the coins */
+body:not(.tv) #roadbar{left:var(--pad);right:var(--pad);width:auto;margin-left:0;top:calc(var(--top) + 40*var(--u))}
+body:not(.tv) #roadName{font-size:calc(24*var(--u));margin-top:calc(6*var(--u));opacity:.92}
+body:not(.tv) #left{top:calc(var(--top) + 116*var(--u))}
+body:not(.tv) #coins{font-size:calc(60*var(--u))}
+body:not(.tv) #parts{margin-top:calc(8*var(--u));font-size:calc(34*var(--u))}body:not(.tv) #parts svg{width:calc(118*var(--u));height:calc(64*var(--u))}
+body:not(.tv) #speedo{top:calc(var(--top) + 138*var(--u));right:calc(var(--pad) + 100*var(--u))}
+body:not(.tv) #touchMenu{top:calc(var(--top) + 114*var(--u));right:var(--pad);width:calc(78*var(--u));height:calc(78*var(--u))}
+body:not(.tv) #steerHint{bottom:calc(var(--bot) + 150*var(--u))}
 body:not(.tv) #prompt{bottom:calc(var(--bot) + 30*var(--u))}body:not(.tv) #toGarage{bottom:calc(var(--bot) + 130*var(--u))}
 body:not(.tv) #power{bottom:calc(var(--bot) + 190*var(--u));height:calc(420*var(--u))}
 body:not(.tv) #pop{top:34%;font-size:calc(56*var(--u))}
@@ -332,6 +366,8 @@ body.split .lane .fin{bottom:calc(84*var(--u))}
 <div id="prompt" class="panel" hidden></div><button id="toGarage" class="panel">Garage</button>
 <div id="pop" class="out" hidden></div>
 <button id="touchMenu" aria-label="Pause">II</button>
+<div id="stick" class="off" aria-hidden="true"><div id="stickRing"><i id="stickGlow"></i></div><i id="stickKnob"></i></div>
+<div id="steerHint" class="out"><i></i>Drag anywhere to steer</div>
 <div id="title">
   <div id="logo" class="out"><h1><span>Clunker</span><b>Dash</b><small>Car Evolution</small></h1><div id="titleMenu"><button data-do="play" class="panel">Play</button><button data-do="settings" class="panel half">Settings</button><button data-do="slots" class="panel half">Load Game</button></div><div id="titleRoad" class="out"></div><div id="titleBest"></div><a id="padLink" href="controller.html">Playing on a TV? Steer it from here</a></div>
   <div id="titleNote" class="panel" hidden></div><div id="join" class="panel"><b>Play with a phone</b><svg id="joinQr" shape-rendering="crispEdges"><path fill="#1d2b4a"/></svg><div id="joinCode"></div><span id="phoneCount"></span></div>
