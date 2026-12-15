@@ -207,6 +207,27 @@
       };
     })();
 
+    // ---- glows: a warm halo and twinkling sparkles round each floating part (game.js drawPart calls g.glow) ----
+    // Camera-facing cards, added onto what's behind (no fog: they shine through the haze). A small pool, reused each view.
+    const glowTex = (star) => {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+      if (star) { // a four-pointed twinkle with a bright core
+        x.translate(32, 32); x.fillStyle = '#fff';
+        for (let k = 0; k < 2; k++) { x.beginPath(); x.moveTo(-31, 0); x.quadraticCurveTo(0, 0, 0, -31); x.quadraticCurveTo(0, 0, 31, 0); x.quadraticCurveTo(0, 0, 0, 31); x.quadraticCurveTo(0, 0, -31, 0); x.fill(); x.rotate(Math.PI / 4); x.scale(.55, .55); }
+        const g = x.createRadialGradient(0, 0, 0, 0, 0, 14); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(-32, -32, 64, 64);
+      } else {
+        const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(.25, 'rgba(255,255,255,.45)'); g.addColorStop(.6, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+      }
+      return new T.CanvasTexture(c);
+    };
+    const glowMat = k => new T.SpriteMaterial({ map: glowTex(k === 'spark'), color: k === 'spark' ? 0xfff2c0 : 0xffb830, blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false });
+    const GLOW = { halo: glowMat('halo'), spark: glowMat('spark'), pool: [], used: 0 };
+    function glowCard(mat, x, y, z, size) {
+      let o = GLOW.pool[GLOW.used++];
+      if (!o) { o = new T.Sprite(mat); o.matrixAutoUpdate = false; o.matrixWorldAutoUpdate = false; o.renderOrder = 7; GLOW.pool.push(o); scene.add(o); }
+      o.material = mat; o.matrixWorld.makeScale(size, size, 1).setPosition(x, y, z); o.visible = true;
+    }
     const realShadows = () => !!L.shadow;
     // the toon material's sum, done once: the sun in three steps (as the gradient map's 105, 185, 255), sky and ground light
     const toonBake = (nx, ny, nz, i) => { const d = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]), s = d < .2 ? 105 / 255 * d * 2.5 : d < .6 ? 185 / 255 : 1, h = ny * .5 + .5;
@@ -237,6 +258,7 @@
       get LIGHT() { return LIGHT; },
       begin(w, h, ex, ey, ez, ax, ay, az, fov = 1.0, shift = 0, x = 0, y = 0) {
         frameNo++; mul = false; ghost = null;
+        GLOW.used = 0;
         for (const o of handles) { o.used = 0; o.mused = 0; } // each view reuses last view's objects (each view is rendered in its end(), before the next begins)
         const now = performance.now(), dt = Math.min(.1, (now - clock.last) / 1000); clock.last = now; clock.t += dt;
         if (lastW !== canvas.width || lastH !== canvas.height) { lastW = canvas.width; lastH = canvas.height; R.setSize(lastW, lastH, false); }
@@ -271,6 +293,17 @@
         if (mesh.ink) { const on = ink ?? !!L.ink; mesh.ink.visible = on; if (on) mesh.ink.matrixWorld.fromArray(m); }
       },
       ghost(pass) { ghost = pass; },
+      /** A floating part's shine: a soft halo that breathes, and five sparkles circling it and twinkling. */
+      glow(x, y, z, now, seed = 0) {
+        if (ghost === 'depth') return;
+        const t = now * .001 + seed * 1.7;
+        glowCard(GLOW.halo, x, y, z, 3.1 + Math.sin(t * 3.1) * .35);
+        for (let i = 0; i < 5; i++) {
+          const a = t * (.9 + i * .13) + i * 1.2566, r = 1.35 + .25 * Math.sin(t * 1.7 + i * 2.1), tw = Math.max(0, Math.sin(t * 4.3 + i * 2.7));
+          if (tw > .05) glowCard(GLOW.spark, x + Math.cos(a) * r, y + Math.sin(a * 1.3 + i) * .9, z + Math.sin(a) * r, .2 + tw * .38);
+        }
+      },
+
       project(x, y, z, out = [0, 0]) {
         const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; if (w < .1) return null;
         out[0] = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w; out[1] = (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w; return out;
@@ -290,6 +323,7 @@
       },
       end() {
         for (const o of handles) { for (const x of o.pool) if (x.frame !== frameNo) { x.visible = false; if (x.ink) x.ink.visible = false; } for (const x of o.mpool) if (x.frame !== frameNo) x.visible = false; }
+        for (let i = GLOW.used; i < GLOW.pool.length; i++) GLOW.pool[i].visible = false;
         if (shadowMesh && shadowMesh.frame !== frameNo) shadowMesh.visible = false;
         R.render(scene, cam);
       },
