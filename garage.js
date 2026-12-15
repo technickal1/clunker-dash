@@ -50,17 +50,19 @@ function RRGarage(o) {
     if (kind === 'income') return { icon: 'coin', was: '×' + fmt(now.income), will: max || later ? null : '×' + fmt(next.income), unit: '', sub: later ? 'More on the next road' : '', art: RRArt.income(nx.income) };
     // the Car: 10 parts a road. The car on screen fills in part by part; when it's built, the road's finish opens the
     // next road and its bare new car.
-    const [a, u] = num(o.speed(now.top)), [b] = num(o.speed(next.top)), car = E.carOf(s);
+    // Its number is the same launch speed the Launcher card shows (each part adds 11%), so the two cards always start
+    // from the same number and only the gain differs. (stats().top isn't a real limit since the hills, so it isn't shown.)
+    const [a, u] = num(o.speed(now.launch)), [b] = num(o.speed(next.launch)), car = E.carOf(s);
     const cost = E.price('car', lv, s), road = o.roadName || (r => 'the next road');
     if (cost === Infinity) {
       const need = E.toUnlock(s), nextHere = need && need.road - 1 === (s.road | 0); // only this road's finish opens the next one
       // built: the one line kept, because it says what to do next (the finish opens the next road)
-      return { icon: 'top', was: a, will: null, unit: u, gold: !!nextHere, art: RRArt.car(car.tier, 5, true),
+      return { icon: 'launch', was: a, will: null, unit: u, gold: !!nextHere, art: RRArt.car(car.tier, 5, true),
         sub: !nextHere ? '' : need.finished ? road(need.road) + ' is open!' : '🏁 Finish to open ' + road(need.road) };
     }
     // the road is finished but its car isn't built yet: say that the car is what still stands between you and the next road
     const need = E.toUnlock(s), waits = need && need.road - 1 === (s.road | 0) && need.finished;
-    return { icon: 'top', was: a, will: b, unit: u, gold: !!waits, sub: waits ? '🔧 Build it to open ' + road(need.road) : '', art: RRArt.car(car.tier, (car.stage + 1) / 2) };
+    return { icon: 'launch', was: a, will: b, unit: u, gold: !!waits, sub: waits ? '🔧 Build it to open ' + road(need.road) : '', art: RRArt.car(car.tier, (car.stage + 1) / 2) };
   }
   // Each extra's card: [now, next, unit, the stat's icon]
   const pct = v => Math.round(v * 100) + '%', mph = v => num(o.speed(v));
