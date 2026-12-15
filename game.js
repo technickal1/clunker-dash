@@ -157,16 +157,56 @@ function rampMesh() {
   }
   return m;
 }
-// A glider part floating over the road: a small gold wing in a white frame, turning, with sparkles round it.
+// An extra's part floating over the road: a little gold wing inside a gold ring with a cream inner band, and four
+// sparkles riding round it. The ring is a real tube (lit), so it reads as a solid hoop as it turns. ~300 triangles.
+const PART = { R: 1.0, r: .11, lift: 1.75 }; // ring radius and tube; how high its middle floats at least (m above the road)
+// how high a part's middle floats over the road: never so low that the ring (or its bob) dips into the road
+const partH = t => Math.max(t.h, PART.lift);
 function partMesh() {
-  const m = new Mesh(true), gold = [255, 214, 60], deep = [235, 160, 30], white = [255, 255, 255];
-  m.tri([0, .5, .9], [-1.3, -.2, -.6], [0, 0, -.3], gold, 'flat'); m.tri([0, .5, .9], [0, 0, -.3], [1.3, -.2, -.6], deep, 'flat'); // a little wing
-  const N = 14, R = 1.6, w = .14; // a white ring round it, standing up, so it shows from far off as it turns
-  for (let i = 0; i < N; i++) {
-    const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, p = (t, r) => [Math.cos(t) * r, Math.sin(t) * r, 0];
-    m.quad(p(a, R - w), p(b, R - w), p(b, R + w), p(a, R + w), i & 1 ? white : gold, 'flat');
+  const m = new Mesh(), gold = [255, 205, 50], deep = [230, 150, 25], cream = [255, 246, 214], white = [255, 255, 255];
+  const N = 20, S = 4, R = PART.R, r = PART.r; // the hoop: N pieces round, S sides to the tube (outside, front, inside, back)
+  for (let i = 0; i < N; i++) for (let k = 0; k < S; k++) {
+    const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, s0 = (k + .5) / S * 6.2832, s1 = (k + 1.5) / S * 6.2832;
+    const p = (t, q) => { const rr = R + Math.cos(q) * r; return [Math.cos(t) * rr, Math.sin(t) * rr, Math.sin(q) * r]; };
+    const mid = [Math.cos((a + b) / 2) * R, Math.sin((a + b) / 2) * R, 0]; // the tube's middle: faces point away from it
+    const inner = Math.cos((s0 + s1) / 2) < -.5; // the side facing the middle
+    m.quad(p(a, s0), p(b, s0), p(b, s1), p(a, s1), inner ? cream : (i & 1 ? gold : deep), mid);
+  }
+  // the wing: a swept, two-sided sail with a darker spar and a white stripe, on a little hub
+  const L = .62;
+  m.tri([0, .42, .1], [-L, -.12, -.22], [0, .02, -.1], gold); m.tri([0, .42, .1], [0, .02, -.1], [L, -.12, -.22], deep);
+  m.tri([0, .42, .1], [-L, -.12, -.22], [-L * .55, .06, -.05], white); m.tri([0, .42, .1], [L * .55, .06, -.05], [L, -.12, -.22], white);
+  m.box(-.05, -.06, -.12, .05, .44, .12, [120, 70, 25]); // the spar
+  // the stand that holds the wing in the ring: two thin struts to the bottom and top of the hoop
+  m.box(-.025, -R + r * .5, -.025, .025, -.06, .025, cream); m.box(-.025, .44, -.025, .025, R - r * .5, .025, cream);
+  // sparkles: little four-pointed stars just outside the hoop (they glow, so they twinkle as the hoop turns)
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * 6.2832 + .4, cx = Math.cos(a) * (R + .32), cy = Math.sin(a) * (R + .32), z = .02, q = i & 1 ? .17 : .12, w = q * .28;
+    m.quad([cx - q, cy, z], [cx, cy - w, z], [cx + q, cy, z], [cx, cy + w, z], white, 'flat');
+    m.quad([cx, cy - q, z], [cx + w, cy, z], [cx, cy + q, z], [cx - w, cy, z], white, 'flat');
   }
   return m;
+}
+// the soft round shade a part casts straight down onto the road, so it plainly floats: darker in the middle
+function partShadeMesh() {
+  const m = new Mesh(), N = 14, ring = (r0, r1, k) => { for (let i = 0; i < N; i++) {
+    const a = i / N * 6.2832, b = (i + 1) / N * 6.2832, p = (t, r) => [Math.cos(t) * r, 0, Math.sin(t) * r];
+    if (r0 === 0) m.tri([0, 0, 0], p(b, r1), p(a, r1), k, 'up'); else m.quad(p(a, r0), p(a, r1), p(b, r1), p(b, r0), k, 'up');
+  } };
+  ring(0, .55, [168, 166, 180]); ring(.55, .9, [196, 194, 206]); ring(.9, 1.2, [226, 225, 232]);
+  for (let i = 6; i < m.t.length; i += 7) m.t[i] = 1; // unlit (so Showcase's baked light doesn't wash it out), yet one-sided (two sides would darken twice)
+  return m;
+}
+// A part floating over the road, turning and bobbing; its middle stays partH above the highest bit of road under the
+// hoop (on a steep hill one side of the ring would otherwise dip into the slope). Its round shade sits on the road
+// below, so it plainly floats; Showcase adds a glow and sparkles round it (gfx.glow).
+function drawPart(t, x, y, ty, now) {
+  const reach = PART.R + PART.r, over = ROAD.hole?.(t.d);
+  const floor = over ? y : Math.max(y, surf(roadY, t.d - reach), surf(roadY, t.d + reach));
+  const bob = Math.sin(now * .003 + t.i) * .15, cy = floor + partH(t) + bob;
+  gfx.draw(meshes.part, M4.place(mTmp, x, cy, t.d, now * .0025));
+  if (!over) { const k = 1 - bob * .6; gfx.multiply(true); gfx.draw(meshes.partShade, M4.place(mTmp, x, y + .07, t.d, ty, Math.atan(slopeAt(t.d)), 0, k, 1, k)); gfx.multiply(false); }
+  gfx.glow?.(x, cy, t.d, now, t.i);
 }
 function coneMesh() {
   const m = new Mesh();
@@ -775,7 +815,7 @@ function step() {
     const t = things[i];
     if (seat.hits[t.id] || Math.abs(t.d - S.d) > t.hl + 1.8 || Math.abs(t.u - S.u) > t.hw + .85) continue;
     if (t.kind === 'part') { // the car's middle is about .8 m up: it has to be near the part's height
-      if (Math.abs(high + .8 - t.h) > 1.7) continue;
+      if (Math.abs(high + .8 - partH(t)) > 1.7) continue;
       seat.hits[t.id] = S.runT; S.gotPart = true;
       const r = RREcon.findPart(save, ROAD.extra, t.i), X = RREcon.EXTRAS[ROAD.extra]; store();
       if (r?.earned) { S.earned = true; pop('You built the ' + X.full + '!', 'gold'); }
@@ -1003,9 +1043,9 @@ function roadMeshes(fresh) {
   if (fresh && meshes.mountains) meshes.mountains.free();
   meshes.mountains = gfx.upload(backdropMesh());
   // the things on the road, baked in this road's light too
-  for (const k of ['boost', 'cone', 'puddle', 'ramp', 'part', 'plate', 'puff', 'dust']) if (fresh && meshes[k]) meshes[k].free();
+  for (const k of ['boost', 'cone', 'puddle', 'ramp', 'part', 'partShade', 'plate', 'puff', 'dust']) if (fresh && meshes[k]) meshes[k].free();
   if (fresh) for (const m of springs.values()) m.free(); springs.clear();
-  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.part = gfx.upload(partMesh()); meshes.plate = gfx.upload(plateMesh());
+  meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.part = gfx.upload(partMesh()); meshes.partShade = gfx.upload(partShadeMesh()); meshes.plate = gfx.upload(plateMesh());
   { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); const dm = new Mesh(); dm.blob(0, 0, 0, .5, .4, ROAD.dust || ROAD.shoulder || [190, 176, 150], 5, 6); meshes.dust = gfx.upload(dm); }
   for (const k in hazardMeshes) { if (fresh) hazardMeshes[k].free(); delete hazardMeshes[k]; }
   for (const [k, h] of Object.entries(ROAD.hazards || {})) { if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh()); if (h.rotor) hazardMeshes[k + '>'] = gfx.upload(h.rotor()); }
@@ -1701,7 +1741,7 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
     if (t.kind === 'cone') {
       if (!seat.hits[t.id]) gfx.draw(meshes.cone, M4.place(mTmp, x, y, t.d, ty));
       else { const k = S.runT - seat.hits[t.id]; if (k < 1.4) gfx.draw(meshes.cone, M4.place(mTmp, x + Math.sign(t.u - S.u || 1) * -2 * k, y + 5 * k - 9 * k * k, t.d + (seat.hitV[t.id] || 10) * .8 * k, ty + k * 9, k * 7)); }
-    } else if (t.kind === 'part') { if (!seat.hits[t.id]) gfx.draw(meshes.part, M4.place(mTmp, x, y + t.h + Math.sin(now * .003 + t.i) * .15, t.d, now * .0025)); }
+    } else if (t.kind === 'part') { if (!seat.hits[t.id]) drawPart(t, x, y, ty, now); }
     else if (t.kind === 'ramp') gfx.draw(meshes.ramp, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)), 0, t.hw / RAMP.hw, 1, 1));
     else { // the road's own hazards: ice, sand, lava... and Sky Hop's moving ones (a bumper sliding, a fan's blades turning)
       const hm = t.kind === 'boost' ? meshes.boost : t.kind === 'puddle' ? meshes.puddle : hazardMeshes[t.kind], mv = ROAD.hazards?.[t.kind]?.move?.(t, clock);
