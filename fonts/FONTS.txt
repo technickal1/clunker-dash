@@ -3,3 +3,4 @@ Fonts in this folder, all under the SIL Open Font License 1.1 (full text in OFL.
 baloo2.woff2            Baloo 2. Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
 kanit-title.woff2       Kanit Black Italic, cut down to the letters of the title. Copyright 2020 The Kanit Project Authors (https://github.com/cadsondemak/kanit)
 FasterOne-Regular.ttf   Faster One, unmodified. Copyright 2012 The Faster Project Authors (https://github.com/etunni/faster), with Reserved Font Name 'Faster'
+fredoka.woff2           Fredoka (variable, weights 300-700, Latin subset from Fontsource), modified by tools/fredoka-patch.py: even-width digits and line metrics that center caps and digits. Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One). Main UI font since 2026-12-15.
