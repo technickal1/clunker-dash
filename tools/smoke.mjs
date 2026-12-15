@@ -125,7 +125,8 @@ async function pass(browser, base, name, { tv = false, slow = 0 } = {}) {
     });
     await step('finish the run', async () => { await waitMode('end', 180000); });
     frames = await page.evaluate(() => { const f = window.__frames; f.on = false; return { work: f.work, gap: f.gap }; });
-    run = await page.evaluate(() => ({ d: Math.round(window.rrDebug.S.d), coins: window.rrDebug.save.coins, runT: +window.rrDebug.S.runT.toFixed(1) }));
+    run = await page.evaluate(() => ({ d: Math.round(Math.max(window.rrDebug.S.d, window.rrDebug.S.far || 0)), // (the farthest point: a hill may roll the car back a little at the end)
+      coins: window.rrDebug.save.coins, runT: +window.rrDebug.S.runT.toFixed(1) }));
     await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(OUT, `${name}-3-end.png`) });
     await step('end card', async () => {
