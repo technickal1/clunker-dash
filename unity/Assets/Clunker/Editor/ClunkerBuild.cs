@@ -75,7 +75,7 @@ namespace Clunker
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "app.clunkerdash.unitytest");
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.androidTVCompatibility = true;
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7; // the Chromecast with Google TV runs 32-bit apps only (armeabi-v7a); 64-bit would double the build time
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
             Build(BuildTarget.Android, "Builds/Android/ClunkerDashUnity.apk");
