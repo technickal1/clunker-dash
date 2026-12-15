@@ -227,6 +227,10 @@ const CH = 60;
 const sceneryOf = k => ROAD.scenery(k, CTX);
 const near = new Map(); // piece -> the scenery close enough to the road to hit
 const hittable = k => { if (!near.has(k)) near.set(k, sceneryOf(k).filter(o => Math.abs(o.u) < OFF + 2)); return near.get(k); };
+// The center line: a short, thin dash every 10 m, its color mostly the road's own, so it reads without shouting.
+const faded = (line, mid) => line.map((v, i) => Math.round(v * .3 + mid[i] * .7));
+function centerDash(m, da, y0, line, mid) { const ca = curveX(da), de = da + 2, ce = curveX(de), ye = roadY(de) + .05; m.quad([ca - .07, y0 + .03, da], [ce - .07, ye, de], [ce + .07, ye, de], [ca + .07, y0 + .03, da], faded(line, mid), 'up'); }
+CTX.centerDash = centerDash;
 function piece(k) {
   const m = new Mesh(), d0 = k * CH, STEP = 5, rows = CH / STEP, R = ROAD;
   const us = [-170, -120, -82, -55, -38, -27, -19, -13, -RW - 1.5, RW + 1.5, 13, 19, 27, 38, 55, 82, 120, 170];
@@ -239,12 +243,12 @@ function piece(k) {
       const col = R.grass[(hash(i + d0, j) * 4) | 0], hi = clamp(((p00[1] + p11[1]) / 2 - roadY(da)) / 34, 0, 1);
       m.quad(p00, p01, p11, p10, [col[0] + (R.hill[0] - col[0]) * hi, col[1] + (R.hill[1] - col[1]) * hi, col[2] + (R.hill[2] - col[2]) * hi], 'up');
     }
-    // the road: white edges, grey middle, a dashed yellow line
+    // the road: white edges, grey middle, and a thin, faded center dash (a game road, not a real one: Nick wants it subtle)
     const y0 = roadY(da) + .02, y1 = roadY(db) + .02, E = .32;
     if (R.surface) { R.surface(m, da, db, CTX); continue; } // a road with its own look (planks, snow, roofs)
     const rc = R.road || {};
     for (const [a, b, col] of [[-RW, -RW + E, rc.edge || [250, 250, 250]], [RW - E, RW, rc.edge || [250, 250, 250]], [-RW + E, RW - E, rc.mid || [118, 122, 134]]]) m.quad([ca + a, y0, da], [cb + a, y1, db], [cb + b, y1, db], [ca + b, y0, da], col, 'up');
-    if (rc.line !== null && ((da / STEP) | 0) % 2 === 0) { const de = da + 3, ce = curveX(de), ye = roadY(de) + .05; m.quad([ca - .14, y0 + .03, da], [ce - .14, ye, de], [ce + .14, ye, de], [ca + .14, y0 + .03, da], rc.line || [255, 210, 70], 'up'); }
+    if (rc.line !== null && ((da / STEP) | 0) % 2 === 0) centerDash(m, da, y0, rc.line || [255, 210, 70], rc.mid || [118, 122, 134]);
   }
   const shade = new Mesh(); // the scenery's shadows, darkening what they fall on (drawn after, blended)
   for (const o of sceneryOf(k)) { // trees, cacti, rocks...
@@ -501,7 +505,7 @@ const BODY0 = { bh: 0, bhv: 0, bp: 0, bpv: 0, br: 0, brv: 0, hd: 0, hk: 0, hkv: 
 const newCar = () => Object.assign({
   mode: 'title',  // title, ready, pull, run, stop, end, pause
   d: 0, u: 0, v: 0, vu: 0, drift: 0, spin: 0, pull: 0, power: 0, pullT: 0, perfect: false,
-  flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0,
+  flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, far: 0, hop: false, landT: -9, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0,
   springD: -1.9, // where the plate is
   // in the air: off a ramp, y is the car's bottom and vy its climb; gliding once the glider's wings are open
   air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false,
@@ -656,6 +660,9 @@ const steerInput = () => {
 
 // ---------- Game steps, 60 a second whatever the frame rate, so every device pays the same ----------
 const DT = 1 / 60, PULL_PERIOD = 1.6, GOLD = .86, BACK = 1.5;
+// A cone, puddle or bush on a road of rolling hills takes a smaller share of the speed: down in a valley the car is
+// carrying what the hill gave it too, and losing a quarter of that would leave it nothing for the next climb.
+const soft = k => ROAD.crests ? 1 - (1 - k) * .6 : k;
 let clock = 0; // seconds of game steps, in every mode: what turns Sky Hop's fans and slides its bumpers
 function step() {
   recGhost(); // (where the car is now, before it moves: its place at runT)
@@ -690,28 +697,31 @@ function step() {
     if (f.t > 1.7) { S.fall = null; S.air = false; S.gliding = false; S.d = f.at; S.y = baseY(S.u, S.d); S.v = 0; S.vy = 0; S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
     return;
   }
-  const slope = slopeAt(S.d);
-  // The road takes a steady share of speed (roll) and a little more when fast (air), so distance grows with the square
-  // of the launch speed and a run lasts about launch speed / roll seconds. Hills can't push the car past its top speed,
-  // but a launch or boost over it is kept: that is what Launcher levels buy.
+  const slope = slopeAt(S.d), pull = 9.8 * slope / Math.sqrt(1 + slope * slope); // gravity along the road (m/s²)
+  // Hills drive the run: gravity along the road speeds the car up going down and slows it going up, in full, so the
+  // speed a valley gives is the speed the next climb takes. The road itself takes only a small steady share (roll) and
+  // the air a little more when fast. A climb the car can't finish stops it, and the next upgrade is what gets it over.
   const grass = !S.air && Math.abs(S.u) > RW - .3; // a wheel or more off the road: the grass drags
   const grassK = S.air ? 0 : clamp((Math.abs(S.u) - (RW - .55)) / .5, 0, 1); // (coming in over half a meter as the wheel goes onto it)
-  let a = -9.8 * slope * (slope > 0 ? st.climb : .92) - st.roll - (st.drag ?? .0002) * S.v * S.v - grassK * 2.4 * RRPlay.drag(st); // better cars lose less going up; the snowplow shrugs off grass
+  let a = -pull * (slope > 0 ? st.climb : 1) - st.roll * (1 + .25 * Math.min(S.damage, 4)) - (st.drag ?? .0002) * S.v * S.v - grassK * 2.4 * RRPlay.drag(st); // better cars lose a little less going up; a bashed-up car rolls worse; the snowplow shrugs off grass
   if (S.air) a = -(st.drag ?? .0002) * S.v * S.v - (S.gliding ? st.glide.drag : 0); // in the air only the wind slows it: no road, no hills
   S.nose = S.gliding && pitchOn() ? pitchInput() : 0;
   if (S.air) a += S.nose > 0 ? -3.5 * S.nose : -4 * S.nose; // nose up trades speed for height, nose down the other way
   else if (S.mode === 'stop') a -= S.finished ? 9 : 3.5; // past the finish banner it brakes hard, so the run ends soon
   else a += RRPlay.push(S, st, slope, DT, pop); // the turbo, when a climb has slowed the car
-  const top = st.top * (1 - .1 * Math.min(S.damage, 4)); // a bashed-up car can't go as fast
   if (S.launchV) { S.pushT += DT; const k = Math.min(1, S.pushT / PUSH_T); S.v = S.launchV * (1 - (1 - k) * (1 - k)); if (k >= 1) S.launchV = 0; } // the plate's shove, easing out
-  else S.v = clamp(S.v + a * DT, 0, Math.max(top, S.v));
+  else if (S.mode === 'stop' && !S.finished && !S.air) { // out of speed: a hill too steep to stop on rolls it back a little, then the brakes hold it
+    S.stopT += DT; const hold = (st.roll + .3 + 4 * Math.max(0, S.stopT - 1)) * DT, v = S.v - pull * DT;
+    S.v = Math.abs(v) <= hold ? 0 : v - Math.sign(v) * hold;
+  }
+  else S.v = Math.max(0, S.v + a * DT);
   // steering answers at once, then settles: no slow ease-in on top of the remote's own delay
   // a jump barely steers; a glide does; on ice or oil the wheels barely grip. The side speed tops out at 8 m/s, so at
   // rocket speeds a short wobble moves the car a lane, not off the road (the kid bot flew off Volcano at 250 m/s).
   const want = steerInput() * Math.min(8, S.gliding ? 2.6 + .05 * S.v : S.air ? 1.2 : 3.4 + .07 * S.v) * (S.slide > 0 && !S.air ? .15 : 1);
   if (S.slide > 0) S.slide -= DT;
   S.vu += (want - S.vu) * Math.min(1, DT * 12);
-  if (!S.air) { const lim = S.v * .6 + .5; S.vu = clamp(S.vu, -lim, lim); } // a slow car can't slide sideways faster than it rolls
+  if (!S.air) { const lim = Math.abs(S.v) * .6 + .5; S.vu = clamp(S.vu, -lim, lim); } // a slow car can't slide sideways faster than it rolls
   // on a bend the car runs wide a little, so steering matters
   S.drift = S.air ? S.drift * (1 - DT * 2) : clamp(S.drift + curveDDX(S.d) * S.v * S.v * .35 * DT, -4, 4) * (1 - DT * .8);
   S.u += (S.vu + S.drift) * DT;
@@ -720,13 +730,19 @@ function step() {
   if (Math.abs(S.u) > OFF) { S.u = Math.sign(S.u) * OFF; S.vu = 0; S.drift = 0; S.v *= 1 - .8 * DT; S.scrape = .25; } // the hills stop it
   if (S.mode === 'run' && Math.abs(S.u) > RW && (!S.air || S.y - baseY(S.u, S.d) < 2.5)) crashCheck(); // high enough flies over the trees
   S.scrape = Math.max(0, S.scrape - DT); S.shake = Math.max(0, S.shake - DT);
-  S.d += S.v * DT;
+  S.d += S.v * DT; S.far = Math.max(S.far, S.d); // (far: what the run pays for, even if a hill rolls it back a little)
   S.spin += S.v * DT / carModel.wheel.r;
+  // Over a crest faster than the road falls away (v² times its bend beats gravity), the car leaves the ground and flies
+  // on, landing down the far side: a road with crests (rolling hills) only, and not straight after a landing.
+  if (ROAD.crests && S.mode === 'run' && !S.air && !S.ramp && S.runT - S.landT > .3 && S.v > 12) {
+    const bend = -(roadY(S.d + 3) - 2 * roadY(S.d) + roadY(S.d - 3)) / 9;
+    if (S.v * S.v * bend > 9.8 * 1.08) { S.air = true; S.hop = true; S.y = baseY(S.u, S.d); S.vy = S.v * slopeAt(S.d); S.apv = 0; }
+  }
   if (S.ramp) { // up the ramp, and off its lip into the air
     const r = S.ramp;
     if (Math.abs(r.u - S.u) > r.hw + .7 || S.v < 1.6) S.ramp = null; // steered off its side, or too slow to get up it
     else if (S.d >= r.d + r.hl) {
-      S.ramp = null; S.air = true; S.jumps++; S.y = baseY(S.u, S.d) + r.h; S.vy = clamp(S.v * .32, 3.5, 9); if (ROAD.kick) S.vy = ROAD.kick(S.v, S.d, S.vy); // (Sky Hop's kickers aim for the next island)
+      S.ramp = null; S.air = true; S.hop = false; S.jumps++; S.y = baseY(S.u, S.d) + r.h; S.vy = clamp(S.v * .32, 3.5, 9); if (ROAD.kick) S.vy = ROAD.kick(S.v, S.d, S.vy); // (Sky Hop's kickers aim for the next island)
       S.ap = S.gp; S.apv = .3; // it leaves with the ramp's tilt, nose still lifting
       pop('Jump!', '');
     }
@@ -734,7 +750,7 @@ function step() {
   if (S.air) {
     S.airT += DT;
     S.vy -= 9.8 * DT;
-    if (canGlide() && S.vy < 1.5) glide(); // the wings open by themselves near the top of every jump
+    if (canGlide() && S.vy < 1.5 && (!S.hop || S.y - baseY(S.u, S.d) > 1.5)) glide(); // the wings open by themselves near the top of every jump (off a crest, once it's really flying)
     if (S.gliding && ((S.glideT += DT) > st.glide.time || S.finished)) S.gliding = false; // they hold it up for so long, and not past the finish
     // the wings hold the fall to the glider's sink rate; nose up holds it up a bit more (even climbs slowly), nose down
     // lets it dive (gravity does the rest). The glide still ends after st.glide.time, so it never skips the road.
@@ -747,7 +763,7 @@ function step() {
       const how = RRPlay.land(S, st, pop);
       landed(S.vn, g);
       if (how === 'bounce') { S.y = g; S.gliding = false; }
-      else { if (how === 'hard') { if (!ROAD.softLand) S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.y = g; S.vy = 0; } // (Sky Hop's hops land hard by design: a bump, no speed lost)
+      else { if (how === 'hard') { if (!ROAD.softLand && !S.hop) S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.hop = false; S.landT = S.runT; S.y = g; S.vy = 0; } // (Sky Hop's hops land hard by design: a bump, no speed lost)
     }
   }
   if (S.springD < S.d - 1.95 && S.springD < -1.95) { S.springD = Math.min(-1.95, S.d - 1.95); if (S.springD >= -1.95) S.ringT = 0; } // the plate stops at its rest: the spring rings
@@ -772,9 +788,9 @@ function step() {
     if (hz0?.miss?.(S, t, clock)) continue; // a moving thing that isn't where the car is just now (a fan's blade, a bumper)
     if (t.kind === 'ramp') { if (!S.air && !S.ramp && S.d < t.d + t.hl - .3 && Math.abs(t.u - S.u) < t.hw + .4) { S.ramp = t; seat.hits[t.id] = S.runT; } continue; }
     seat.hits[t.id] = S.runT;
-    if (t.kind === 'boost') { S.v += 3; pop('Boost!', 'gold'); }
-    else if (t.kind === 'cone') { seat.hitV[t.id] = S.v; if (!(Math.abs(t.d - S.bonkD) < 2) && !RRPlay.plowed('cone', st, pop)) { S.v *= ROAD.penalty?.cone ?? .75; pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
-    else if (t.kind === 'puddle') { S.v *= ROAD.penalty?.puddle ?? .8; pop('Splash!', ''); if (S === seats[0].S) playSfx('splash', .8); }
+    if (t.kind === 'boost') { S.v += 3 * clamp(st.roll / 1.15, .45, 1); pop('Boost!', 'gold'); } // (less where the road's pull is small: there a boost carries on far)
+    else if (t.kind === 'cone') { seat.hitV[t.id] = S.v; if (!(Math.abs(t.d - S.bonkD) < 2) && !RRPlay.plowed('cone', st, pop)) { S.v *= soft(ROAD.penalty?.cone ?? .75); pop('Bonk!', ''); } S.bonkD = t.d; } // a row of cones slows the car once
+    else if (t.kind === 'puddle') { S.v *= soft(ROAD.penalty?.puddle ?? .8); pop('Splash!', ''); if (S === seats[0].S) playSfx('splash', .8); }
     else { // the road's own hazards; the snowplow shoves the soft ones aside and the heat shield shrugs off the hard ones
       const hz = ROAD.hazards?.[t.kind]; if (!hz || RRPlay.plowed(t.kind, st, pop, hz.plow)) continue;
       const keep = RRPlay.shield(t.kind, st, pop, hz.crash); if (keep != null) { S.v *= keep; continue; }
@@ -790,9 +806,9 @@ function step() {
     else pop('Bonus! +' + b + ' coins', 'gold');
   }
   // a long crawl (a gentle slope holding the car at walking pace) ends the run too, after 3 s, so it doesn't drag on
-  S.slowT = S.mode === 'run' && !S.air && S.v < 4.5 && S.turboT <= 0 ? (S.slowT || 0) + DT : 0;
+  S.slowT = S.mode === 'run' && !S.air && S.v < 4.5 && S.v <= v0 && S.turboT <= 0 ? (S.slowT || 0) + DT : 0; // (not while a downhill is picking it up again)
   if (S.mode === 'run' && (S.v < 1.6 || S.slowT > 3) && S.runT > 1 && !S.air) { S.mode = 'stop'; document.body.dataset.mode = 'stop'; }
-  if (S.mode === 'stop' && S.v <= 0 && !S.air) finish();
+  if (S.mode === 'stop' && (S.finished ? S.v <= 0 : S.v === 0 && S.stopT > .4) && !S.air) finish();
 }
 // ---------- The car's body: springs, heading, the nose in the air (display only) ----------
 // Three damped springs carry the body over its wheels: heave (up and down), pitch and roll. Speed changes tip it (a
@@ -806,7 +822,7 @@ function spring(x, v, x0, w, f, lim) { // one step of a damped spring: S[x] towa
 }
 // The body's tilt on the ground: the road's slope (softened, as before) and the ramp it's going up.
 function groundPitch(d) {
-  let p = Math.atan(slopeAt(d) * 2) * .5;
+  let p = Math.atan(slopeAt(d)); // (the hills are big now: the car tips with them in full)
   if (S.ramp) { const r = S.ramp, k = clamp((d - (r.d - r.hl)) / (2 * r.hl), 0, 1); p += Math.atan(r.h / (2 * r.hl)) * Math.min(1, k * 4); }
   return p;
 }
@@ -857,7 +873,7 @@ function crashCheck() {
     o.hitRun = runId;
     const kd = ROAD.kinds[o.kind] || {}, st = stats();
     if (kd.hit === 'none') continue;
-    if (kd.hit === 'slow') { if (!RRPlay.plowed(o.kind, st, pop, true)) { S.v *= kd.slow ?? .8; if (kd.say) pop(kd.say, ''); } continue; } // the snowplow shoves it aside
+    if (kd.hit === 'slow') { if (!RRPlay.plowed(o.kind, st, pop, true)) { S.v *= soft(kd.slow ?? .8); if (kd.say) pop(kd.say, ''); } continue; } // the snowplow shoves it aside
     const keep = RRPlay.shield(o.kind, st, pop, true); // the heat shield: no dent, and most of the speed kept
     const away = Math.sign(S.u + o.u || 1), x = curveX(o.d) + o.u, y = groundAt(o.u, o.d);
     puffs(x + away * o.r * .5, y + .4, o.d - o.r * .5, 5, 1.4); S.hkv -= away * (keep != null ? 4 : 6); // dust where it hit, and the nose knocked away from it
@@ -886,9 +902,9 @@ function letGo() {
   setMode('run');
 }
 function finish() {
-  const st = stats(), dist = Math.max(0, Math.round(S.d)), rs = roadSave(roadNow);
+  const st = stats(), far = Math.max(S.d, S.far), dist = Math.max(0, Math.round(far)), rs = roadSave(roadNow);
   const drive = Math.round(dist * payOf(roadNow) * st.income);
-  const m = Math.round(Math.max(0, S.d) * 10) / 10, best = m > rs.best; // the best keeps tenths, so feet shown never disagree with it
+  const m = Math.round(Math.max(0, far) * 10) / 10, best = m > rs.best; // the best keeps tenths, so feet shown never disagree with it
   // a finished road's target is its best time
   const time = S.finished ? Math.round(S.finishT * 10) / 10 : 0, fastest = time && (!rs.time || time < rs.time);
   const timeBonus = fastest && rs.time && RREcon.timeBonus ? RREcon.timeBonus(roadNow) : 0;
@@ -998,7 +1014,7 @@ function roadMeshes(fresh) {
 function reset() {
   if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
   touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; seat.snap = true; seat.thingAt = 0; markThings([seat]); RRPlay.reset(S);
-  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, fall: null, launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0 }); runId++; smoke.length = 0; dust.length = 0;
+  Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, far: 0, hop: false, landT: -9, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, fall: null, launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0 }); runId++; smoke.length = 0; dust.length = 0;
   Object.assign(S, BODY0); keepPrev();
 }
 

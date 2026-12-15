@@ -32,7 +32,7 @@ async function run(power, shot) {
     if (s.m === 'end') break;
   }
   // (a frame-by-frame count: a quick car can pass the ghost between two looks from here)
-  return { seen: seen || (await R(() => rrDebug.bestFrames)) > f0, d: await R(() => rrDebug.S.d) };
+  return { seen: seen || (await R(() => rrDebug.bestFrames)) > f0, d: await R(() => Math.max(rrDebug.S.d, rrDebug.S.far || 0)) }; // (the run counts its farthest point: a hill may roll it back a little)
 }
 check((await R(() => rrDebug.ghost())) === null, 'a new game has no ghost');
 const r1 = await run(.95);

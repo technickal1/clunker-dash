@@ -41,15 +41,21 @@ const RREcon = (() => {
   const pay = road => PAY[clampRoad(road)];
   // Beating a finished road's best time pays this, times the road's pay.
   const timeBonus = road => Math.round(150 * pay(road));
-  // Each road is Meadow Hills made bigger. With K = length / 1000, launch speeds grow by K^.75 (times the road's own
-  // SPEED, which evens out its hills), the road's pull (roll) by K^.5 and the air's share of speed² (drag) shrinks by
-  // 1/K, so the same levels reach the same share of every road, and a run on Volcano lasts only about a third longer
-  // than on Meadow Hills (not four times).
+  // Each road is Meadow Hills made bigger. With K = length / 1000, launch speeds grow by K^.55 (KEXP, times the road's
+  // own SPEED, which evens out its hills), the road's pull (roll) by K^.1 and the air's share of speed² (drag)
+  // by 1/K, so the same levels reach the same share of every road.
   const K = LENGTH.map(l => l / LENGTH[0]);
-  const SPEED = [1.1, 1.38, 1.12, 1.52, 1.2, 1.52, 1.05]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
-  const ROLL = K.map(k => 1.15 * Math.sqrt(k));
+  const SPEED = [.89, .9, .8, 1.2, 1.3, .97, 1.12]; // each road's own hills and hazards, set with tools/econ-real.mjs probe
+  // The road's own pull is small (rolling hills, 2026-12-15): it's the hills that slow the car, and the speed a downhill
+  // gives back, so a run is momentum over crests, and a car that can't make the next one stops there.
+  // Later roads are longer, but their cars aren't that much faster (Nick: speeds got too high too quickly, and at
+  // rocket speeds the hills stop mattering): launches grow by K^.55 instead of K^.75 and the road pulls about the same (K^.1),
+  // so the same levels still reach the same share of every road. Sky Hop keeps its own (its kickers aim by speed).
+  const KEXP = [.55, .55, .55, .55, .55, .55, .75];
+  const ROLL = K.map(k => .5 * Math.pow(k, .1));
   // Sky Hop plays slower and rolls farther: its kickers throw the car just over the next gap at the speeds a run has
   // (about 30 m/s bare to 110 m/s built), so a run is a string of hops, and a jump never skips a whole island.
+  ROLL[4] = 1.3; // City Rooftops is flat: there the road's pull is what ends a run, so it pulls more, and the car is quicker
   ROLL[6] = 1.3; // (2400 m, ROLL 1.3, SPEED 1.05: every bot finishes, the longest run about 66 s)
   const DRAG = K.map(k => .0002 / k);
   // A road's levels: the flat fields for the road being played, save.roads[r].lv for the others.
@@ -74,7 +80,7 @@ const RREcon = (() => {
   // its end, and each road dearer than the last as it pays more.
   const BASE = { launcher: 80, car: 100, income: 150, glider: 400 };
   const GROW = { launcher: 1.15, car: 1.15, income: 1.2, glider: 1.6 };
-  const SCALE = [5, 14, 24, 37, 60, 80, 55]; // each road's prices, from what it pays (tools/econ-real.mjs)
+  const SCALE = [5, 12, 20, 32, 48, 64, 55]; // each road's prices, from what it pays (tools/econ-real.mjs); lower from Desert on since the hills (runs there take longer)
   // Extras: 5 levels each, priced like the road they're found on (the glider's 400 on Meadow Hills, scaled up).
   for (const [k, x] of Object.entries(EXTRAS)) { BASE[k] = Math.round(400 / SCALE[0] * SCALE[x.road]); GROW[k] = 1.6; }
   const friendly = v => v < 100 ? Math.round(v / 5) * 5 : v < 1000 ? Math.round(v / 10) * 10 : v < 10000 ? Math.round(v / 50) * 50 : v < 100000 ? Math.round(v / 500) * 500 : Math.round(v / 5000) * 5000;
@@ -101,14 +107,14 @@ const RREcon = (() => {
     const road = clampRoad(lv.road), L = Math.min(lv.launcher | 0, MAX.launcher), C = Math.min(lv.car | 0, MAX.car), I = Math.min(lv.income | 0, MAX.income);
     const X = k => EXTRAS[k].road === road ? Math.min(lv[k] | 0, MAX[k]) : 0, pick = (k, a) => X(k) ? a[X(k) - 1] : 0; // an extra's level here, and its number at that level
     const G = X('glider');
-    const launch = spring(L) * Math.pow(1 + CAR_STEP, C) * Math.pow(K[road], .75) * SPEED[road];
+    const launch = spring(L) * Math.pow(1 + CAR_STEP, C) * Math.pow(K[road], KEXP[road]) * SPEED[road];
     const roll = ROLL[road];
     return {
       launch,                                  // m/s at full power
-      top: launch * .8,                        // m/s that hills can push it to; a launch or boost over it is kept
+      top: launch * .8,                        // (what the garage's gauge shows; hills and launches aren't capped by it)
       roll,                                    // m/s² the road takes off
       drag: DRAG[road],                        // the air's share of speed²
-      climb: .92 - .015 * C,                   // how much of a hill's pull the car feels going up (down is always .92)
+      climb: 1 - .008 * C,                     // how much of a hill's pull the car feels going up (down is always all of it)
       income: 1 + .15 * I,                     // coins multiplier, for every meter and flag
       pay: pay(road),                          // coins a meter on this road, before the multiplier
       tier: road,
