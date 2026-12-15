@@ -145,7 +145,7 @@ namespace Clunker
             nowMs = Time.time * 1000;
             switch (mode)
             {
-                case Mode.Title: if (input.okDown && SinceMode > .3f) { Reset(); SetMode(Mode.Ready); } break;
+                case Mode.Title: if (input.okDown && SinceMode > .3f) { Reset(); SetMode(Mode.Ready); } if (input.back && Application.platform == RuntimePlatform.Android) Application.Quit(); break; // Back on the title leaves, as TV apps do
                 case Mode.Ready: if (input.okDown && SinceMode > .3f) { S.pullT = 0; SetMode(Mode.Pull); } if (input.back) SetMode(Mode.Garage); break;
                 case Mode.Pull: if (input.okUp || !input.okHeld && SinceMode > .3f) LetGo(); break; // (a quick tap pulls a little and lets go)
                 case Mode.Run: case Mode.Stop: if (input.down && S.gliding) { S.gliding = false; } break;

@@ -59,6 +59,16 @@ namespace Clunker
             s += (Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - (Input.GetKey(KeyCode.LeftArrow) ? 1 : 0);
             if (Input.GetMouseButtonDown(0)) { pointerDown = true; pointer = Input.mousePosition; }
 #endif
+#if UNITY_ANDROID && ENABLE_INPUT_SYSTEM && ENABLE_LEGACY_INPUT_MANAGER
+            // The Android TV remote. Unity's older input reports its OK (DPAD_CENTER) as JoystickButton0 and its Back as
+            // Escape, which the Input System may miss, so read both (the project's input handling is "Both" for this)
+            ok |= Input.GetKey(KeyCode.JoystickButton0) || Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter);
+            press |= Input.GetKeyDown(KeyCode.JoystickButton0) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+            release |= Input.GetKeyUp(KeyCode.JoystickButton0) || Input.GetKeyUp(KeyCode.Return) || Input.GetKeyUp(KeyCode.KeypadEnter);
+            l |= Input.GetKeyDown(KeyCode.LeftArrow); r |= Input.GetKeyDown(KeyCode.RightArrow); u |= Input.GetKeyDown(KeyCode.UpArrow); dn |= Input.GetKeyDown(KeyCode.DownArrow);
+            bk |= Input.GetKeyDown(KeyCode.Escape);
+            s += (Input.GetKey(KeyCode.RightArrow) ? 1 : 0) - (Input.GetKey(KeyCode.LeftArrow) ? 1 : 0); // (clamped below, so a key seen twice counts once)
+#endif
             // A press or release counts even when both happen inside one frame (a quick tap), and one button letting go
             // counts even while another is still held (so a stuck mouse never blocks Space).
             okDown = press || ok && !wasOk; okUp = release || !ok && wasOk; okHeld = ok; wasOk = ok;
