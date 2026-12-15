@@ -37,7 +37,9 @@ const RR_ROADS = (() => {
       if (d <= 0) return 0;
       if (d > N - 1) d = N - 1;
       const i = d | 0, P = ph[i] + (ph[i + 1] - ph[i]) * (d - i), D = (o.d0 + (o.d1 - o.d0) * smooth(d / (o.len * .85))) * (1 + dwob * Math.sin(d * .0071 + 1 + seed));
-      return (o.rise || 0) * d - D * smooth(d / 70) * (1 - Math.cos(6.2832 * P)) / 2; // (easing in over the first 70 m, so a strong launch doesn't fly off the top)
+      // (easing in over the first 70 m, so a strong launch doesn't fly off the top; and the first crests sit a few meters
+      // under the launcher, so even a weak launch of a bare car gets over the first hill and down the far side)
+      return (o.rise || 0) * d - (o.lead ?? 5) * smooth(d / 260) - D * smooth(d / 70) * (1 - Math.cos(6.2832 * P)) / 2;
     };
   }
 
