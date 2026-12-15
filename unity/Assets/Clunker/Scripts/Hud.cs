@@ -20,8 +20,9 @@ namespace Clunker
         readonly RectTransform[][] blocks = new RectTransform[4][];
         float shakeAt = -9; int shakeCard = -1;
         static readonly Color GOLD = new Color(1, .8f, .24f), INK = new Color(.12f, .13f, .18f), CARD = new Color(1, 1, 1, .94f), DIM = new Color(.55f, .57f, .63f);
-        static bool Touchy => Application.isMobilePlatform;
-        static string OK => Touchy ? "Touch and hold" : "Hold Space";
+        static bool Touchy => Application.isMobilePlatform && !Device.IsTV;          // a TV has a remote, not a touchscreen
+        static string OK => Touchy ? "Touch and hold" : Device.IsTV ? "Hold OK" : "Hold Space";
+        static string Press => Touchy ? "Tap" : Device.IsTV ? "Press OK" : "Press Space";
 
         public void Init(Game g)
         {
@@ -54,7 +55,7 @@ namespace Clunker
             title = Box(root, "Title", Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, null);
             Label(title, "Clunker Dash", 150, TextAnchor.MiddleCenter, new Vector2(.5f, 1), new Vector2(0, -210), new Vector2(1600, 200), Color.white);
             Label(title, "Meadow Hills  ·  made in Unity", 52, TextAnchor.MiddleCenter, new Vector2(.5f, 1), new Vector2(0, -330), new Vector2(1600, 80), GOLD);
-            Label(title, (Touchy ? "Tap" : "Press Space") + " to play", 50, TextAnchor.MiddleCenter, new Vector2(.5f, 0), new Vector2(0, 130), new Vector2(1600, 80), Color.white);
+            Label(title, Press + " to play", 50, TextAnchor.MiddleCenter, new Vector2(.5f, 0), new Vector2(0, 130), new Vector2(1600, 80), Color.white);
 
             // ---- the end card ----
             end = Img(root, round, CARD, new Vector2(.5f, .5f), new Vector2(0, -40), new Vector2(820, 520));
@@ -112,7 +113,7 @@ namespace Clunker
             endBest.text = G.lastBest ? "New best!" : "Best " + Feet(G.save.best);
             int found = G.save.PartsFound, of = G.D.glider.parts;
             endExtra.text = S.earned ? "You built the " + G.D.glider.full + "! " + G.D.glider.hint : S.gotPart ? G.D.glider.name + " part " + found + " of " + of + " found!" : found > 0 && found < of ? G.D.glider.name + " parts: " + found + " of " + of + ". Keep looking!" : "";
-            endPrompt.text = (Touchy ? "Tap" : "Press Space") + " for the garage";
+            endPrompt.text = Press + " for the garage";
         }
 
         void FillGarage()

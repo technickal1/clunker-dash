@@ -75,10 +75,26 @@ namespace Clunker
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "app.clunkerdash.unitytest");
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.androidTVCompatibility = true;
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7 | AndroidArchitecture.ARM64;
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARMv7; // the Chromecast with Google TV runs 32-bit apps only (armeabi-v7a); 64-bit would double the build time
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
+            SetTvBanner("Assets/Clunker/TV/banner.png");
             Build(BuildTarget.Android, "Builds/Android/ClunkerDashUnity.apk");
+        }
+
+        // the Android TV home screen's tile (320x180); without it the tile is blank
+        static void SetTvBanner(string path)
+        {
+            var imp = (TextureImporter)AssetImporter.GetAtPath(path) ?? throw new Exception("No TV banner at " + path);
+            imp.textureType = TextureImporterType.Default; imp.npotScale = TextureImporterNPOTScale.None; imp.mipmapEnabled = false;
+            imp.alphaIsTransparency = false; imp.textureCompression = TextureImporterCompression.Uncompressed; imp.SaveAndReimport();
+            var ps = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+            var banners = ps.FindProperty("m_AndroidBanners");
+            if (banners.arraySize == 0) banners.InsertArrayElementAtIndex(0);
+            var b = banners.GetArrayElementAtIndex(0);
+            b.FindPropertyRelative("width").intValue = 320; b.FindPropertyRelative("height").intValue = 180;
+            b.FindPropertyRelative("banner").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            ps.ApplyModifiedPropertiesWithoutUndo();
         }
 
         static void Build(BuildTarget target, string output)
