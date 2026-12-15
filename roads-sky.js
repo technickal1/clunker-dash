@@ -127,7 +127,7 @@
       const s = isleAt(da + 2.5); if (!s) return;
       const { curveX, roadY } = ctx, ca = curveX(da), cb = curveX(db), y0 = roadY(da) + .02, y1 = roadY(db) + .02, E = .32, th = s.th;
       for (const [a, b, col] of [[-RW, -RW + E, [255, 255, 255]], [RW - E, RW, [255, 255, 255]], [-RW + E, RW - E, th.road]]) m.quad([ca + a, y0, da], [cb + a, y1, db], [cb + b, y1, db], [ca + b, y0, da], col, 'up');
-      if (((da / 5) | 0) % 2 === 0) { const de = da + 3, ce = curveX(de), ye = roadY(de) + .05; m.quad([ca - .14, y0 + .03, da], [ce - .14, ye, de], [ce + .14, ye, de], [ca + .14, y0 + .03, da], th.line, 'up'); }
+      if (((da / 5) | 0) % 2 === 0) ctx.centerDash(m, da, y0, th.line, th.road);
     },
     scenery(k, ctx) { // far off: little floating islands, hot-air balloons and clouds, none in the way
       const d0 = k * ctx.CH, out = [];

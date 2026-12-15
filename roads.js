@@ -23,12 +23,31 @@ const RR_ROADS = (() => {
   const pick = (a, i) => a[((i % a.length) + a.length) % a.length];
   const RW = 6;
 
+  // Rolling hills, as in car-evolve style games: the road leaves the launcher on a hilltop and swoops down, and every
+  // hill after that is a climb the car's momentum has to carry it over. Hills get deeper and longer along the road, so
+  // a stronger launch or a better car is what gets it over the next one. Each crest sits rise·d high (0: as high as the
+  // launcher); depth (m) is crest to valley and length (m) crest to crest, from d0/l0 at the start to d1/l1 by the end,
+  // wobbling a little (wob, dwob) so no two hills match. Phase is summed once per meter, so height(d) stays cheap.
+  function hills(o) {
+    const N = Math.ceil(o.len + 900), ph = new Float32Array(N + 1), seed = o.seed || 0, wob = o.wob ?? .15, dwob = o.dwob ?? .2;
+    let p = 0;
+    for (let i = 0; i < N; i++) { ph[i] = p; p += 1 / ((o.l0 + (o.l1 - o.l0) * smooth(i / o.len)) * (1 + wob * Math.sin(i * .0131 + seed))); }
+    ph[N] = p;
+    return d => {
+      if (d <= 0) return 0;
+      if (d > N - 1) d = N - 1;
+      const i = d | 0, P = ph[i] + (ph[i + 1] - ph[i]) * (d - i), D = (o.d0 + (o.d1 - o.d0) * smooth(d / (o.len * .85))) * (1 + dwob * Math.sin(d * .0071 + 1 + seed));
+      return (o.rise || 0) * d - D * smooth(d / 70) * (1 - Math.cos(6.2832 * P)) / 2; // (easing in over the first 70 m, so a strong launch doesn't fly off the top)
+    };
+  }
+
   // ---------- 1. Meadow Hills: the Clunker's road ----------
   const meadow = {
     id: 'meadow', name: 'Meadow Hills',
     flags: [80, 300, 600, 1000], bonus: [20, 50, 100, 250],
     curve: d => { const r = smooth((d - 40) / 160); return r * (20 * Math.sin(d * .0043 - .3) + 8 * Math.sin(d * .0121 + 1)); },
-    height: d => { const r = smooth((d - 30) / 120); return -.015 * Math.max(0, d) + r * (2.8 * (.25 + .75 * smooth((d - 200) / 400)) * Math.sin(d * .0105 - 1.3) + 2.2 * (.4 + .6 * smooth((d - 250) / 300)) * Math.sin(d * .027 + .5)); },
+    height: hills({ len: 1000, d0: 8, d1: 22, l0: 140, l1: 240 }), // the launcher on a hilltop, then rolling hills, bigger as it goes
+    crests: true, // fast enough over a crest, the car leaves the ground
     ground: (u, d, base) => {
       const e = Math.abs(u) - RW - 1.5;
       return base + Math.pow(e, 1.3) * .1 + Math.max(0, e - 22) * (.7 + .6 * Math.sin(d * .013 + u * .05)) * .55 + (hash(u * 3 | 0, d * 3 | 0) - .5) * Math.min(e, 6) * .22;
@@ -64,7 +83,7 @@ const RR_ROADS = (() => {
       }
     },
     things: { boost: .25, cone: .45, puddle: .3 },
-    ramps: [{ d: 70, u: 1.6 }, { d: 290, u: -1.8 }, { d: 495, u: 1.2 }, { d: 760, u: -1.5 }],
+    ramps: [{ d: 172, u: 1.6 }, { d: 330, u: -1.8 }, { d: 480, u: 1.2 }, { d: 700, u: -1.5 }], // each just over a crest, so the jump (and the glide) carries down the far side
     extra: 'glider',
     rampsWith: 'glider', // the ramps show up once the glider is built (Nick): before that there's nothing to jump for
     // h: the part's middle, above the road. All three by the road, since there are no ramps until the glider is built.
@@ -78,8 +97,9 @@ const RR_ROADS = (() => {
     id: 'desert', name: 'Desert Canyon',
     flags: [120, 450, 900, 1500], bonus: [30, 75, 150, 375],
     curve: d => { const r = smooth((d - 50) / 200); return r * (26 * Math.sin(d * .0031 + .4) + 10 * Math.sin(d * .0093 - .8) + 4 * Math.sin(d * .021)); },
-    // washes: dips every couple of hundred meters, deeper further on, on a slow downhill
-    height: d => { const r = smooth((d - 40) / 140); return -.012 * Math.max(0, d) + r * (3.4 * (.3 + .7 * smooth((d - 300) / 600)) * Math.sin(d * .0088 - .6) + 2.6 * (.3 + .7 * smooth((d - 200) / 500)) * Math.sin(d * .031 + 1.1)); },
+    // washes: long dips between the straights, deeper and longer further on
+    height: hills({ len: 1500, d0: 10, d1: 30, l0: 240, l1: 400, seed: 2 }),
+    crests: true,
     // flat sand by the road, then the canyon walls rise steeply, in ledges
     ground: (u, d, base) => {
       const e = Math.abs(u) - RW - 1.5, wall = Math.max(0, e - 18);
@@ -144,7 +164,9 @@ const RR_ROADS = (() => {
     },
   };
 
-  return [meadow, desert];
+  const list = [meadow, desert];
+  list.hills = hills; // (roads-more.js shapes its hills with it too)
+  return list;
 })();
 if (typeof module !== 'undefined') module.exports = RR_ROADS;
 else window.RR_ROADS = RR_ROADS;

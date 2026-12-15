@@ -65,7 +65,7 @@
   function plainRow(m, da, db, ctx, rc) {
     const { curveX, roadY } = ctx, ca = curveX(da), cb = curveX(db), y0 = roadY(da) + .02, y1 = roadY(db) + .02, E = .32;
     for (const [a, b, col] of [[-RW, -RW + E, rc.edge], [RW - E, RW, rc.edge], [-RW + E, RW - E, rc.mid]]) m.quad([ca + a, y0, da], [cb + a, y1, db], [cb + b, y1, db], [ca + b, y0, da], col, 'up');
-    if (rc.line && ((da / 5) | 0) % 2 === 0) { const de = da + 3, ce = curveX(de), ye = roadY(de) + .05; m.quad([ca - .14, y0 + .03, da], [ce - .14, ye, de], [ce + .14, ye, de], [ca + .14, y0 + .03, da], rc.line, 'up'); }
+    if (rc.line && ((da / 5) | 0) % 2 === 0) ctx.centerDash(m, da, y0, rc.line, rc.mid); // (thin and faded: game.js)
   }
   // Ramps every so often, each where the road drops away most within its stretch, so the jump (and any glide) carries
   // over the drop. The first comes early, so every run has a jump.
@@ -97,8 +97,9 @@
     flags: [150, 600, 1200, 2000], bonus: [40, 100, 200, 500],
     // big, slow switchbacks, with tighter ones higher up
     curve: d => { const r = smooth((d - 40) / 160); return r * (26 * Math.sin(d * .0036 - .3) + 9 * Math.sin(d * .0105 + 1) * smooth((d - 600) / 500)); },
-    // over the pass: long climbs, crests and swooping drops, downhill overall so the car keeps coasting
-    height: d => { const r = smooth((d - 30) / 120); return -.02 * Math.max(0, d) + r * (6 * Math.sin(d * .0052 - 1.2) + 3 * Math.sin(d * .019 + .5) * smooth((d - 250) / 300)); },
+    // over the pass: long climbs, crests and swooping drops, a little downhill overall
+    height: ROADS.hills({ len: 2000, d0: 14, d1: 40, l0: 280, l1: 480, rise: -.006, seed: 4 }),
+    crests: true,
     // the mountain rises steeply on one side (+u) and rolls away in snowfields on the other
     ground: (u, d, base) => {
       const e = Math.abs(u) - RW - 1.5, wall = u > 0 ? 1.6 : .6;
@@ -190,8 +191,9 @@
     id: 'beach', name: 'Beach Boardwalk',
     flags: [200, 800, 1600, 2600], bonus: [50, 130, 260, 650],
     curve: d => { const r = smooth((d - 40) / 160); return r * (22 * Math.sin(d * .0031 + .4) + 7 * Math.sin(d * .0093 + 2)); },
-    // gently downhill, with humps where the boardwalk crosses dunes and inlets
-    height: d => { const r = smooth((d - 30) / 120); return -.016 * Math.max(0, d) + r * (1.8 * Math.sin(d * .0084 - 1) + 1.3 * Math.sin(d * .031 + .3) * smooth((d - 200) / 300)); },
+    // gently downhill, over dunes and down into inlets
+    height: ROADS.hills({ len: 2600, d0: 6, d1: 16, l0: 170, l1: 280, rise: -.004, seed: 6 }),
+    crests: true,
     // -u is the sea side: a strip of beach, then the ground runs down under the water; +u rises into dunes
     ground: (u, d, base) => {
       const e = Math.abs(u) - RW - 1.5;
@@ -409,8 +411,9 @@
     id: 'volcano', name: 'Volcano',
     flags: [300, 1200, 2500, 4000], bonus: [70, 190, 380, 1000],
     curve: d => { const r = smooth((d - 40) / 160); return r * (24 * Math.sin(d * .0033 - .3) + 10 * Math.sin(d * .0098 + 1)); },
-    // long steep climbs and plunging drops, steeper the farther you go
-    height: d => { const r = smooth((d - 30) / 120), k = .5 + .5 * smooth((d - 800) / 2000); return -.022 * Math.max(0, d) + r * k * (14 * Math.sin(d * .0036 - 1.4) + 4 * Math.sin(d * .016 + .5)); },
+    // long steep climbs and plunging drops, bigger the farther you go
+    height: ROADS.hills({ len: 4000, d0: 18, d1: 50, l0: 380, l1: 650, seed: 8 }),
+    crests: true,
     ground: (u, d, base) => {
       const e = Math.abs(u) - RW - 1.5;
       return base + Math.pow(e, 1.3) * .12 + Math.max(0, e - 22) * (.8 + .6 * Math.sin(d * .012 + u * .05)) * .6 + (hash(u * 3 | 0, d * 3 | 0) - .5) * Math.min(e, 6) * .3;
@@ -498,7 +501,8 @@
   { // six lava streams, kept clear of the jump ramps, each with a road-wide kicker 10 m before it
     const drops = dropRamps(volcano.height, 4000, 260), lava = [];
     for (const want of [650, 1250, 1850, 2450, 3050, 3550]) {
-      let d = want; while (drops.some(r => Math.abs(r.d - d) < 45) || drops.some(r => Math.abs(r.d - (d - 10)) < 45)) d += 10;
+      const climb = x => volcano.height(x + 5) - volcano.height(x - 5) > .6; // (a kicker on a steep climb would throw the car short, into the lava)
+      let d = want; while (drops.some(r => Math.abs(r.d - d) < 45) || drops.some(r => Math.abs(r.d - (d - 10)) < 45) || climb(d - 10) || climb(d)) d += 10;
       lava.push(d);
     }
     volcano.ramps = lava.map(d => ({ d: d - 10, u: 0, hw: RW - .4 })); // only the kickers over the lava (Nick: ramps only where needed)
