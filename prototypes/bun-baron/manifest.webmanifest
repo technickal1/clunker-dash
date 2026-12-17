@@ -1,0 +1,11 @@
+{
+  "name": "Bun Baron",
+  "short_name": "Bun Baron",
+  "start_url": "start.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#3d2113",
+  "theme_color": "#3d2113",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
