@@ -143,6 +143,30 @@ function boostMesh() {
   }
   return m;
 }
+// Flat things on the road (boost strips, puddles, ice, sand, oil, lava) are laid over the road where they lie. The road
+// is straight pieces 5 m long, so a stiff strip tipped to the slope at its middle sank into it on the hills (half a
+// boost strip vanished under the road, its arrows poking through). Each is cut into rows under a meter long, every
+// corner set on the road at its own spot, and kept 3 cm over it so the two never flicker.
+const DECAL_UP = .03, decals = new Map(); // thing id -> its mesh on the GPU (freed with the road's things)
+let decalSrc = {}; // kind -> the flat model to lay (roadMeshes fills it)
+const flatMesh = m => { for (let i = 1; i < m.f.length; i += 3) if (m.f[i] > .12) return false; return m.f.length > 0; };
+function drape(src, t) {
+  const m = new Mesh(), f = src.f, tt = src.t;
+  const lay = p => { const d = t.d + p[2]; return [surf(curveX, d) - t.u + p[0], surf(roadY, d) + DECAL_UP + p[1], d]; };
+  const put = (V, k) => {
+    let w = -1, L = .9; // the edge longest along the road, if over 90 cm: cut it in half and lay both halves
+    for (let i = 0; i < 3; i++) { const dz = Math.abs(V[i][2] - V[(i + 1) % 3][2]); if (dz > L) { L = dz; w = i; } }
+    if (w >= 0) {
+      const a = V[w], b = V[(w + 1) % 3], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      const one = V.slice(), two = V.slice(); one[(w + 1) % 3] = mid; two[w] = mid; put(one, k); put(two, k); return;
+    }
+    for (const v of V) m.f.push(...lay(v));
+    for (let j = 0; j < 7; j++) m.t.push(tt[k * 7 + j]);
+  };
+  for (let k = 0; k * 9 < f.length; k++) put([0, 1, 2].map(i => [f[k * 9 + i * 3], f[k * 9 + i * 3 + 1], f[k * 9 + i * 3 + 2]]), k);
+  return m;
+}
+const freeDecals = live => { if (live) for (const g of decals.values()) g.free(); decals.clear(); };
 // A yellow kicker ramp with red and white sides; the slope has painted arrows so it reads without color.
 function rampMesh() {
   const m = new Mesh(), { hw, hl, h } = RAMP, wood = [255, 204, 64], dark = [214, 150, 40], arrow = [50, 52, 64];
@@ -1066,7 +1090,7 @@ function loadRoad(i, first) {
   i = clamp(i | 0, 0, ROADS.length - 1);
   if (!first) swapLevels(roadNow, i);
   roadNow = i; ROAD = ROADS[i]; save.road = i; save.best = roadSave(i).best;
-  buildThings(); markThings(); for (const st of seats) st.thingAt = 0; near.clear();
+  freeDecals(true); buildThings(); markThings(); for (const st of seats) st.thingAt = 0; near.clear();
   for (const m of pieces.values()) m.free(); pieces.clear(); for (const m of shades.values()) m.free(); shades.clear();
   LAST_PIECE = Math.ceil((roadEnd() + 220) / CH);
   roadMeshes(true);
@@ -1088,11 +1112,15 @@ function roadMeshes(fresh) {
   meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.part = gfx.upload(partMesh()); meshes.partShade = gfx.upload(partShadeMesh()); meshes.plate = gfx.upload(plateMesh());
   { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); const dm = new Mesh(); dm.blob(0, 0, 0, .5, .4, ROAD.dust || ROAD.shoulder || [190, 176, 150], 5, 6); meshes.dust = gfx.upload(dm); }
   for (const k in hazardMeshes) { if (fresh) hazardMeshes[k].free(); delete hazardMeshes[k]; }
-  for (const [k, h] of Object.entries(ROAD.hazards || {})) { if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh()); if (h.rotor) hazardMeshes[k + '>'] = gfx.upload(h.rotor()); }
+  freeDecals(fresh); decalSrc = { boost: boostMesh(), puddle: puddleMesh() };
+  for (const [k, h] of Object.entries(ROAD.hazards || {})) {
+    if (h.mesh) { const hm = h.mesh(); hazardMeshes[k] = gfx.upload(hm); if (!h.move && !h.air && flatMesh(hm)) decalSrc[k] = hm; } // flat and still: laid on the road
+    if (h.rotor) hazardMeshes[k + '>'] = gfx.upload(h.rotor());
+  }
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 function reset() {
-  if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
+  if (rampsBuilt !== rampsOn()) { freeDecals(true); buildThings(); } // the glider was just built: the ramps come out
   touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; seat.snap = true; seat.thingAt = 0; markThings([seat]); RRPlay.reset(S);
   Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, far: 0, hop: false, landT: -9, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, fall: null, launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0 }); runId++; smoke.length = 0; dust.length = 0;
   Object.assign(S, BODY0); keepPrev();
@@ -1809,6 +1837,7 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
     } else if (t.kind === 'part') { if (!seat.hits[t.id]) drawPart(t, x, y, ty, now); }
     else if (t.kind === 'ramp') gfx.draw(meshes.ramp, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)), 0, t.hw / RAMP.hw, 1, 1));
     else { // the road's own hazards: ice, sand, lava... and Sky Hop's moving ones (a bumper sliding, a fan's blades turning)
+      if (decalSrc[t.kind]) { let g = decals.get(t.id); if (!g) decals.set(t.id, g = gfx.upload(drape(decalSrc[t.kind], t))); gfx.draw(g, mI); continue; } // flat ones lie on the road
       const hm = t.kind === 'boost' ? meshes.boost : t.kind === 'puddle' ? meshes.puddle : hazardMeshes[t.kind], mv = ROAD.hazards?.[t.kind]?.move?.(t, clock);
       if (hm) gfx.draw(hm, M4.place(mTmp, x - (mv ? mv.du : 0), y + .03, t.d, ty, mv ? 0 : Math.atan(slopeAt(t.d))));
       const rot = mv && hazardMeshes[t.kind + '>']; if (rot) gfx.draw(rot, M4.place(mTmp, x, y + ROAD.hazards[t.kind].hub, t.d, ty, 0, mv.roll));
