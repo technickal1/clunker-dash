@@ -858,7 +858,9 @@ function step() {
     if (S.gliding && ((S.glideT += DT) > st.glide.time || S.finished)) S.gliding = false; // they hold it up for so long, and not past the finish
     // the wings hold the fall to the glider's sink rate; nose up holds it up a bit more (even climbs slowly), nose down
     // lets it dive (gravity does the rest). The glide still ends after st.glide.time, so it never skips the road.
-    if (S.gliding) { const want = -st.glide.sink + (S.nose > 0 ? 2.2 : 6) * S.nose; if (S.vy < want) S.vy += (want - S.vy) * Math.min(1, DT * 5); }
+    // As a real glider does, the wings turn the fall they hold back into speed ahead, so a glide
+    // holds its speed instead of bleeding it while the road below runs downhill.
+    if (S.gliding) { const want = -st.glide.sink + (S.nose > 0 ? 2.2 : 6) * S.nose; if (S.vy < want) { const vy0 = S.vy; S.vy += (want - S.vy) * Math.min(1, DT * 5); if (vy0 < 0) S.v = Math.sqrt(S.v * S.v + (vy0 * vy0 - Math.min(vy0 * vy0, S.vy * S.vy))); } }
     S.y += S.vy * DT;
     const g = baseY(S.u, S.d);
     if (S.gliding) S.chute = false; else S.v = Math.max(0, S.v - RRPlay.air(S, st, DT, pop, S.y - baseY(S.u, S.d)) * DT); // the parachute opens by itself near the ground
@@ -867,7 +869,7 @@ function step() {
       const how = RRPlay.land(S, st, pop);
       landed(S.vn, g);
       if (how === 'bounce') { S.y = g; S.gliding = false; }
-      else { if (how === 'hard') { if (!ROAD.softLand && !S.hop) S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.hop = false; S.landT = S.runT; S.y = g; S.vy = 0; } // (Sky Hop's hops land hard by design: a bump, no speed lost)
+      else { if (S.glided) S.v = landSpeed(S.v, S.vy, slopeAt(S.d)); if (how === 'hard') { if (!ROAD.softLand && !S.hop && !S.glided) S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.hop = false; S.landT = S.runT; S.y = g; S.vy = 0; } // (Sky Hop's hops land hard by design: a bump, no speed lost)
     }
   }
   if (S.springD < S.d - 1.95 && S.springD < -1.95) { S.springD = Math.min(-1.95, S.d - 1.95); if (S.springD >= -1.95) S.ringT = 0; } // the plate stops at its rest: the spring rings
@@ -952,6 +954,15 @@ function carBody(v0, side0) {
 }
 // Touching down at vn m/s (into the ground) on ground at height g: the body presses down and rebounds, the nose's
 // tilt in the air becomes the body's tilt on its springs, and a hard one kicks up dust at the wheels.
+// A glide's landing keeps the speed the fall built (as the road would have, had the car rolled down instead): all of it
+// on a downslope or the flat, less coming down into a climb, and no hard-landing knock. Before, the glider held the car
+// up over a valley and the fall's speed was then lost, so it stalled on the next climb: earning the glider (and with it
+// Meadow's ramps) made runs shorter (sim, pro bot at Launcher 4, Car 4: 1036 m without it, 646 m with it). Only glides:
+// plain jumps and the other roads' extras work as before, so their balance doesn't move.
+function landSpeed(v, vy, s) {
+  if (vy >= 0) return v;
+  return Math.sqrt(v * v + clamp(1 - 3 * s, .3, 1) * vy * vy);
+}
 function landed(vn, g) {
   if (vn < -2.5) { hapt('land', Math.min(1, -vn / 12).toFixed(2)); if (S === seats[0].S) playSfx('land', clamp(-vn / 10, .35, 1)); }
   S.bhv += Math.min(0, vn) * .35;
