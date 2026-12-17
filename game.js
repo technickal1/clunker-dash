@@ -953,7 +953,7 @@ function carBody(v0, side0) {
 // Touching down at vn m/s (into the ground) on ground at height g: the body presses down and rebounds, the nose's
 // tilt in the air becomes the body's tilt on its springs, and a hard one kicks up dust at the wheels.
 function landed(vn, g) {
-  if (vn < -2.5) hapt('land', Math.min(1, -vn / 12).toFixed(2));
+  if (vn < -2.5) { hapt('land', Math.min(1, -vn / 12).toFixed(2)); if (S === seats[0].S) playSfx('land', clamp(-vn / 10, .35, 1)); }
   S.bhv += Math.min(0, vn) * .35;
   const gp = groundPitch(S.d); S.bp = clamp(S.ap - gp, -.12, .12); S.bpv = 0; S.ap = gp; S.apv = 0;
   if (vn < -2.5) { const x = surf(curveX, S.d) - S.u, n = Math.min(4, Math.round(-vn / 2)); for (const [dx, dz] of [[-.9, 1.3], [.9, 1.3], [-.9, -1.3], [.9, -1.3]]) puffs(x + dx, g + .2, S.d + dz, n / 2, .8); }
@@ -1037,6 +1037,7 @@ function finish() {
   if (need && ex.textContent) seat.result.note = ex.textContent; // (in split screen the big card hides this line: the lane's own finish card shows it)
   const nx = RREcon.next(save, shopOf());
   $('again').textContent = OK + (nx && !nx.short ? ' to upgrade' : ' to try again');
+  playSfx(opened || S.finished || seat.result.best ? 'fanfare' : 'coins');
   setMode('end'); showParty();
   if (opened) pendingRoad = opened;
 }
@@ -1174,11 +1175,13 @@ function buttonNow() {
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
 // (with others playing, a driving player's words go in their own lane, not over everyone's)
-function pop(text, kind) { hapt(haptOf(text)); if (seat === seats[0] && /^(Boost|Turbo|Ring boost)/.test(text)) playSfx('boost', .8); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
+function pop(text, kind) { hapt(haptOf(text)); if (seat === seats[0] && /^(Boost|Turbo|Ring boost)/.test(text)) playSfx('boost', .8); else if (seat === seats[0] && RUN_MODES.includes(S.mode) && POP_SFX[haptOf(text)]) playSfx(POP_SFX[haptOf(text)]); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
 const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList', pick: 'pickList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
+let tickAt = -1; // the button last focused, so a tick sounds only when it changes
 function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i === menuAt)); }
+const menuTick = () => { if (menuAt !== tickAt) playSfx('tick'); tickAt = menuAt; };
 let settingsFrom = 'title';
 function choose(what, step = 1, btn = null) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
@@ -1300,6 +1303,7 @@ function press(key, down) {
     if (i === 0) { if (key === 'ArrowDown') menuAt = 1; else if (key !== 'ArrowUp') pickRoad(key === 'ArrowRight' ? 1 : -1); }
     else if (key === 'ArrowUp') menuAt = 0;
     else if (key === 'ArrowLeft') menuAt = 1; else if (key === 'ArrowRight') menuAt = Math.min(2, items.length - 1);
+    if (i === 0 && menuAt === 0 && key !== 'ArrowUp' && key !== 'ArrowDown') playSfx('tick'); else menuTick(); // (a new road picked ticks too)
     focusMenu(); return;
   }
   if ((key === 'ArrowDown' || key === 'ArrowUp') && (S.mode === 'run' || S.mode === 'stop')) {
@@ -1310,8 +1314,8 @@ function press(key, down) {
   if (down) input.keys.add(key); else input.keys.delete(key);
   if (S.mode === 'garage') { if (down) garage.key(key); return; }
   const items = down && MENUS[S.mode] ? menuItems() : [];
-  if (items.length && S.mode === 'pick' && (key === 'ArrowLeft' || key === 'ArrowRight')) { menuAt = key === 'ArrowLeft' ? 0 : items.length - 1; focusMenu(); return; }
-  if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
+  if (items.length && S.mode === 'pick' && (key === 'ArrowLeft' || key === 'ArrowRight')) { tickAt = menuAt; menuAt = key === 'ArrowLeft' ? 0 : items.length - 1; menuTick(); focusMenu(); return; }
+  if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; tickAt = menuAt; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; menuTick(); focusMenu(); }
   if (items.length && S.mode === 'settings' && (key === 'ArrowLeft' || key === 'ArrowRight')) { const b = items[menuAt]; if (b && b.dataset.do !== 'done') choose(b.dataset.do); }
 }
 // The TV's update screen. install.sh asks the running app to show it (with the update's top three changes) just
@@ -1405,7 +1409,11 @@ document.addEventListener('visibilitychange', () => { if (music.el) { if (docume
 // sfx/ holds them trimmed and small (credits in sfx/CREDITS.txt). As with the music, the TV plays them through <audio>
 // elements (Android's media player); elsewhere through Web Audio, where the loops are gapless and their volume works
 // on iPads too.
-const SHOTS = { boing: .8, whoosh: .55, splash: .7, boost: .6 }, LOOPS = ['drive', 'wind'];
+// Since 2026-12-17 also our own synthesized ones (tools/sfx-synth.py makes them): a cone's bonk, a crash, the thud of a
+// landing, a chime for parts and bonuses, the garage's cash register (and a soft 'nope' when it's too dear), a tick
+// between menu buttons, the end card's coin count and a fanfare for a finished road, a new best or a built car.
+const SHOTS = { boing: .8, whoosh: .55, splash: .7, boost: .6, bonk: .55, crash: .6, land: .55, chime: .45, buy: .6, nope: .4, tick: .22, coins: .5, fanfare: .55 }, LOOPS = ['drive', 'wind'];
+const POP_SFX = { crash: 'crash', bonk: 'bonk', gold: 'chime', finish: 'chime' }; // a run's pops (their haptic kind) that make a sound
 const sfx = { ctx: null, gain: null, bufs: {}, els: {}, loops: {}, at: 0 };
 function sfxWake() {
   if (TV) { for (const k in SHOTS) if (!sfx.els[k]) { const e = new Audio('sfx/' + k + '.mp3'); e.preload = 'auto'; e.volume = SHOTS[k]; sfx.els[k] = e; }
@@ -1422,7 +1430,7 @@ function sfxWake() {
 }
 function playSfx(k, vol = 1) {
   if (document.hidden) return;
-  if (TV) { const e = sfx.els[k]; if (e) { try { e.currentTime = 0; } catch {} e.play().catch(() => {}); } return; }
+  if (TV) { const e = sfx.els[k]; if (e) { e.volume = clamp(SHOTS[k] * vol, 0, 1); try { e.currentTime = 0; } catch {} e.play().catch(() => {}); } return; }
   const b = sfx.bufs[k]; if (!b || !sfx.ctx) return;
   const src = sfx.ctx.createBufferSource(), g = sfx.ctx.createGain(); g.gain.value = vol * (k === 'whoosh' ? .7 : 1);
   src.buffer = b; src.connect(g); g.connect(sfx.gain); src.start();
@@ -1550,6 +1558,7 @@ function phoneMenu(t) {
 }
 // Haptics: the phone that drives this car buzzes for what happens to it (game.js says what, the phone how hard).
 // Most come from the words that pop up; launches, landings and the grass are told directly.
+const RUN_MODES = ['pull', 'run', 'stop'];
 const HAPT = [[/Ouch|Crash|wrecked|Whack|Too hot|Hot hot/, 'crash'], [/Bonk|Bump/, 'bonk'], [/Turbo|Boost|boost|Boing|Parachute/, 'boost'],
   [/Splash|Sand|Snow|Slippery|Oil|Bush|Tumbleweed|Umbrella|Steam|Poof|castle/, 'rough'], [/Finish/, 'finish'], [/Bonus|part|built|Plowed|Shield|is open/, 'gold'], [/Jump|Glide/, 'jump']];
 function hapt(kind, x) {
@@ -1950,7 +1959,9 @@ const garage = RRGarage({
     if (r.kind === 'car') setCar();
     const o = checkUnlock(); if (o) { pendingRoad = o; pop(ROADS[o].name + ' is open!', 'gold'); }
     store(); showBest(); shown.coins = -1; asSeat(seats[0], () => hapt('buy'));
+    playSfx(r.built || o ? 'fanfare' : 'buy');
   },
+  onNope: () => playSfx('nope'), onMove: () => playSfx('tick'),
   onGo: () => { goNewRoad(); setMode('ready'); },
   onFocus: () => tellPhones(seats[0]), // the first phone's copy of the garage follows the remote
   onBack: () => { reset(); setMode('title'); },

@@ -6,7 +6,7 @@
 'use strict';
 function RRGarage(o) {
   // o: save, store(), pop(text, kind), speed(m/s) -> '41 mph', carName(tier), roadName(road)?, springLook(L), onBuy(result), onGo(),
-  // onBack(), extra() -> the road's extra ('glider' when left out)
+  // onBack(), onNope() (too dear), onMove() (another card picked), extra() -> the road's extra ('glider' when left out)
   const E = RREcon, $ = id => document.getElementById(id);
   const root = $('garage'), cardsEl = $('cards'), goBtn = $('garageGo');
   const CARDS = [
@@ -138,7 +138,7 @@ function RRGarage(o) {
     if (performance.now() - openedAt < 350) return; // an OK still bouncing from the last screen
     if (at === CARDS.length) { o.onGo(); return; }
     const c = CARDS[at], r = E.buy(o.save, c.kind);
-    if (!r) { c.el.classList.remove('nope'); void c.el.offsetWidth; c.el.classList.add('nope'); return; }
+    if (!r) { c.el.classList.remove('nope'); void c.el.offsetWidth; c.el.classList.add('nope'); o.onNope?.(); return; }
     o.store();
     c.el.classList.remove('bought'); void c.el.offsetWidth; c.el.classList.add('bought');
     if (r.built) o.pop('The ' + o.carName(E.carOf(o.save).tier) + ' is built!', 'gold');
@@ -149,12 +149,13 @@ function RRGarage(o) {
     show(); focus();
   }
   function key(k) {
-    const n = CARDS.length;
+    const n = CARDS.length, was = at;
     if (k === 'Enter') ok();
     else if (k === 'Back') o.onBack();
     else if (k === 'ArrowLeft' || k === 'ArrowRight') { const step = k === 'ArrowRight' ? 1 : n - 1; at = at === n ? (k === 'ArrowRight' ? 0 : n - 1) : (at + step) % n; focus(); }
     else if (k === 'ArrowDown') { at = n; focus(); }
     else if (k === 'ArrowUp') { if (at === n) at = lastCard; focus(); }
+    if (at !== was) o.onMove?.();
   }
   // a phone's tap on a card (or Go, past the last card): focus it and press OK, as the remote would
   function pick(i) { if (!(i >= 0 && i <= CARDS.length)) return; at = i; focus(); ok(); }

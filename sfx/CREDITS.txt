@@ -10,3 +10,7 @@ wind.wav    from "Wind blowing" by soundreality (Pixabay 457954): a steady 8 s s
             seamless loop (0.8 s crossfade), mono 22 kHz
 splash.mp3  from "Water splash" by freesound_community (Pixabay 102492): whole clip, leading silence trimmed, mono 64 kb/s
 boost.mp3   from "Whoosh motion" by Dragon Studio (Pixabay 405445): whole clip, leading silence trimmed, mono 64 kb/s
+
+Our own (2026-12-17), synthesized from scratch by tools/sfx-synth.py (no samples, nothing to credit; ours to sell with
+the game): bonk.mp3 (cone), crash.mp3, land.mp3, chime.mp3 (parts, bonuses), buy.mp3 and nope.mp3 (garage), tick.mp3
+(menus), coins.mp3 (end card), fanfare.mp3 (road complete, new best, car built). Run the script again to change them.
