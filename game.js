@@ -143,6 +143,30 @@ function boostMesh() {
   }
   return m;
 }
+// Flat things on the road (boost strips, puddles, ice, sand, oil, lava) are laid over the road where they lie. The road
+// is straight pieces 5 m long, so a stiff strip tipped to the slope at its middle sank into it on the hills (half a
+// boost strip vanished under the road, its arrows poking through). Each is cut into rows under a meter long, every
+// corner set on the road at its own spot, and kept 3 cm over it so the two never flicker.
+const DECAL_UP = .03, decals = new Map(); // thing id -> its mesh on the GPU (freed with the road's things)
+let decalSrc = {}; // kind -> the flat model to lay (roadMeshes fills it)
+const flatMesh = m => { for (let i = 1; i < m.f.length; i += 3) if (m.f[i] > .12) return false; return m.f.length > 0; };
+function drape(src, t) {
+  const m = new Mesh(), f = src.f, tt = src.t;
+  const lay = p => { const d = t.d + p[2]; return [surf(curveX, d) - t.u + p[0], surf(roadY, d) + DECAL_UP + p[1], d]; };
+  const put = (V, k) => {
+    let w = -1, L = .9; // the edge longest along the road, if over 90 cm: cut it in half and lay both halves
+    for (let i = 0; i < 3; i++) { const dz = Math.abs(V[i][2] - V[(i + 1) % 3][2]); if (dz > L) { L = dz; w = i; } }
+    if (w >= 0) {
+      const a = V[w], b = V[(w + 1) % 3], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+      const one = V.slice(), two = V.slice(); one[(w + 1) % 3] = mid; two[w] = mid; put(one, k); put(two, k); return;
+    }
+    for (const v of V) m.f.push(...lay(v));
+    for (let j = 0; j < 7; j++) m.t.push(tt[k * 7 + j]);
+  };
+  for (let k = 0; k * 9 < f.length; k++) put([0, 1, 2].map(i => [f[k * 9 + i * 3], f[k * 9 + i * 3 + 1], f[k * 9 + i * 3 + 2]]), k);
+  return m;
+}
+const freeDecals = live => { if (live) for (const g of decals.values()) g.free(); decals.clear(); };
 // A yellow kicker ramp with red and white sides; the slope has painted arrows so it reads without color.
 function rampMesh() {
   const m = new Mesh(), { hw, hl, h } = RAMP, wood = [255, 204, 64], dark = [214, 150, 40], arrow = [50, 52, 64];
@@ -834,7 +858,9 @@ function step() {
     if (S.gliding && ((S.glideT += DT) > st.glide.time || S.finished)) S.gliding = false; // they hold it up for so long, and not past the finish
     // the wings hold the fall to the glider's sink rate; nose up holds it up a bit more (even climbs slowly), nose down
     // lets it dive (gravity does the rest). The glide still ends after st.glide.time, so it never skips the road.
-    if (S.gliding) { const want = -st.glide.sink + (S.nose > 0 ? 2.2 : 6) * S.nose; if (S.vy < want) S.vy += (want - S.vy) * Math.min(1, DT * 5); }
+    // As a real glider does, the wings turn the fall they hold back into speed ahead, so a glide
+    // holds its speed instead of bleeding it while the road below runs downhill.
+    if (S.gliding) { const want = -st.glide.sink + (S.nose > 0 ? 2.2 : 6) * S.nose; if (S.vy < want) { const vy0 = S.vy; S.vy += (want - S.vy) * Math.min(1, DT * 5); if (vy0 < 0) S.v = Math.sqrt(S.v * S.v + (vy0 * vy0 - Math.min(vy0 * vy0, S.vy * S.vy))); } }
     S.y += S.vy * DT;
     const g = baseY(S.u, S.d);
     if (S.gliding) S.chute = false; else S.v = Math.max(0, S.v - RRPlay.air(S, st, DT, pop, S.y - baseY(S.u, S.d)) * DT); // the parachute opens by itself near the ground
@@ -843,7 +869,7 @@ function step() {
       const how = RRPlay.land(S, st, pop);
       landed(S.vn, g);
       if (how === 'bounce') { S.y = g; S.gliding = false; }
-      else { if (how === 'hard') { if (!ROAD.softLand && !S.hop) S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.hop = false; S.landT = S.runT; S.y = g; S.vy = 0; } // (Sky Hop's hops land hard by design: a bump, no speed lost)
+      else { if (S.glided) S.v = landSpeed(S.v, S.vy, slopeAt(S.d)); if (how === 'hard') { if (!ROAD.softLand && !S.hop && !S.glided) S.v *= .9; S.shake = .2; } S.air = false; S.gliding = false; S.glided = false; S.hop = false; S.landT = S.runT; S.y = g; S.vy = 0; } // (Sky Hop's hops land hard by design: a bump, no speed lost)
     }
   }
   if (S.springD < S.d - 1.95 && S.springD < -1.95) { S.springD = Math.min(-1.95, S.d - 1.95); if (S.springD >= -1.95) S.ringT = 0; } // the plate stops at its rest: the spring rings
@@ -928,8 +954,17 @@ function carBody(v0, side0) {
 }
 // Touching down at vn m/s (into the ground) on ground at height g: the body presses down and rebounds, the nose's
 // tilt in the air becomes the body's tilt on its springs, and a hard one kicks up dust at the wheels.
+// A glide's landing keeps the speed the fall built (as the road would have, had the car rolled down instead): all of it
+// on a downslope or the flat, less coming down into a climb, and no hard-landing knock. Before, the glider held the car
+// up over a valley and the fall's speed was then lost, so it stalled on the next climb: earning the glider (and with it
+// Meadow's ramps) made runs shorter (sim, pro bot at Launcher 4, Car 4: 1036 m without it, 646 m with it). Only glides:
+// plain jumps and the other roads' extras work as before, so their balance doesn't move.
+function landSpeed(v, vy, s) {
+  if (vy >= 0) return v;
+  return Math.sqrt(v * v + clamp(1 - 3 * s, .3, 1) * vy * vy);
+}
 function landed(vn, g) {
-  if (vn < -2.5) hapt('land', Math.min(1, -vn / 12).toFixed(2));
+  if (vn < -2.5) { hapt('land', Math.min(1, -vn / 12).toFixed(2)); if (S === seats[0].S) playSfx('land', clamp(-vn / 10, .35, 1)); }
   S.bhv += Math.min(0, vn) * .35;
   const gp = groundPitch(S.d); S.bp = clamp(S.ap - gp, -.12, .12); S.bpv = 0; S.ap = gp; S.apv = 0;
   if (vn < -2.5) { const x = surf(curveX, S.d) - S.u, n = Math.min(4, Math.round(-vn / 2)); for (const [dx, dz] of [[-.9, 1.3], [.9, 1.3], [-.9, -1.3], [.9, -1.3]]) puffs(x + dx, g + .2, S.d + dz, n / 2, .8); }
@@ -1013,6 +1048,7 @@ function finish() {
   if (need && ex.textContent) seat.result.note = ex.textContent; // (in split screen the big card hides this line: the lane's own finish card shows it)
   const nx = RREcon.next(save, shopOf());
   $('again').textContent = OK + (nx && !nx.short ? ' to upgrade' : ' to try again');
+  playSfx(opened || S.finished || seat.result.best ? 'fanfare' : 'coins');
   setMode('end'); showParty();
   if (opened) pendingRoad = opened;
 }
@@ -1066,7 +1102,7 @@ function loadRoad(i, first) {
   i = clamp(i | 0, 0, ROADS.length - 1);
   if (!first) swapLevels(roadNow, i);
   roadNow = i; ROAD = ROADS[i]; save.road = i; save.best = roadSave(i).best;
-  buildThings(); markThings(); for (const st of seats) st.thingAt = 0; near.clear();
+  freeDecals(true); buildThings(); markThings(); for (const st of seats) st.thingAt = 0; near.clear();
   for (const m of pieces.values()) m.free(); pieces.clear(); for (const m of shades.values()) m.free(); shades.clear();
   LAST_PIECE = Math.ceil((roadEnd() + 220) / CH);
   roadMeshes(true);
@@ -1088,11 +1124,15 @@ function roadMeshes(fresh) {
   meshes.boost = gfx.upload(boostMesh()); meshes.cone = gfx.upload(coneMesh()); meshes.puddle = gfx.upload(puddleMesh()); meshes.ramp = gfx.upload(rampMesh()); meshes.part = gfx.upload(partMesh()); meshes.partShade = gfx.upload(partShadeMesh()); meshes.plate = gfx.upload(plateMesh());
   { const pm = new Mesh(); pm.blob(0, 0, 0, .5, .45, [150, 150, 158], 3, 6); meshes.puff = gfx.upload(pm); const dm = new Mesh(); dm.blob(0, 0, 0, .5, .4, ROAD.dust || ROAD.shoulder || [190, 176, 150], 5, 6); meshes.dust = gfx.upload(dm); }
   for (const k in hazardMeshes) { if (fresh) hazardMeshes[k].free(); delete hazardMeshes[k]; }
-  for (const [k, h] of Object.entries(ROAD.hazards || {})) { if (h.mesh) hazardMeshes[k] = gfx.upload(h.mesh()); if (h.rotor) hazardMeshes[k + '>'] = gfx.upload(h.rotor()); }
+  freeDecals(fresh); decalSrc = { boost: boostMesh(), puddle: puddleMesh() };
+  for (const [k, h] of Object.entries(ROAD.hazards || {})) {
+    if (h.mesh) { const hm = h.mesh(); hazardMeshes[k] = gfx.upload(hm); if (!h.move && !h.air && flatMesh(hm)) decalSrc[k] = hm; } // flat and still: laid on the road
+    if (h.rotor) hazardMeshes[k + '>'] = gfx.upload(h.rotor());
+  }
   gfx.sky(ROAD.sky, ROAD.fog, 70, 340);
 }
 function reset() {
-  if (rampsBuilt !== rampsOn()) buildThings(); // the glider was just built: the ramps come out
+  if (rampsBuilt !== rampsOn()) { freeDecals(true); buildThings(); } // the glider was just built: the ramps come out
   touches.clear(); input.touch = 0; input.keys.delete('ArrowUp'); input.keys.delete('ArrowDown'); input.lift = 0; seat.snap = true; seat.thingAt = 0; markThings([seat]); RRPlay.reset(S);
   Object.assign(S, { air: false, y: 0, vy: 0, gliding: false, glided: false, glideT: 0, ramp: null, airT: 0, jumps: 0, gotPart: false, earned: false, d: 0, u: 0, v: 0, vu: 0, drift: 0, pull: 0, power: 0, pullT: 0, perfect: false, flag: 0, coins: 0, topSpeed: 0, runT: 0, stopT: 0, slowT: 0, far: 0, hop: false, landT: -9, scrape: 0, finished: false, bonkD: -99, damage: 0, shake: 0, slide: 0, net: null, fall: null, launchV: 0, pushT: 0, ringT: -1, ringA: 0, vn: 0 }); runId++; smoke.length = 0; dust.length = 0;
   Object.assign(S, BODY0); keepPrev();
@@ -1146,11 +1186,13 @@ function buttonNow() {
 function prompt(t) { const p = $('prompt'); if (p.textContent !== t) p.textContent = t; p.hidden = !t; }
 let popTimer = 0;
 // (with others playing, a driving player's words go in their own lane, not over everyone's)
-function pop(text, kind) { hapt(haptOf(text)); if (seat === seats[0] && /^(Boost|Turbo|Ring boost)/.test(text)) playSfx('boost', .8); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
+function pop(text, kind) { hapt(haptOf(text)); if (seat === seats[0] && /^(Boost|Turbo|Ring boost)/.test(text)) playSfx('boost', .8); else if (seat === seats[0] && RUN_MODES.includes(S.mode) && POP_SFX[haptOf(text)]) playSfx(POP_SFX[haptOf(text)]); if (seat.n || seats.length > 1 && ['ready', 'pull', 'run', 'stop', 'end'].includes(S.mode)) { seat.toast = text; seat.toastAt = performance.now(); return; } const p = $('pop'); p.textContent = text; p.className = kind || ''; p.hidden = false; void p.offsetWidth; p.classList.add('show'); clearTimeout(popTimer); popTimer = setTimeout(() => { p.hidden = true; }, 1500); }
 // Menus: Up and Down move between a card's buttons, OK presses one, Left and Right change a setting.
 const MENUS = { pause: 'pause', settings: 'settings', title: 'titleMenu', slots: 'slotList', pick: 'pickList' };
 const menuItems = () => MENUS[S.mode] ? [...$(MENUS[S.mode]).querySelectorAll('button:not([hidden])')] : [];
+let tickAt = -1; // the button last focused, so a tick sounds only when it changes
 function focusMenu() { menuItems().forEach((b, i) => b.classList.toggle('on', i === menuAt)); }
+const menuTick = () => { if (menuAt !== tickAt) playSfx('tick'); tickAt = menuAt; };
 let settingsFrom = 'title';
 function choose(what, step = 1, btn = null) {
   if (what === 'resume') setMode(before === 'pause' || before === 'settings' ? 'ready' : before);
@@ -1272,6 +1314,7 @@ function press(key, down) {
     if (i === 0) { if (key === 'ArrowDown') menuAt = 1; else if (key !== 'ArrowUp') pickRoad(key === 'ArrowRight' ? 1 : -1); }
     else if (key === 'ArrowUp') menuAt = 0;
     else if (key === 'ArrowLeft') menuAt = 1; else if (key === 'ArrowRight') menuAt = Math.min(2, items.length - 1);
+    if (i === 0 && menuAt === 0 && key !== 'ArrowUp' && key !== 'ArrowDown') playSfx('tick'); else menuTick(); // (a new road picked ticks too)
     focusMenu(); return;
   }
   if ((key === 'ArrowDown' || key === 'ArrowUp') && (S.mode === 'run' || S.mode === 'stop')) {
@@ -1282,8 +1325,8 @@ function press(key, down) {
   if (down) input.keys.add(key); else input.keys.delete(key);
   if (S.mode === 'garage') { if (down) garage.key(key); return; }
   const items = down && MENUS[S.mode] ? menuItems() : [];
-  if (items.length && S.mode === 'pick' && (key === 'ArrowLeft' || key === 'ArrowRight')) { menuAt = key === 'ArrowLeft' ? 0 : items.length - 1; focusMenu(); return; }
-  if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; focusMenu(); }
+  if (items.length && S.mode === 'pick' && (key === 'ArrowLeft' || key === 'ArrowRight')) { tickAt = menuAt; menuAt = key === 'ArrowLeft' ? 0 : items.length - 1; menuTick(); focusMenu(); return; }
+  if (items.length && (key === 'ArrowUp' || key === 'ArrowDown')) { const n = items.length; tickAt = menuAt; menuAt = (menuAt + (key === 'ArrowDown' ? 1 : n - 1)) % n; menuTick(); focusMenu(); }
   if (items.length && S.mode === 'settings' && (key === 'ArrowLeft' || key === 'ArrowRight')) { const b = items[menuAt]; if (b && b.dataset.do !== 'done') choose(b.dataset.do); }
 }
 // The TV's update screen. install.sh asks the running app to show it (with the update's top three changes) just
@@ -1377,7 +1420,11 @@ document.addEventListener('visibilitychange', () => { if (music.el) { if (docume
 // sfx/ holds them trimmed and small (credits in sfx/CREDITS.txt). As with the music, the TV plays them through <audio>
 // elements (Android's media player); elsewhere through Web Audio, where the loops are gapless and their volume works
 // on iPads too.
-const SHOTS = { boing: .8, whoosh: .55, splash: .7, boost: .6 }, LOOPS = ['drive', 'wind'];
+// Since 2026-12-17 also our own synthesized ones (tools/sfx-synth.py makes them): a cone's bonk, a crash, the thud of a
+// landing, a chime for parts and bonuses, the garage's cash register (and a soft 'nope' when it's too dear), a tick
+// between menu buttons, the end card's coin count and a fanfare for a finished road, a new best or a built car.
+const SHOTS = { boing: .8, whoosh: .55, splash: .7, boost: .6, bonk: .55, crash: .6, land: .55, chime: .45, buy: .6, nope: .4, tick: .22, coins: .5, fanfare: .55 }, LOOPS = ['drive', 'wind'];
+const POP_SFX = { crash: 'crash', bonk: 'bonk', gold: 'chime', finish: 'chime' }; // a run's pops (their haptic kind) that make a sound
 const sfx = { ctx: null, gain: null, bufs: {}, els: {}, loops: {}, at: 0 };
 function sfxWake() {
   if (TV) { for (const k in SHOTS) if (!sfx.els[k]) { const e = new Audio('sfx/' + k + '.mp3'); e.preload = 'auto'; e.volume = SHOTS[k]; sfx.els[k] = e; }
@@ -1394,7 +1441,7 @@ function sfxWake() {
 }
 function playSfx(k, vol = 1) {
   if (document.hidden) return;
-  if (TV) { const e = sfx.els[k]; if (e) { try { e.currentTime = 0; } catch {} e.play().catch(() => {}); } return; }
+  if (TV) { const e = sfx.els[k]; if (e) { e.volume = clamp(SHOTS[k] * vol, 0, 1); try { e.currentTime = 0; } catch {} e.play().catch(() => {}); } return; }
   const b = sfx.bufs[k]; if (!b || !sfx.ctx) return;
   const src = sfx.ctx.createBufferSource(), g = sfx.ctx.createGain(); g.gain.value = vol * (k === 'whoosh' ? .7 : 1);
   src.buffer = b; src.connect(g); g.connect(sfx.gain); src.start();
@@ -1522,6 +1569,7 @@ function phoneMenu(t) {
 }
 // Haptics: the phone that drives this car buzzes for what happens to it (game.js says what, the phone how hard).
 // Most come from the words that pop up; launches, landings and the grass are told directly.
+const RUN_MODES = ['pull', 'run', 'stop'];
 const HAPT = [[/Ouch|Crash|wrecked|Whack|Too hot|Hot hot/, 'crash'], [/Bonk|Bump/, 'bonk'], [/Turbo|Boost|boost|Boing|Parachute/, 'boost'],
   [/Splash|Sand|Snow|Slippery|Oil|Bush|Tumbleweed|Umbrella|Steam|Poof|castle/, 'rough'], [/Finish/, 'finish'], [/Bonus|part|built|Plowed|Shield|is open/, 'gold'], [/Jump|Glide/, 'jump']];
 function hapt(kind, x) {
@@ -1809,6 +1857,7 @@ function drawView(dt, now, mix, vx, vy, vw, vh) {
     } else if (t.kind === 'part') { if (!seat.hits[t.id]) drawPart(t, x, y, ty, now); }
     else if (t.kind === 'ramp') gfx.draw(meshes.ramp, M4.place(mTmp, x, y + .03, t.d, ty, Math.atan(slopeAt(t.d)), 0, t.hw / RAMP.hw, 1, 1));
     else { // the road's own hazards: ice, sand, lava... and Sky Hop's moving ones (a bumper sliding, a fan's blades turning)
+      if (decalSrc[t.kind]) { let g = decals.get(t.id); if (!g) decals.set(t.id, g = gfx.upload(drape(decalSrc[t.kind], t))); gfx.draw(g, mI); continue; } // flat ones lie on the road
       const hm = t.kind === 'boost' ? meshes.boost : t.kind === 'puddle' ? meshes.puddle : hazardMeshes[t.kind], mv = ROAD.hazards?.[t.kind]?.move?.(t, clock);
       if (hm) gfx.draw(hm, M4.place(mTmp, x - (mv ? mv.du : 0), y + .03, t.d, ty, mv ? 0 : Math.atan(slopeAt(t.d))));
       const rot = mv && hazardMeshes[t.kind + '>']; if (rot) gfx.draw(rot, M4.place(mTmp, x, y + ROAD.hazards[t.kind].hub, t.d, ty, 0, mv.roll));
@@ -1921,7 +1970,9 @@ const garage = RRGarage({
     if (r.kind === 'car') setCar();
     const o = checkUnlock(); if (o) { pendingRoad = o; pop(ROADS[o].name + ' is open!', 'gold'); }
     store(); showBest(); shown.coins = -1; asSeat(seats[0], () => hapt('buy'));
+    playSfx(r.built || o ? 'fanfare' : 'buy');
   },
+  onNope: () => playSfx('nope'), onMove: () => playSfx('tick'),
   onGo: () => { goNewRoad(); setMode('ready'); },
   onFocus: () => tellPhones(seats[0]), // the first phone's copy of the garage follows the remote
   onBack: () => { reset(); setMode('title'); },
